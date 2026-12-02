@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import sessionHandler from "../api/session.js";
 import jobsHandler from "../api/jobs.js";
 import { fetchJobs } from "../src/lib/api.js";
-import { formatCurrency, formatDate, formatDateTime, formatJobTime } from "../src/lib/formatters.js";
+import { formatCurrency, formatDate, formatDateTime, formatJobTime, isPastTorontoDate } from "../src/lib/formatters.js";
 import { emailHref, phoneHref } from "../src/lib/contactLinks.js";
 import { calculateJobMetrics } from "../src/lib/jobMetrics.js";
 
@@ -174,6 +174,8 @@ test("booking updates validate dates, times, amounts, notes and balance state at
     { preferredTime: "9:30" },
     { quoteTotal: -1 },
     { actualDurationHours: 1001 },
+    { estimatedTimeHours: 0 },
+    { estimatedTimeHours: 25 },
     { operatorNotes: "bad\u0001note" },
     { balanceCollected: "yes" },
     {},
@@ -187,7 +189,7 @@ test("booking updates validate dates, times, amounts, notes and balance state at
   const valid = response();
   await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body: {
     action: "updateBooking", requestId: "REQ-1", preferredDate: "2026-11-12", preferredTime: "09:30",
-    quoteTotal: 550, depositAmount: 125, operatorNotes: "Leave side gate clear", actualDurationHours: 2.5,
+    quoteTotal: 550, depositAmount: 125, operatorNotes: "Leave side gate clear", actualDurationHours: 2.5, estimatedTimeHours: 3,
     balanceCollected: false,
   } }, valid);
   assert.equal(valid.code, 200);
@@ -314,6 +316,14 @@ test("job dates and timestamps display in America/Toronto", () => {
   assert.match(formatDate("2026-11-12"), /Thu, Nov 12/);
   assert.match(formatJobTime("2026-11-12", "09:00"), /9:00/);
   assert.match(formatDateTime("2026-11-12T14:00:00Z"), /9:00/);
+});
+
+test("past-date warning uses Toronto's calendar date rather than the UTC date", () => {
+  const instant = new Date("2026-12-02T02:00:00Z"); // Still December 1 in Toronto.
+  assert.equal(isPastTorontoDate("2026-11-30", instant), true);
+  assert.equal(isPastTorontoDate("2026-12-01", instant), false);
+  assert.equal(isPastTorontoDate("2026-12-02", instant), false);
+  assert.equal(isPastTorontoDate("", instant), false);
 });
 
 test("customer contact actions produce safe mobile tel and mailto links", () => {

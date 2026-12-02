@@ -10,6 +10,8 @@ Local implementation and regression tests pass after this verification pass. A u
 
 Subsequent isolated testing reproduced a 409 after a Jobs event was saved and the lead event disappeared: the script reported that it could not verify removal and left the booking `DEPOSIT_SENT`. The exact Google cause was not logged. The new source checks Calendar API event status using the iCalendar UID, accepting cancelled or missing events only when a matching Jobs event ID was already persisted. API failures and ambiguous or recurring matches fail closed. This fix is locally tested and still requires deployment and live verification. See [the combined live checklist](milestones-4-5-live-test-checklist.md).
 
+The user subsequently reported the recovery, intake, conflict alternatives, confirmation, two-tab confirmation, rescheduling, completion, balance collection, and core validation passed in the test environment. They also found intake lifecycle status and confirmed reschedules did not propagate to the original booking row. The current local code adds those writes, editable estimated duration with calendar conflict checks, pre-completion balance collection, inline validation, a nonblocking Toronto past-date warning, and payment-link validation before quote-related saves. These newer changes require a new Apps Script deployment and live retest; the previous live passes do not prove the new version works.
+
 ## Milestone 4 — Operator booking management
 
 | Requirement | Result | Evidence / limitation |
@@ -17,7 +19,7 @@ Subsequent isolated testing reproduced a 409 after a Jobs event was saved and th
 | Edit proposed date and time | **PASS — local; live retest required** | Pre-confirmation edits now update the Jobs record, source booking row, and existing lead event; confirmed edits reschedule the existing Jobs event. Tests cover persistence behavior. User-reported Pacific/Toronto offset still needs retesting with the updated Apps Script. |
 | Edit quote, deposit, and notes | **PASS — local; live retest required** | Quote recording now saves the current schedule and operator note before amounts/status. Gateway and Apps Script validate amounts, cents, deposit/quote relationship, and note length/control characters; record is reloaded for comparison. |
 | Record actual duration | **PASS — local** | Completion requires a positive explicit actual duration; it no longer falls back to estimated duration. |
-| Mark balance collected | **PASS — local** | Boolean is persisted and can only be marked true for `DONE`; UI labels it operator-verified, not Square-verified. |
+| Mark balance collected | **PASS — local; live retest required** | Boolean can be recorded before or after `DONE`; UI labels it operator-verified, not Square-verified. |
 | Invalid/missing/excessive input | **PASS — local** | Automated tests cover invalid dates/times, negative or excessive amounts, invalid payment URLs, unsupported input, duration, and inconsistent quote/deposit/balance. Calendar layer rejects invalid dates, durations, and Toronto DST gaps/repeated times. |
 | Values survive refresh/backend reload | **PASS — mocked** | Apps Script write paths reload and compare persisted values; frontend reloads the job list after mutation and checks the saved fields. Google persistence itself is unverified. |
 | No failed request shown as successful save | **PASS — local** | Mutation errors are displayed; save success is only reflected after reload/readback. Calendar rollback failures are returned as actionable reconciliation errors. |
@@ -47,7 +49,7 @@ Subsequent isolated testing reproduced a 409 after a Jobs event was saved and th
 
 ## Test and build results
 
-- `npm test`: **PASS**, 49 tests, 49 passed, 0 failed.
+- `npm test`: **PASS**, 56 tests, 56 passed, 0 failed.
 - `npm run build`: **PASS**, Vite production build completed.
 - `git diff --check`: **PASS**.
 - Lint/type-check: **NOT CONFIGURED** in `package.json`; no dedicated lint or TypeScript check script exists.
@@ -76,7 +78,7 @@ Subsequent isolated testing reproduced a 409 after a Jobs event was saved and th
 
 ## Integration tests and blockers
 
-**Live integration: BLOCKED / NOT RETESTED AFTER FIX.** The user's manual test of the earlier Preview revealed a timezone mismatch and missing quote-save fields. The updated code is local only so far; the new Apps Script must be deployed and the same synthetic booking retested before any further lifecycle testing. No live data, production credentials, or deployments were changed by this code review. Local mocks do not prove actual authorization, calendar event semantics, Sheets header behavior, or concurrent locking in Google.
+**Live integration: PARTIAL PASS FOR PREVIOUS VERSION; CURRENT CHANGES NOT RETESTED.** The user reports the earlier timezone, quote, confirmation, conflict, rescheduling, and completion flows passed in the test environment except for intake-row sync and the requested usability changes documented above. The newer status, duration, payment, and validation changes must be deployed and retested in the isolated test environment. Local mocks do not prove actual Google service, Sheet header, or concurrent locking behavior.
 
 ## Required isolated-environment verification
 

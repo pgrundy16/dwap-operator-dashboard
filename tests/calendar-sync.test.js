@@ -52,6 +52,8 @@ function harness(options = {}) {
   let failRollbackMetadata = false;
   let locksAcquired = 0;
   let intakeSchedule = { date: record.preferredDate, time: record.preferredTime };
+  let intakeDuration = record.estimatedTimeHours;
+  let intakeStatus = record.status;
   const calendar = {
     getEventById(id) { return events.find((event) => event.getId() === id) || null; },
     getEvents(start, end) { return events.filter((event) => event.getStartTime() < end && event.getEndTime() > start); },
@@ -139,17 +141,25 @@ function harness(options = {}) {
     if (silentSaveFailureCount > 0) { silentSaveFailureCount -= 1; return; }
     record = { ...value };
   };
-  context.writeBookingSchedule_ = (job) => {
-    const snapshot = { ...intakeSchedule };
+  context.writeBookingSchedule_ = (job, includeDuration) => {
+    const snapshot = { ...intakeSchedule, ...(includeDuration ? { duration: intakeDuration } : {}) };
     intakeSchedule = { date: job.preferredDate, time: job.preferredTime };
+    if (includeDuration) intakeDuration = job.estimatedTimeHours;
     return snapshot;
   };
-  context.restoreBookingSchedule_ = (snapshot) => { intakeSchedule = { ...snapshot }; };
+  context.restoreBookingSchedule_ = (snapshot) => {
+    intakeSchedule = { date: snapshot.date, time: snapshot.time };
+    if (Object.hasOwn(snapshot, "duration")) intakeDuration = snapshot.duration;
+  };
+  context.writeBookingStatus_ = (job) => { const snapshot = { value: intakeStatus }; intakeStatus = job.status; return snapshot; };
+  context.restoreBookingStatus_ = (snapshot) => { intakeStatus = snapshot.value; };
 
   return {
     context, events, leadEvents, calendar,
     getRecord: () => ({ ...record }),
     getIntakeSchedule: () => ({ ...intakeSchedule }),
+    getIntakeDuration: () => intakeDuration,
+    getIntakeStatus: () => intakeStatus,
     setRecord: (value) => { record = { ...value }; },
     failNextSave: () => { saveFailureCount += 1; },
     failSaveAtCall: (call) => { saveFailureAt = call; },
@@ -359,6 +369,37 @@ test("editing a new booking synchronizes its intake row and lead event before qu
   assert.equal(h.events.length, 0);
 });
 
+test("estimated duration edits update intake and lead event, then the confirmed Jobs event", () => {
+  const h = harness({ status: "NEW" });
+  h.context.updateBooking_({ ...key, estimatedTimeHours: 3 });
+  assert.equal(h.getIntakeDuration(), 3);
+  assert.equal(h.leadEvents[0].getEndTime().toISOString(), "2026-11-05T18:00:00.000Z");
+  h.context.updateJobForDeposit_({ ...key, quoteTotal: 500, depositAmount: 100, balanceDue: 400 });
+  h.context.confirmBooking_(key);
+  assert.equal(h.getIntakeStatus(), "CONFIRMED");
+  const eventId = h.getRecord().calendarEventId;
+  h.context.updateBooking_({ ...key, estimatedTimeHours: 4 });
+  assert.equal(h.getIntakeDuration(), 4);
+  assert.equal(h.events[0].getId(), eventId);
+  assert.equal(h.events[0].getEndTime().toISOString(), "2026-11-05T19:00:00.000Z");
+});
+
+test("extending a confirmed job into a conflict leaves its duration and event unchanged", () => {
+  const h = harness();
+  h.context.confirmBooking_(key);
+  h.calendar.createEvent("busy", new Date("2026-11-05T17:30:00Z"), new Date("2026-11-05T18:00:00Z"));
+  assert.throws(() => h.context.updateBooking_({ ...key, estimatedTimeHours: 3 }), /Calendar conflict/);
+  assert.equal(h.getRecord().estimatedTimeHours, 2);
+  assert.equal(h.getIntakeDuration(), 2);
+  assert.equal(h.events[0].getEndTime().toISOString(), "2026-11-05T17:00:00.000Z");
+});
+
+test("balance collected may be saved before completion as an operator attestation", () => {
+  const h = harness({ status: "DEPOSIT_SENT" });
+  assert.equal(h.context.updateBooking_({ ...key, balanceCollected: true }).balanceCollected, true);
+  assert.equal(h.getRecord().status, "DEPOSIT_SENT");
+});
+
 test("failed unconfirmed booking save rolls intake schedule and lead event back", () => {
   const h = harness({ status: "NEW" });
   h.failNextSave();
@@ -384,6 +425,7 @@ test("rescheduling changes the existing event and keeps its ID", () => {
   const updated = h.context.updateBooking_({ ...key, preferredTime: "13:00" });
   assert.equal(updated.preferredTime, "13:00");
   assert.equal(updated.calendarEventId, confirmed.calendarEventId);
+  assert.equal(h.getIntakeSchedule().time, "13:00");
   assert.equal(h.events.length, 1);
   assert.equal(h.events[0].getStartTime().toISOString(), "2026-11-05T18:00:00.000Z");
 });
@@ -473,12 +515,24 @@ test("lifecycle transitions require valid source states and actual duration", ()
   const fresh = harness({ status: "NEW" });
   const deposit = fresh.context.updateJobForDeposit_({ ...key, quoteTotal: 500, depositAmount: 100, balanceDue: 400 });
   assert.equal(deposit.status, "DEPOSIT_SENT");
+  assert.equal(fresh.getIntakeStatus(), "DEPOSIT_SENT");
   assert.throws(() => fresh.context.updateJobForDeposit_({ ...key, quoteTotal: 500, depositAmount: 100, balanceDue: 400 }), /Cannot record deposit from status DEPOSIT_SENT/);
+  assert.throws(() => fresh.context.updateJobForDeposit_({ ...key, quoteTotal: 600, depositAmount: 100, balanceDue: 500 }), /Cannot record deposit from status DEPOSIT_SENT/);
 
   const beforeActual = harness({ status: "CONFIRMED" });
   assert.throws(() => beforeActual.context.completeJob_(key), /Explicit actual duration required/);
   const completed = beforeActual.context.completeJob_({ ...key, actualDurationHours: 3.5 });
   assert.equal(completed.status, "DONE");
   assert.equal(completed.actualDurationHours, 3.5);
+  assert.equal(beforeActual.getIntakeStatus(), "DONE");
   assert.throws(() => beforeActual.context.completeJob_({ ...key, actualDurationHours: 3.5 }), /Cannot complete job from status DONE/);
+});
+
+test("failed lifecycle writes restore the original booking status and Jobs values", () => {
+  const h = harness({ status: "NEW" });
+  h.failNextSave();
+  assert.throws(() => h.context.updateJobForDeposit_({ ...key, quoteTotal: 700, depositAmount: 200, balanceDue: 500 }), /Simulated Sheet failure/);
+  assert.equal(h.getIntakeStatus(), "NEW");
+  assert.equal(h.getRecord().status, "NEW");
+  assert.equal(h.getRecord().quoteTotal, 500);
 });

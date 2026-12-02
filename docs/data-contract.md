@@ -41,7 +41,7 @@ The active test workbook has `Sheet1`, `QuoteLogs`, `Jobs`, and `Quotes`. In the
 | U | Service-Specific Fields (JSON) | Intended `serviceDetails`; current alias list lacks this exact header |
 | V | Additional Notes | `additionalNotes` |
 | W | Submitted At | `submittedAt` |
-| X | Status | `status`; source values may differ from dashboard states |
+| X | Status | Dashboard lifecycle status; synchronized on dashboard edits and transitions. Column AB's second `Status` remains a separate automation field. |
 | Y | Request ID | `requestId`; required stable cross-system key |
 | Z | Booking Calendar Event ID | **Current test behavior:** contains the lead-calendar intake event ID. The header is misleading. The target contract calls this `leadCalendarEventId`, separate from `Jobs.calendarEventId` for the confirmed booking-calendar event. |
 
@@ -83,7 +83,7 @@ The Time Ticket script rounds **each job** up to the next 15-minute payroll inte
 | Field | Contract | Current-code behavior / check |
 | --- | --- | --- |
 | `preferredDate`, Time Ticket `date`, pay-period work date | Calendar date `YYYY-MM-DD` in `America/Toronto` | BookingForm builds a date string; the export mostly stores actual spreadsheet date cells in B. Dashboard Apps Script interprets Date-valued intake cells in the spreadsheet's timezone before returning canonical date strings. Dashboard calendar operations and browser display use `America/Toronto`. Both linked test workbooks were observed as Pacific Time with United States locale; align test workbooks to Toronto before payroll/date-boundary acceptance. The Time Ticket Apps Script time zone remains unchecked. |
-| `preferredTime`, start/end | Local 24-hour `HH:mm` | BookingForm sends a time string; the export mostly stores spreadsheet time cells in C. Dashboard Apps Script reads Date-valued time cells in the spreadsheet timezone, avoiding a Pacific-to-Toronto offset, and stores proposed times as `HH:mm`. Pre-confirmation schedule edits update the intake row, Jobs row, and lead event. Time Ticket expects `H:mm` or `HH:mm` and does not support an overnight span in one entry. |
+| `preferredTime`, start/end | Local 24-hour `HH:mm` | BookingForm sends a time string; the export mostly stores spreadsheet time cells in C. Dashboard Apps Script reads Date-valued time cells in the spreadsheet timezone, avoiding a Pacific-to-Toronto offset, and stores proposed times as `HH:mm`. Schedule and estimated-duration edits update the intake row and Jobs row, and update the existing lead or Jobs event according to status. Local tests cover this change; live retesting is required. Time Ticket expects `H:mm` or `HH:mm` and does not support an overnight span in one entry. |
 | `submittedAt`, `depositSentAt`, `confirmedAt`, `completedAt`, `archiveOn` | ISO 8601 timestamp with offset/UTC (`Z` preferred) | Dashboard writes ISO UTC timestamps. The browser should format using the business time zone rather than relying on device time zone. |
 | Quote, deposit, balance | CAD currency amounts, nonnegative decimal | Current dashboard stores JS numbers and derives balance when blank. Square is the financial source of truth. |
 

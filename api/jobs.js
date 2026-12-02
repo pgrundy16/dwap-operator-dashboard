@@ -56,7 +56,7 @@ function validateActionPayload(body) {
   if (!ACTIONS.has(action)) return { error: "Unsupported action." };
 
   const allowed = action === "updateBooking"
-    ? new Set(["action", "jobId", "requestId", "preferredDate", "preferredTime", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"])
+    ? new Set(["action", "jobId", "requestId", "preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"])
     : action === "sendDeposit"
     ? new Set(["action", "jobId", "requestId", "quoteTotal", "depositAmount", "balanceDue", "depositLink"])
     : action === "completeJob"
@@ -77,7 +77,7 @@ function validateActionPayload(body) {
   if (body.requestId !== undefined) normalized.requestId = body.requestId.trim();
 
   if (action === "updateBooking") {
-    const fields = ["preferredDate", "preferredTime", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"];
+    const fields = ["preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"];
     if (!fields.some((field) => Object.hasOwn(body, field))) return { error: "No changes supplied." };
     for (const field of fields) {
       if (!Object.hasOwn(body, field)) continue;
@@ -90,6 +90,8 @@ function validateActionPayload(body) {
         if (typeof value !== "string" || value.length > 5000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) return { error: "Invalid operator notes." };
       } else if (field === "balanceCollected") {
         if (typeof value !== "boolean") return { error: "Balance-collected must be true or false." };
+      } else if (field === "estimatedTimeHours") {
+        if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 24) return { error: "Estimated duration must be greater than zero and no more than 24 hours." };
       } else if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > (field === "actualDurationHours" ? 1000 : MAX_MONEY_AMOUNT))) {
         return { error: "Invalid " + field + "." };
       }
@@ -210,7 +212,7 @@ export default async function handler(req, res) {
       const message = typeof data?.error === "string" ? data.error : "";
       // Only return explicitly classified calendar errors; never echo arbitrary
       // upstream exceptions that might reveal spreadsheet or customer details.
-      const calendarError = /^(?:Calendar (?:conflict:|requires |time is |event |has |synchronization )|Calendar for Jobs |Lead calendar |Lead event |Jobs event is saved|Jobs calendar event |Scheduled event |No calendar event |Cannot reschedule |Calendar updated but |Calendar or Sheet update failed|Booking edit failed and data rollback failed|Booking intake row was not found|Booking intake Sheet is missing|Duplicate Request ID in booking intake Sheet|The booking Sheet did not preserve|Booking Sheet schedule save failed)/.test(message)
+      const calendarError = /^(?:Calendar (?:conflict:|requires |time is |event |has |synchronization )|Calendar for Jobs |Lead calendar |Lead event |Jobs event is saved|Jobs calendar event |Scheduled event |No calendar event |Cannot reschedule |Calendar updated but |Calendar or Sheet update failed|Booking edit failed and data rollback failed|Booking lifecycle update failed and rollback failed|Booking intake status rollback failed|Booking intake Request ID is missing or duplicated|Booking intake row was not found|Booking intake Sheet is missing|Duplicate Request ID in booking intake Sheet|The booking Sheet did not preserve|Booking Sheet schedule save failed)/.test(message)
         && message.length <= 450 ? message : null;
       const lifecycleError = /^Cannot (?:record deposit|confirm booking|complete job|edit booking) from status [A-Z_]+\.$/.test(message) ? message : null;
       const notFoundError = message === "Job not found for request." ? message : null;

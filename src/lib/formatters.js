@@ -11,6 +11,14 @@ export function formatCurrency(value) {
   }).format(Number(value));
 }
 
+export function isPastTorontoDate(dateString, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString || "")) return false;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now).map(({ type, value }) => [type, value]));
+  return dateString < `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 export function formatDate(dateString) {
   if (!dateString) return "Not scheduled";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateString)

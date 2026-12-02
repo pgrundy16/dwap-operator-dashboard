@@ -226,7 +226,7 @@ function updateBooking_(payload) {
     var job = getExistingJobRecord_(payload);
     assertStatus_(job, ["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"], "edit booking");
     var patch = {};
-    ["preferredDate", "preferredTime", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"].forEach(function(field) {
+    ["preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"].forEach(function(field) {
       if (Object.prototype.hasOwnProperty.call(payload, field)) patch[field] = payload[field];
     });
     if (patch.quoteTotal !== undefined || patch.depositAmount !== undefined) {
@@ -236,24 +236,26 @@ function updateBooking_(payload) {
       if (quote !== null && deposit !== null && deposit > quote) throw new Error("Deposit cannot exceed quote.");
       patch.balanceDue = quote === null ? null : Math.max(quote - (deposit || 0), 0);
     }
-    if (patch.balanceCollected === true && normalizeStatus_(job.status) !== "DONE") {
-      throw new Error("Balance may only be marked collected when the job is complete.");
-    }
     var updated = mergeObjects_(job, patch);
     var scheduleChanged = updated.preferredDate !== job.preferredDate ||
       updated.preferredTime !== job.preferredTime;
-    if (job.status === "DONE" && scheduleChanged) throw new Error("Cannot reschedule a completed job.");
+    var durationChanged = updated.estimatedTimeHours !== job.estimatedTimeHours;
+    if (job.status === "DONE" && (scheduleChanged || durationChanged)) throw new Error("Cannot reschedule a completed job.");
 
     if (job.status === "CONFIRMED") {
       var calendar = getJobsCalendar_();
       var event = findJobsEvent_(calendar, job);
       if (!event) throw new Error("Calendar event could not be found. Booking was not updated.");
-      var period = scheduleChanged ? calendarPeriod_(updated) : { start: event.getStartTime(), end: event.getEndTime() };
-      if (scheduleChanged) assertCalendarAvailable_(calendar, period.start, period.end, event.getId());
+      var period = scheduleChanged || durationChanged ? calendarPeriod_(updated) : { start: event.getStartTime(), end: event.getEndTime() };
+      if (scheduleChanged || durationChanged) assertCalendarAvailable_(calendar, period.start, period.end, event.getId());
       var snapshot = snapshotCalendarEvent_(event);
+      var confirmedIntakeSnapshot = null;
+      var confirmedStatusSnapshot = null;
       updated.calendarEventId = event.getId();
       try {
         applyCalendarEvent_(event, updated, period);
+        if (scheduleChanged || durationChanged) confirmedIntakeSnapshot = writeBookingSchedule_(updated, durationChanged);
+        confirmedStatusSnapshot = writeBookingStatus_(updated);
         saveJobRecord_(updated);
         var persisted = getExistingJobRecord_(payload);
         if (!bookingPatchMatches_(persisted, updated, patch) || persisted.calendarEventId !== event.getId()) {
@@ -261,7 +263,19 @@ function updateBooking_(payload) {
         }
         return persisted;
       } catch (error) {
-        try { restoreCalendarEvent_(event, snapshot); } catch (rollbackError) {
+        var confirmedRollbackFailed = false;
+        if (confirmedIntakeSnapshot) {
+          try { restoreBookingSchedule_(confirmedIntakeSnapshot); } catch (intakeRollbackError) { confirmedRollbackFailed = true; }
+        }
+        if (confirmedStatusSnapshot) {
+          try { restoreBookingStatus_(confirmedStatusSnapshot); } catch (statusRollbackError) { confirmedRollbackFailed = true; }
+        }
+        try {
+          saveJobRecord_(job);
+          if (!bookingPatchMatches_(getExistingJobRecord_(payload), job, patch)) confirmedRollbackFailed = true;
+        } catch (jobRollbackError) { confirmedRollbackFailed = true; }
+        try { restoreCalendarEvent_(event, snapshot); } catch (calendarRollbackError) { confirmedRollbackFailed = true; }
+        if (confirmedRollbackFailed) {
           throw new Error("Calendar or Sheet update failed and calendar rollback failed; manual reconciliation required.");
         }
         throw error;
@@ -270,8 +284,9 @@ function updateBooking_(payload) {
       var leadEvent = null;
       var leadSnapshot = null;
       var intakeSnapshot = null;
+      var intakeStatusSnapshot = null;
       var jobWriteAttempted = false;
-      if (scheduleChanged && job.leadCalendarEventId) {
+      if ((scheduleChanged || durationChanged) && job.leadCalendarEventId) {
         var leadCalendar = getLeadCalendar_();
         leadEvent = leadCalendar.getEventById(job.leadCalendarEventId);
         if (!leadEvent) throw new Error("Lead calendar event is missing; booking schedule was not updated.");
@@ -284,13 +299,14 @@ function updateBooking_(payload) {
       try {
         if (leadEvent) {
           var start = parseTorontoLocalDateTime_(updated.preferredDate, updated.preferredTime);
-          var durationMs = leadSnapshot.end.getTime() - leadSnapshot.start.getTime();
+          var durationMs = durationChanged ? updated.estimatedTimeHours * 3600000 : leadSnapshot.end.getTime() - leadSnapshot.start.getTime();
           if (durationMs <= 0 || durationMs > 24 * 3600000) {
             throw new Error("Lead calendar event has an invalid duration; booking schedule was not updated.");
           }
           leadEvent.setTime(start, new Date(start.getTime() + durationMs));
         }
-        if (scheduleChanged) intakeSnapshot = writeBookingSchedule_(updated);
+        if (scheduleChanged || durationChanged) intakeSnapshot = writeBookingSchedule_(updated, durationChanged);
+        intakeStatusSnapshot = writeBookingStatus_(updated);
         jobWriteAttempted = true;
         saveJobRecord_(updated);
         var persistedRecord = getExistingJobRecord_(payload);
@@ -309,6 +325,9 @@ function updateBooking_(payload) {
         }
         if (intakeSnapshot) {
           try { restoreBookingSchedule_(intakeSnapshot); } catch (sheetRollbackError) { rollbackFailed = true; }
+        }
+        if (intakeStatusSnapshot) {
+          try { restoreBookingStatus_(intakeStatusSnapshot); } catch (statusRollbackError) { rollbackFailed = true; }
         }
         if (leadEvent && leadSnapshot) {
           try { restoreCalendarEvent_(leadEvent, leadSnapshot); } catch (calendarRollbackError) { rollbackFailed = true; }
@@ -345,7 +364,6 @@ function updateJobForDeposit_(payload) {
   if (requestedBalanceDue === null || Math.round(requestedBalanceDue * 100) !== Math.round(balanceDue * 100)) {
     throw new Error("Balance due must equal quote total minus deposit amount.");
   }
-
   var updated = mergeObjects_(job, {
     status: "DEPOSIT_SENT",
     quoteTotal: quoteTotal,
@@ -355,13 +373,7 @@ function updateJobForDeposit_(payload) {
     depositSentAt: nowIso_(),
   });
 
-  saveJobRecord_(updated);
-  var persisted = getExistingJobRecord_(payload);
-  if (persisted.status !== "DEPOSIT_SENT" || persisted.quoteTotal !== quoteTotal ||
-      persisted.depositAmount !== depositAmount || persisted.balanceDue !== balanceDue) {
-    throw new Error("Saved booking values could not be verified after reloading the Sheet.");
-  }
-  return persisted;
+  return saveLifecycleRecord_(job, updated, payload, ["status", "quoteTotal", "depositAmount", "balanceDue", "depositLink"]);
   } finally {
     lock.releaseLock();
   }
@@ -438,12 +450,7 @@ function confirmBooking_(payload) {
       confirmedAt: job.confirmedAt || nowIso_(),
       calendarEventId: event.getId(),
     });
-    saveJobRecord_(updated);
-    var persisted = getExistingJobRecord_(payload);
-    if (persisted.status !== CONFIG.statusConfirmed || persisted.calendarEventId !== event.getId()) {
-      throw new Error("Calendar transfer completed but its confirmed state did not persist. Retry confirmation to finish.");
-    }
-    return persisted;
+    return saveLifecycleRecord_(job, updated, payload, ["status", "calendarEventId", "depositPaid"]);
   } finally {
     lock.releaseLock();
   }
@@ -493,12 +500,7 @@ function completeJob_(payload) {
     actualDurationHours: actualDurationHours,
   });
 
-  saveJobRecord_(updated);
-  var persisted = getExistingJobRecord_(payload);
-  if (persisted.status !== CONFIG.statusDone || persisted.actualDurationHours !== actualDurationHours) {
-    throw new Error("Saved booking values could not be verified after reloading the Sheet.");
-  }
-  return persisted;
+  return saveLifecycleRecord_(job, updated, payload, ["status", "actualDurationHours"]);
   } finally {
     lock.releaseLock();
   }
@@ -558,7 +560,60 @@ function normalizeSpreadsheetDateCell_(field, value, timeZone) {
   return value;
 }
 
-function writeBookingSchedule_(job) {
+// The intake workbook has two Status headers; the booking script owns the
+// first one (column X in the supplied test schema). Do not update the later
+// automation status column.
+function writeBookingStatus_(job) {
+  var sheet = getDashboardSpreadsheet_().getSheetByName(CONFIG.bookingsSheetName);
+  if (!sheet || sheet.getLastRow() < 2 || !job.requestId) throw new Error("Booking intake row was not found; status was not updated.");
+  var headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  var requestColumn = findHeaderIndex_(getHeaderMap_(headers), HEADER_ALIASES.requestId) + 1;
+  var statusColumn = headers.indexOf("Status") + 1;
+  if (!requestColumn || !statusColumn) throw new Error("Booking intake Sheet is missing Request ID or Status headers.");
+  var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
+  var matches = [];
+  rows.forEach(function(row, index) { if (String(row[requestColumn - 1] || "").trim() === job.requestId) matches.push(index + 2); });
+  if (matches.length !== 1) throw new Error("Booking intake Request ID is missing or duplicated; status was not updated.");
+  var range = sheet.getRange(matches[0], statusColumn);
+  var oldValue = range.getValue();
+  try {
+    range.setValue(job.status);
+    if (String(range.getValue()) !== job.status) throw new Error("Booking intake status could not be verified.");
+  } catch (error) {
+    try { range.setValue(oldValue); if (range.getValue() !== oldValue) throw new Error("Status rollback failed."); } catch (rollbackError) { throw new Error("Booking intake status rollback failed; manual reconciliation required."); }
+    throw error;
+  }
+  return { range: range, value: oldValue };
+}
+
+function restoreBookingStatus_(snapshot) {
+  snapshot.range.setValue(snapshot.value);
+  if (snapshot.range.getValue() !== snapshot.value) throw new Error("Booking intake status rollback failed.");
+}
+
+function saveLifecycleRecord_(previous, updated, payload, fields) {
+  var intakeSnapshot = writeBookingStatus_(updated);
+  try {
+    saveJobRecord_(updated);
+    var persisted = getExistingJobRecord_(payload);
+    if (!fields.every(function(field) { return persisted[field] === updated[field]; })) {
+      throw new Error("Saved booking values could not be verified after reloading the Sheet.");
+    }
+    return persisted;
+  } catch (error) {
+    var rollbackFailed = false;
+    try {
+      saveJobRecord_(previous);
+      var restored = getExistingJobRecord_(payload);
+      if (!fields.every(function(field) { return restored[field] === previous[field]; })) rollbackFailed = true;
+    } catch (jobRollbackError) { rollbackFailed = true; }
+    try { restoreBookingStatus_(intakeSnapshot); } catch (intakeRollbackError) { rollbackFailed = true; }
+    if (rollbackFailed) throw new Error("Booking lifecycle update failed and rollback failed; manual reconciliation required.");
+    throw error;
+  }
+}
+
+function writeBookingSchedule_(job, includeDuration) {
   if (!job.requestId) throw new Error("Booking schedule cannot be updated without a Request ID.");
   var spreadsheet = getDashboardSpreadsheet_();
   var sheet = spreadsheet.getSheetByName(CONFIG.bookingsSheetName);
@@ -568,9 +623,11 @@ function writeBookingSchedule_(job) {
   var requestIdColumn = findHeaderIndex_(headerMap, HEADER_ALIASES.requestId) + 1;
   var dateColumn = findHeaderIndex_(headerMap, HEADER_ALIASES.preferredDate) + 1;
   var timeColumn = findHeaderIndex_(headerMap, HEADER_ALIASES.preferredTime) + 1;
+  var durationColumn = findHeaderIndex_(headerMap, HEADER_ALIASES.estimatedTimeHours) + 1;
   if (!requestIdColumn || !dateColumn || !timeColumn) {
     throw new Error("Booking intake Sheet is missing Request ID, date, or time headers.");
   }
+  if (includeDuration && !durationColumn) throw new Error("Booking intake Sheet is missing the estimated duration header.");
 
   var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, sheet.getLastColumn()).getValues();
   var matches = [];
@@ -593,12 +650,23 @@ function writeBookingSchedule_(job) {
     timeFormat: timeRange.getNumberFormat(),
     timeZone: spreadsheet.getSpreadsheetTimeZone ? spreadsheet.getSpreadsheetTimeZone() : getTimezone_(),
   };
+  if (includeDuration) {
+    snapshot.durationRange = sheet.getRange(rowNumber, durationColumn);
+    snapshot.durationValue = snapshot.durationRange.getValue();
+    snapshot.durationFormat = snapshot.durationRange.getNumberFormat();
+  }
 
   try {
     dateRange.setNumberFormat("@");
     timeRange.setNumberFormat("@");
     dateRange.setValue(job.preferredDate);
     timeRange.setValue(job.preferredTime);
+    if (snapshot.durationRange) {
+      snapshot.durationRange.setNumberFormat("@");
+      snapshot.durationRange.setValue(String(job.estimatedTimeHours) + "h");
+      if (parseDurationHours_(snapshot.durationRange.getValue()) !== job.estimatedTimeHours) throw new Error("The booking Sheet did not preserve the estimated duration.");
+      snapshot.durationRange.setNumberFormat(snapshot.durationFormat);
+    }
     var savedDate = normalizeSpreadsheetDateCell_("preferredDate", dateRange.getValue(), snapshot.timeZone);
     var savedTime = normalizeSpreadsheetDateCell_("preferredTime", timeRange.getValue(), snapshot.timeZone);
     if (normalizeDateField_(savedDate) !== job.preferredDate || normalizeTimeField_(savedTime) !== job.preferredTime) {
@@ -623,6 +691,11 @@ function restoreBookingSchedule_(snapshot) {
   snapshot.timeRange.setValue(snapshot.timeValue);
   snapshot.dateRange.setNumberFormat(snapshot.dateFormat);
   snapshot.timeRange.setNumberFormat(snapshot.timeFormat);
+  if (snapshot.durationRange) {
+    snapshot.durationRange.setNumberFormat("@");
+    snapshot.durationRange.setValue(snapshot.durationValue);
+    snapshot.durationRange.setNumberFormat(snapshot.durationFormat);
+  }
 }
 
 function readSheetRows_(spreadsheet, sheetName) {
@@ -1013,6 +1086,7 @@ function calendarEventDetails_(job) {
     "Pickup: " + (job.pickupAddress || ""),
     "Dropoff: " + (job.dropoffAddress || ""),
     "Helpers: " + (job.helpersNeeded || ""),
+    "Estimated duration (hours): " + (job.estimatedTimeHours || ""),
     "Quote: " + (job.quoteTotal === null || job.quoteTotal === undefined ? "" : job.quoteTotal),
     "Balance Due: " + (job.balanceDue === null || job.balanceDue === undefined ? "" : job.balanceDue),
     "Notes: " + (job.additionalNotes || ""),
@@ -1235,7 +1309,7 @@ function getHeaderMap_(headers) {
   var map = {};
 
   headers.forEach(function(header, index) {
-    if (header !== "") {
+    if (header !== "" && !Object.prototype.hasOwnProperty.call(map, String(header))) {
       map[String(header)] = index;
     }
   });
@@ -1332,7 +1406,7 @@ function validateDashboardPayload_(action, payload) {
   if (action !== CONFIG.actions.listJobs) {
     allowedFields.push("jobId", "requestId");
     if (action === CONFIG.actions.updateBooking) {
-      allowedFields.push("preferredDate", "preferredTime", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected");
+      allowedFields.push("preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected");
     }
     if (action === CONFIG.actions.sendDeposit) {
       allowedFields.push("quoteTotal", "depositAmount", "balanceDue", "depositLink");
@@ -1361,6 +1435,7 @@ function validateDashboardPayload_(action, payload) {
     var date = payload.preferredDate;
     if (date !== undefined && (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + "T12:00:00Z").getTime()) || new Date(date + "T12:00:00Z").toISOString().slice(0,10) !== date)) throw new Error("Invalid proposed date.");
     if (payload.preferredTime !== undefined && (typeof payload.preferredTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.preferredTime))) throw new Error("Invalid proposed time.");
+    if (payload.estimatedTimeHours !== undefined && (typeof payload.estimatedTimeHours !== "number" || !isFinite(payload.estimatedTimeHours) || payload.estimatedTimeHours <= 0 || payload.estimatedTimeHours > 24)) throw new Error("Invalid estimated duration.");
     if (payload.operatorNotes !== undefined && (typeof payload.operatorNotes !== "string" || payload.operatorNotes.length > 5000)) throw new Error("Invalid notes.");
     if (payload.balanceCollected !== undefined && typeof payload.balanceCollected !== "boolean") throw new Error("Invalid balance state.");
     ["quoteTotal", "depositAmount", "actualDurationHours"].forEach(function(field) {

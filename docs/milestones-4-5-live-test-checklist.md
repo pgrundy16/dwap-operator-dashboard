@@ -11,7 +11,7 @@ Use only the test booking form, test spreadsheet, test lead and Jobs calendars, 
 ## A. Intake and quote
 
 4. Submit a fresh synthetic booking for a free future slot, for example 9:00 AM Toronto, using the test booking form. **PASS:** one intake row with a stable Request ID, one event on the lead calendar, no Jobs event, and dashboard status `NEW`; date/time agree in all views.
-5. Edit the proposed time to 10:00 AM, enter an operator note, quote $700 and deposit $200, then **Record Quote and Deposit**. **PASS:** dashboard, intake row, Jobs row, and the same lead event show 10:00 AM; note persists in the Jobs row and dashboard; status is `DEPOSIT_SENT`; balance is $500. The lead event remains on the lead calendar; there is no Jobs event. Refresh and check again. The action records a manual step; no Square payment is verified or sent.
+5. Edit the proposed time to 10:00 AM, enter an operator note, quote $700 and deposit $200, then **Record Quote and Deposit**. **PASS:** dashboard, intake row, Jobs row, and the same lead event show 10:00 AM; note persists in the Jobs row and dashboard; status is `DEPOSIT_SENT` in the dashboard and first intake Status column; balance is $500. The lead event remains on the lead calendar; there is no Jobs event. Refresh and check again. The action records a manual step; no Square payment is verified or sent.
 6. Try invalid times/dates, negative amounts and a deposit greater than the quote. **PASS:** each is rejected without changing the saved record or calendar. Cancel a confirmation dialog and verify no mutation occurs. Verify valid telephone/email links and that missing contact details do not create broken links.
 
 ## B. Confirmation and retry
@@ -28,13 +28,15 @@ Use only the test booking form, test spreadsheet, test lead and Jobs calendars, 
 
 11. **NEW:** change date only, then time only, and edit a note; save and refresh each time. **PASS:** intake row, Jobs row, dashboard, and existing lead event agree; Request ID and lead event ID remain stable; no Jobs event exists.
 12. **DEPOSIT_SENT:** repeat date-only, time-only, and note edits; refresh. **PASS:** the same lead event is updated in place and all pre-confirmation schedule views agree. Test a proposed conflicting time: the edit may be saved, but confirmation must reject the conflict until a free time is selected.
-13. **CONFIRMED:** change date only, then time only, and edit a note. **PASS:** the existing Jobs event updates without changing its event ID or creating a duplicate; the dashboard and Jobs row persist the new values. Inspect the original intake row as well: current code does not write confirmed reschedules back to it, so record any mismatch as an open cross-system issue. Test a conflicting reschedule and verify the prior Jobs event and saved record stay unchanged.
+13. **CONFIRMED:** change date only, then time only, and edit a note. **PASS:** the existing Jobs event updates without changing its event ID or creating a duplicate; the dashboard, Jobs row, and original intake row persist the new schedule. Test a conflicting reschedule and verify the prior Jobs event and both saved rows stay unchanged. Change estimated duration and verify the lead event before confirmation or the Jobs event after confirmation has the new end time; both sheet rows must show the same duration. Attempt a duration extension into an occupied slot and verify it is rejected without changing either row or event.
 14. **DONE:** after completing step E, try changing date/time. **PASS:** rescheduling is rejected and the saved record and calendar remain unchanged. Check notes and balance controls separately.
 
 ## E. Completion and balance
 
 15. On a confirmed synthetic job, enter a positive actual duration and click **Save booking edits**. Refresh; verify the duration persists. Click **Mark Done**, confirm the dialog, and refresh. **PASS:** status `DONE` and duration persist; no success is displayed on a failed request.
-16. Once `DONE`, check **Balance collected (operator-verified)** and click **Save booking edits**. Refresh. **PASS:** the checkbox remains checked and dashboard metrics reflect it. Balance due is calculated from quote minus deposit and stays read-only. This checkbox is a manual attestation, not Square verification.
+16. Before marking a separate booking `DONE`, check **Balance collected (operator-verified)** and click **Save booking edits**. Refresh. **PASS:** the checkbox remains checked; it also remains available after completion. Balance due is calculated from quote minus deposit and stays read-only. This checkbox is a manual attestation, not Square verification. Check that the original intake Status and Jobs status match at `DEPOSIT_SENT`, `CONFIRMED`, and `DONE`.
+
+16a. Choose a proposed date before today in Toronto. **PASS:** a warning is displayed and saving remains allowed. Enter a negative quote or deposit greater than the quote, then leave the field: **PASS:** a red outline and field warning appear. Enter a payment link without `https://` and attempt to record a quote: **PASS:** it is rejected before any schedule, notes, or quote changes are saved.
 
 ## F. Errors and final review
 

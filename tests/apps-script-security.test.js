@@ -155,3 +155,49 @@ test("schedule writeback targets a unique Request ID row and preserves its displ
   assert.deepEqual(values[1], ["2026-11-06", "12:00", "REQ-1"]);
   assert.deepEqual(formats[1], ["yyyy-mm-dd", "h:mm AM/PM", "@"]);
 });
+
+test("lifecycle writes update the first intake Status column without touching the duplicate automation status", () => {
+  const script = loadScript();
+  const values = [["Request ID", "Status", "Status"], ["REQ-1", "NEW", "automation value"]];
+  const sheet = {
+    getLastRow: () => values.length,
+    getLastColumn: () => values[0].length,
+    getRange(row, col, rowCount = 1, colCount = 1) {
+      return {
+        getValues: () => values.slice(row - 1, row - 1 + rowCount).map((line) => line.slice(col - 1, col - 1 + colCount)),
+        getValue: () => values[row - 1][col - 1],
+        setValue: (value) => { values[row - 1][col - 1] = value; },
+      };
+    },
+  };
+  script.getDashboardSpreadsheet_ = () => ({ getSheetByName: () => sheet });
+  const snapshot = script.writeBookingStatus_({ requestId: "REQ-1", status: "CONFIRMED" });
+  assert.deepEqual(values[1], ["REQ-1", "CONFIRMED", "automation value"]);
+  script.restoreBookingStatus_(snapshot);
+  assert.deepEqual(values[1], ["REQ-1", "NEW", "automation value"]);
+  assert.equal(script.getHeaderMap_(values[0]).Status, 1);
+});
+
+test("estimated duration is written to intake with the schedule and restored on rollback", () => {
+  const script = loadScript();
+  const values = [["Preferred Date", "Preferred Time", "Request ID", "Estimated Time"], ["2026-11-05", "09:00", "REQ-1", "2h"]];
+  const formats = [["@", "@", "@", "@"], ["@", "@", "@", "@"]];
+  const sheet = {
+    getLastRow: () => values.length,
+    getLastColumn: () => values[0].length,
+    getRange(row, col, rowCount = 1, colCount = 1) {
+      return {
+        getValues: () => values.slice(row - 1, row - 1 + rowCount).map((line) => line.slice(col - 1, col - 1 + colCount)),
+        getValue: () => values[row - 1][col - 1],
+        setValue: (value) => { values[row - 1][col - 1] = value; },
+        getNumberFormat: () => formats[row - 1][col - 1],
+        setNumberFormat: (value) => { formats[row - 1][col - 1] = value; },
+      };
+    },
+  };
+  script.getDashboardSpreadsheet_ = () => ({ getSheetByName: () => sheet, getSpreadsheetTimeZone: () => "America/Toronto" });
+  const snapshot = script.writeBookingSchedule_({ requestId: "REQ-1", preferredDate: "2026-11-06", preferredTime: "10:30", estimatedTimeHours: 2.5 }, true);
+  assert.deepEqual(values[1], ["2026-11-06", "10:30", "REQ-1", "2.5h"]);
+  script.restoreBookingSchedule_(snapshot);
+  assert.deepEqual(values[1], ["2026-11-05", "09:00", "REQ-1", "2h"]);
+});

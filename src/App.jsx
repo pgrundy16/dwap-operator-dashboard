@@ -29,6 +29,7 @@ function buildQuoteDraft(job) {
     depositLink: job?.depositLink ?? "",
     preferredDate: job?.preferredDate ?? "",
     preferredTime: job?.preferredTime ?? "",
+    estimatedTimeHours: job?.estimatedTimeHours ?? "",
     operatorNotes: job?.operatorNotes ?? "",
     actualDurationHours: job?.actualDurationHours ?? "",
     balanceCollected: job?.balanceCollected === true,
@@ -197,6 +198,10 @@ export default function App() {
     const quoteTotal = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
     const depositAmount = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
     const actualDurationHours = quoteDraft.actualDurationHours === "" ? null : Number(quoteDraft.actualDurationHours);
+    const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
+    if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
+      setActionError("Estimated duration must be greater than zero and no more than 24 hours."); return;
+    }
     if ([quoteTotal, depositAmount, actualDurationHours].some((value) => value !== null && (!Number.isFinite(value) || value < 0))) {
       setActionError("Amounts and duration must be valid nonnegative numbers."); return;
     }
@@ -215,6 +220,7 @@ export default function App() {
     const payload = {
       jobId: selectedJob.jobId, requestId: selectedJob.requestId,
       preferredDate: quoteDraft.preferredDate, preferredTime: quoteDraft.preferredTime,
+      ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
       quoteTotal, depositAmount, actualDurationHours,
       operatorNotes: quoteDraft.operatorNotes,
       balanceCollected: quoteDraft.balanceCollected,
@@ -227,6 +233,7 @@ export default function App() {
       await reloadAndVerifyJob(selectedJob.requestId, {
         preferredDate: payload.preferredDate,
         preferredTime: payload.preferredTime,
+        ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
         quoteTotal: payload.quoteTotal,
         depositAmount: payload.depositAmount,
         balanceDue: quoteTotal === null ? null : Math.max(quoteTotal - (depositAmount || 0), 0),
@@ -253,8 +260,20 @@ export default function App() {
     if (depositAmount > quoteTotal) {
       setActionError("Deposit cannot exceed the quote."); return;
     }
+    if (quoteDraft.depositLink.trim()) {
+      try {
+        const link = new URL(quoteDraft.depositLink.trim());
+        if (link.protocol !== "https:" || link.username || link.password) throw new Error("Invalid link");
+      } catch {
+        setActionError("Enter a valid HTTPS payment link, including https://."); return;
+      }
+    }
     const balanceDue =
       Math.max(quoteTotal - depositAmount, 0);
+    const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
+    if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
+      setActionError("Estimated duration must be greater than zero and no more than 24 hours."); return;
+    }
 
     if (selectedJob.status !== "NEW") return setActionError("Quote recording requires a new request.");
     if (!window.confirm("Record the quote and deposit as manually sent? This does not send a customer message.")) return;
@@ -268,6 +287,7 @@ export default function App() {
         requestId: selectedJob.requestId,
         preferredDate: quoteDraft.preferredDate,
         preferredTime: quoteDraft.preferredTime,
+        ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
         operatorNotes: quoteDraft.operatorNotes,
       });
       scheduleAndNotesSaved = true;
@@ -277,16 +297,17 @@ export default function App() {
         quoteTotal,
         depositAmount,
         balanceDue,
-        depositLink: quoteDraft.depositLink,
+        depositLink: quoteDraft.depositLink.trim(),
       });
       quoteRequestCompleted = true;
       await reloadAndVerifyJob(selectedJob.requestId, {
         status: "DEPOSIT_SENT",
         preferredDate: quoteDraft.preferredDate,
         preferredTime: quoteDraft.preferredTime,
+        ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
         operatorNotes: quoteDraft.operatorNotes,
         quoteTotal, depositAmount, balanceDue,
-        depositLink: quoteDraft.depositLink || "",
+        depositLink: quoteDraft.depositLink.trim(),
       });
     } catch (error) {
       const message = quoteRequestCompleted

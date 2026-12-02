@@ -1,4 +1,5 @@
-import { formatCurrency, formatDateTime, formatHours, formatJobTime } from "../lib/formatters";
+import { useEffect, useState } from "react";
+import { formatCurrency, formatDateTime, formatHours, formatJobTime, isPastTorontoDate } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
 import { emailHref, phoneHref } from "../lib/contactLinks";
 
@@ -22,6 +23,15 @@ export function JobDetail({
   isSaving,
   isDemoMode = false,
 }) {
+  const [touched, setTouched] = useState({});
+  useEffect(() => { setTouched({}); }, [job.requestId]);
+  const quote = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
+  const deposit = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
+  const quoteError = quote !== null && (!Number.isFinite(quote) || quote < 0) ? "Enter a nonnegative quote." : "";
+  const depositError = deposit !== null && (!Number.isFinite(deposit) || deposit < 0)
+    ? "Enter a nonnegative deposit."
+    : deposit !== null && quote !== null && deposit > quote ? "Deposit cannot exceed the quote." : "";
+  const pastDate = isPastTorontoDate(quoteDraft.preferredDate);
   const accessSummary = [
     job.elevatorAtPickup ? "Elevator at pickup" : "No pickup elevator",
     job.elevatorAtDropoff ? "Elevator at dropoff" : "No dropoff elevator",
@@ -148,6 +158,7 @@ export function JobDetail({
             <div className="quote-grid">
               <label>Proposed booking date
               <input type="date" required value={quoteDraft.preferredDate} onChange={(e) => onQuoteChange("preferredDate", e.target.value)} disabled={isSaving || isDemoMode} />
+              {pastDate && <span className="field-warning">This date is in the past in Toronto. You can still save it.</span>}
               </label>
               <label>Proposed booking time
               <input type="time" required value={quoteDraft.preferredTime} onChange={(e) => onQuoteChange("preferredTime", e.target.value)} disabled={isSaving || isDemoMode} />
@@ -155,8 +166,11 @@ export function JobDetail({
               <label>Actual duration (hours)
                 <input type="number" min="0" max="1000" step="0.25" value={quoteDraft.actualDurationHours} onChange={(e) => onQuoteChange("actualDurationHours", e.target.value)} disabled={isSaving || isDemoMode} />
               </label>
+              <label>Estimated duration (hours)
+                <input type="number" min="0.01" max="24" step="any" value={quoteDraft.estimatedTimeHours} onChange={(e) => onQuoteChange("estimatedTimeHours", e.target.value)} disabled={isSaving || isDemoMode || job.status === "DONE"} />
+              </label>
               <label className="quote-grid__wide">
-                <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={isSaving || isDemoMode || job.status !== "DONE"} />
+                <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={isSaving || isDemoMode} />
                 Balance collected (operator-verified; not Square verified)
               </label>
               <label>
@@ -166,9 +180,12 @@ export function JobDetail({
                   inputMode="decimal"
                   value={quoteDraft.quoteTotal}
                   onChange={(event) => onQuoteChange("quoteTotal", event.target.value)}
+                  onBlur={() => setTouched((current) => ({ ...current, quote: true }))}
+                  aria-invalid={Boolean(touched.quote && quoteError)}
                   disabled={isSaving || isDemoMode}
                   placeholder="650"
                 />
+                {touched.quote && quoteError && <span className="field-error" role="alert">{quoteError}</span>}
               </label>
               <label>
                 Deposit Amount
@@ -177,9 +194,12 @@ export function JobDetail({
                   inputMode="decimal"
                   value={quoteDraft.depositAmount}
                   onChange={(event) => onQuoteChange("depositAmount", event.target.value)}
+                  onBlur={() => setTouched((current) => ({ ...current, deposit: true }))}
+                  aria-invalid={Boolean(touched.deposit && depositError)}
                   disabled={isSaving || isDemoMode}
                   placeholder="200"
                 />
+                {touched.deposit && depositError && <span className="field-error" role="alert">{depositError}</span>}
               </label>
               <label>
                 Balance Due

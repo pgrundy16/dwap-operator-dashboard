@@ -184,12 +184,27 @@ input {
   transition: border-color 180ms ease, transform 180ms ease, background 180ms ease;
 }
 
+.quote-grid input[aria-invalid="true"] {
+  outline: 2px solid #b42318;
+}
+
+.field-error, .field-warning {
+  display: block;
+  color: #b42318;
+  font-size: 0.85rem;
+  margin-top: 0.25rem;
+}
+
 .login-form input:focus,
 .quote-grid input:focus {
   outline: none;
   border-color: rgba(245, 191, 31, 0.72);
   background: rgba(255, 255, 255, 0.05);
   transform: translateY(-1px);
+}
+
+.quote-grid input[aria-invalid="true"]:focus {
+  outline: 2px solid #b42318;
 }
 
 .login-form button,
