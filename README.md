@@ -4,7 +4,7 @@ React/Vite dashboard for reviewing booking requests and recording job updates. T
 
 The shared system design is documented in `docs/architecture.md`, `docs/data-contract.md`, and `docs/job-lifecycle.md`. Sanitized workbook and booking-intake fixtures with isolated setup instructions are in `test-fixtures/`. The fixtures are not deployed to Google or connected to live business data.
 
-The full two-application milestone plan and current project status are in [`docs/PROJECT_ROADMAP.md`](docs/PROJECT_ROADMAP.md). Milestones 4–5 are on the review branch and are not merged into `main`; the branch is not ready to merge until isolated live integration checks pass. See [`docs/milestones-4-5-final-verification.md`](docs/milestones-4-5-final-verification.md).
+The full two-application milestone plan and current project status are in [`docs/PROJECT_ROADMAP.md`](docs/PROJECT_ROADMAP.md). Milestones 4–5 passed the user-performed isolated acceptance checks and local regression suite. The accepted baseline and remaining test limitations are documented in the verification report. See [`docs/milestones-4-5-final-verification.md`](docs/milestones-4-5-final-verification.md).
 
 ## What currently works
 

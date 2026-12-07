@@ -2,6 +2,8 @@
 
 Use only the test booking form, test spreadsheet, test lead and Jobs calendars, and the feature-branch Vercel Preview. Use synthetic contacts and no real payments or messages. Record PASS, FAIL, or BLOCKED and the error for each step. Stop a sequence when an expected result fails; keep the Request ID and event IDs private when sharing results.
 
+**Acceptance recorded December 7, 2026:** the user reported all five final focused checks PASS for source revision `4afbd47`. Earlier reported live passes are retained. See the final verification report for evidence boundaries and remaining mock-only checks.
+
 ## Final focused acceptance — December 7
 
 Keep the earlier reported passes. Retest only these changes after deploying the latest test Code.gs and opening its matching Preview. No new Script Properties or service setup is needed.
