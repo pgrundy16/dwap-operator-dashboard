@@ -100,5 +100,9 @@ async function postAction(action, payload) {
 
 export const updateBooking = (payload) => postAction("updateBooking", payload);
 export const sendDeposit = (payload) => postAction("sendDeposit", payload);
+export const verifyDeposit = (payload) => postAction("verifyDeposit", payload);
+export const createBilling = (payload) => postAction("createBilling", payload);
+export const linkBilling = (payload) => postAction("linkBilling", payload);
+export const reconcileBilling = (payload) => postAction("reconcileBilling", payload);
 export const confirmBooking = (payload) => postAction("confirmBooking", payload);
 export const completeJob = (payload) => postAction("completeJob", payload);

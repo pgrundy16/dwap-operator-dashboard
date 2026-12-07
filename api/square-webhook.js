@@ -1,0 +1,83 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { noStore } from "../server/auth.js";
+import { validAppsScriptUrl } from "../server/appsScript.js";
+
+// Square signs the exact bytes; never let the platform parse/re-serialize them.
+export const config = { api: { bodyParser: false } };
+const MAX_BYTES = 256 * 1024;
+const ID = /^[A-Za-z0-9_:-]{1,192}$/;
+const EVENTS = new Set([
+  "invoice.created", "invoice.updated", "invoice.published", "invoice.payment_made", "invoice.refunded", "invoice.canceled", "invoice.scheduled_charge_failed",
+  "payment.created", "payment.updated", "refund.created", "refund.updated",
+]);
+
+function notificationUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.hash && !url.search && url.pathname === "/api/square-webhook" ? value : null;
+  } catch { return null; }
+}
+
+export default async function handler(req, res) {
+  noStore(res);
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ ok: false, error: "Method not allowed." });
+  }
+  const settings = {
+    url: validAppsScriptUrl(process.env.DASHBOARD_APPS_SCRIPT_URL),
+    token: process.env.SQUARE_WEBHOOK_TOKEN,
+    signatureKey: process.env.SQUARE_WEBHOOK_SIGNATURE_KEY,
+    notificationUrl: notificationUrl(process.env.SQUARE_WEBHOOK_NOTIFICATION_URL),
+    merchantId: process.env.SQUARE_SANDBOX_MERCHANT_ID,
+  };
+  if (process.env.SQUARE_ENVIRONMENT !== "sandbox" || !settings.url || !settings.token || settings.token.length < 32 || settings.token === process.env.DASHBOARD_API_TOKEN || !settings.signatureKey || !settings.notificationUrl || !settings.merchantId) {
+    return res.status(503).json({ ok: false, error: "Square webhook is not configured." });
+  }
+  const signature = req.headers["x-square-hmacsha256-signature"];
+  if (typeof signature !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(signature)) {
+    return res.status(403).json({ ok: false, error: "Invalid Square signature." });
+  }
+  let raw;
+  try {
+    const chunks = [];
+    let length = 0;
+    for await (const chunk of req) {
+      const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      length += bytes.length;
+      if (length > MAX_BYTES) return res.status(413).json({ ok: false, error: "Request body is too large." });
+      chunks.push(bytes);
+    }
+    raw = Buffer.concat(chunks);
+  } catch { return res.status(400).json({ ok: false, error: "Invalid request body." }); }
+  const expected = createHmac("sha256", settings.signatureKey).update(settings.notificationUrl).update(raw).digest();
+  const received = Buffer.from(signature, "base64");
+  if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
+    return res.status(403).json({ ok: false, error: "Invalid Square signature." });
+  }
+  let event;
+  try { event = JSON.parse(raw.toString("utf8")); }
+  catch { return res.status(400).json({ ok: false, error: "Invalid JSON event." }); }
+  if (!event || typeof event !== "object" || Array.isArray(event) || event.merchant_id !== settings.merchantId || typeof event.event_id !== "string" || !ID.test(event.event_id)) {
+    return res.status(403).json({ ok: false, error: "Square event was rejected." });
+  }
+  if (!EVENTS.has(event.type)) return res.status(200).json({ ok: true, ignored: true });
+  const resourceType = event.type.split(".")[0];
+  // Refund notifications name the object payment_refund; use the signed data ID.
+  const resourceId = event.data?.id;
+  if (typeof resourceId !== "string" || !ID.test(resourceId)) return res.status(400).json({ ok: false, error: "Invalid resource ID." });
+  try {
+    const upstream = await fetch(settings.url, {
+      method: "POST", headers: { Accept: "application/json", "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "squareWebhook", token: settings.token, eventId: event.event_id, resourceType, resourceId }),
+      redirect: "follow", signal: AbortSignal.timeout(15000),
+    });
+    if (!upstream.ok) throw Error("upstream");
+    const result = await upstream.json();
+    if (result?.ok !== true) throw Error("reconciliation");
+    return res.status(200).json({ ok: true });
+  } catch {
+    // Acknowledge only after the durable readback; Square can retry failures.
+    return res.status(503).json({ ok: false, error: "Reconciliation unavailable; retry delivery." });
+  }
+}

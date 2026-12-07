@@ -14,7 +14,7 @@ See the [architecture](docs/architecture.md) for system design, [roadmap](docs/R
 - Use customer phone and email links, confirm sensitive actions, and reject invalid lifecycle transitions.
 - Reload bookings after an edit and verify submitted values persisted.
 
-Square transactions and customer communications are handled manually. The quote button records the operator's details. See the [M6 plan](docs/milestone-6-plan.md) for payment verification and communications.
+The quote button records operator details. [M6 billing](docs/m6-billing-verification.md) adds operator-approved Square Sandbox invoice creation/resume, existing-invoice recovery, deposit/balance reconciliation and signed webhook processing by immutable Request ID. Square evidence stays separate from operator attestations. Production payment access is disabled, customer communications remain manual, and real Sandbox acceptance is pending. The linked billing specification owns setup, recovery and the manual acceptance checklist; broader communications remain in the [M6 plan](docs/milestone-6-plan.md).
 
 ## Server configuration
 
@@ -35,7 +35,7 @@ For session, request validation and credential boundaries, see the [architecture
 
 ## Apps Script
 
-The source is `apps-script/Code.gs`. Create a **standalone Apps Script project**, add [Code.gs](apps-script/Code.gs) and [appsscript.json](apps-script/appsscript.json), and deploy it as a Web App. Set the workbook, calendars and token in **Project Settings → Script Properties**.
+Create a **standalone Apps Script project**, add [Code.gs](apps-script/Code.gs), [Billing.gs](apps-script/Billing.gs) and [appsscript.json](apps-script/appsscript.json), and deploy it as a Web App. Set the workbook, calendars and token in **Project Settings → Script Properties**. Square’s separate Apps Script and Vercel webhook settings are documented in the [billing setup](docs/m6-billing-verification.md#configuration-and-recovery). External setup, credential changes, deployments and testing are performed manually by the operator.
 
 The manifest enables the Google Calendar advanced service as `Calendar` (v3). In an existing editor-managed test project, add it under **Services → Add a service → Google Calendar API**. If the project uses a standard Google Cloud project, enable the Calendar API there too. Deploy a new web-app version and authorize the required scopes. Confirmation checks the lead event's Calendar status before and after removal, including cancelled events.
 

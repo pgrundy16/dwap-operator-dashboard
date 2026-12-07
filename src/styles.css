@@ -931,3 +931,11 @@ input {
     width: 100%;
   }
 }
+.billing-panel dd {
+  margin: 0.35rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.billing-panel dt {
+  font-weight: 600;
+}

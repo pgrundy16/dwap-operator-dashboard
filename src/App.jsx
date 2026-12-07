@@ -7,6 +7,10 @@ import {
   login,
   logout,
   sendDeposit,
+  verifyDeposit,
+  createBilling,
+  linkBilling,
+  reconcileBilling,
   updateBooking,
 } from "./lib/api";
 import { LoginGate } from "./components/LoginGate";
@@ -317,6 +321,49 @@ export default function App() {
     }
   }
 
+  async function handleVerifyDeposit(paymentId) {
+    if (isDemoMode || !selectedJob || isSaving) return;
+    const savedDraft = buildQuoteDraft(selectedJob);
+    if (Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]))) {
+      setActionError("Save booking edits before checking the Square deposit.");
+      return;
+    }
+    setIsSaving(true);
+    setActionError("");
+    try {
+      const requestId = selectedJob.requestId;
+      await verifyDeposit({ requestId, paymentId });
+      await reloadAndVerifyJob(requestId, {});
+    } catch (error) {
+      setActionError(error.message);
+      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
+    } finally { setIsSaving(false); }
+  }
+
+  async function handleBillingAction(action, invoiceId) {
+    if (isDemoMode || !selectedJob || isSaving) return;
+    const savedDraft = buildQuoteDraft(selectedJob);
+    if (Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]))) {
+      setActionError("Save booking edits before using Square billing.");
+      return;
+    }
+    if (action === "createBilling" && !window.confirm(`Create or resume one Square Sandbox invoice for Request ID ${selectedJob.requestId}? Quote ${formatCurrency(selectedJob.quoteTotal)}, deposit ${formatCurrency(selectedJob.depositAmount)}, balance ${formatCurrency(selectedJob.quoteTotal - selectedJob.depositAmount)}. This publishes a manually shared payment link; it sends no customer message or automatic charge.`)) return;
+    if (action === "linkBilling" && !window.confirm("Associate this existing Sandbox invoice after checking its order Request ID and saved amounts? This preserves its current Square state and does not send or publish it.")) return;
+    setIsSaving(true); setActionError("");
+    try {
+      const actions = { createBilling, linkBilling, reconcileBilling };
+      await actions[action]({ requestId: selectedJob.requestId, ...(invoiceId ? { invoiceId } : {}) });
+      await reloadAndVerifyJob(selectedJob.requestId, {});
+    } catch (error) {
+      setActionError(error.message);
+      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
+      else {
+        try { await reloadAndVerifyJob(selectedJob.requestId, {}); }
+        catch { setActionError(`${error.message} Refresh the booking to inspect any saved invoice identifiers before retrying.`); }
+      }
+    } finally { setIsSaving(false); }
+  }
+
   async function handleConfirm() {
     if (isDemoMode || selectedJob.status !== "DEPOSIT_SENT") return;
     if (!window.confirm("Have you manually verified customer acceptance, payment, and schedule? Confirm booking and create a calendar event?")) return;
@@ -398,12 +445,13 @@ export default function App() {
           </p>
           <h2>Current workflow</h2>
           <p className="hero__body">
-            Review the request and availability, prepare the quote and deposit link externally,
-            then record those details here. Confirm a job only after checking the client and payment.
+            Review the request and availability, then save the quote and deposit details.
+            Square Sandbox billing can create an invoice and reconcile deposit and balance payments.
+            Confirm a job only after checking the client and payment.
           </p>
           <p className="hero__body">
             Confirming records the status and creates a Jobs calendar event. Completing records
-            the job as done. Customer messages and invoices are handled outside this dashboard.
+            the job as done. Customer messages remain manually handled outside this dashboard.
           </p>
         </div>
       </section>
@@ -477,6 +525,8 @@ export default function App() {
             quoteDraft={quoteDraft}
             onQuoteChange={handleQuoteChange}
             onSendDeposit={handleSendDeposit}
+            onVerifyDeposit={handleVerifyDeposit}
+            onBillingAction={handleBillingAction}
             onSave={handleSave}
             onConfirm={handleConfirm}
             onComplete={handleComplete}

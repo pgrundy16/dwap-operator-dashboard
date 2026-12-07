@@ -1,6 +1,7 @@
+import { validAppsScriptUrl } from "../server/appsScript.js";
 import { isAuthenticated, noStore, sameOrigin } from "../server/auth.js";
 
-const ACTIONS = new Set(["sendDeposit", "confirmBooking", "completeJob", "updateBooking"]);
+const ACTIONS = new Set(["sendDeposit", "confirmBooking", "completeJob", "updateBooking", "verifyDeposit", "createBilling", "linkBilling", "reconcileBilling"]);
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_IDENTIFIER_LENGTH = 128;
 const MAX_PAYMENT_LINK_LENGTH = 2048;
@@ -22,23 +23,6 @@ function isMoneyAmount(value) {
     Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
 }
 
-function validAppsScriptUrl(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" &&
-      url.hostname === "script.google.com" &&
-      url.port === "" &&
-      url.username === "" &&
-      url.password === "" &&
-      url.search === "" &&
-      url.hash === "" &&
-      /^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url.pathname)
-      ? url.href
-      : null;
-  } catch {
-    return null;
-  }
-}
 
 function requestBodySize(req) {
   const declaredSize = Number(req.headers["content-length"] || 0);
@@ -55,7 +39,12 @@ function validateActionPayload(body) {
   const { action } = body;
   if (!ACTIONS.has(action)) return { error: "Unsupported action." };
 
-  const allowed = action === "updateBooking"
+  const billingAction = ["createBilling", "linkBilling", "reconcileBilling"].includes(action);
+  const allowed = billingAction
+    ? new Set(action === "linkBilling" ? ["action", "requestId", "invoiceId"] : ["action", "requestId"])
+    : action === "verifyDeposit"
+    ? new Set(["action", "requestId", "paymentId"])
+    : action === "updateBooking"
     ? new Set(["action", "jobId", "requestId", "preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"])
     : action === "sendDeposit"
     ? new Set(["action", "jobId", "requestId", "quoteTotal", "depositAmount", "balanceDue", "depositLink"])
@@ -75,6 +64,21 @@ function validateActionPayload(body) {
   const normalized = { action };
   if (body.jobId !== undefined) normalized.jobId = body.jobId.trim();
   if (body.requestId !== undefined) normalized.requestId = body.requestId.trim();
+
+  if (billingAction) {
+    if (!isIdentifier(body.requestId)) return { error: "A valid Request ID is required." };
+    if (action === "linkBilling") {
+      if (typeof body.invoiceId !== "string" || !/^[A-Za-z0-9_:-]{1,192}$/.test(body.invoiceId)) return { error: "Invalid invoice ID." };
+      normalized.invoiceId = body.invoiceId;
+    }
+  }
+
+  if (action === "verifyDeposit") {
+    if (!isIdentifier(body.requestId) || typeof body.paymentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.paymentId)) {
+      return { error: "A Request ID and valid Square payment ID are required." };
+    }
+    normalized.paymentId = body.paymentId;
+  }
 
   if (action === "updateBooking") {
     const fields = ["preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"];
@@ -218,9 +222,11 @@ export default async function handler(req, res) {
         && message.length <= 450 ? message : null;
       const lifecycleError = /^Cannot (?:record deposit|confirm booking|complete job|edit booking) from status [A-Z_]+\.$/.test(message) ? message : null;
       const notFoundError = message === "Job not found for request." ? message : null;
+      const paymentError = /^Square deposit (?:is not configured for Sandbox|requires a recorded positive deposit|requires invoice reconciliation|requires a supported booking status|identity is missing or duplicated|payment cannot be replaced|lookup failed; retry verification|response was invalid|payment does not match this request|save could not be verified; reload and recheck)\.$/.test(message) ? message : null;
       const validationError = /^(Deposit cannot exceed quote\.|A quote is required before recording a deposit\.|Quote and deposit amounts are required\.|Balance due must equal quote total minus deposit amount\.|Explicit actual duration required\.|Record actual job duration before completion\.|Cannot reschedule a completed job\.|Balance may only be marked collected when the job is complete\.|Saved booking values could not be verified(?: after reloading the Sheet)?\.)$/.test(message) ? message : null;
-      const safeError = calendarError || lifecycleError || notFoundError || validationError;
-      const status = calendarError || lifecycleError ? 409 : notFoundError ? 404 : validationError ? 400 : 502;
+      const billingError = /^Square billing (?:is not configured for Sandbox|requires one intake and Jobs identity|requires a recorded quote and supported status|requires a saved customer name and email|amounts are locked; reconcile the existing invoice|identity or amounts do not match|provider request failed; reload and retry|response is invalid|save is uncertain; reload and reconcile|creation needs manual recovery|invoice cannot be replaced|requires an associated invoice|has too many payments for automatic reconciliation|(?:standalone deposit|existing payment) needs invoice recovery)\.$/.test(message) ? message : null;
+      const safeError = calendarError || lifecycleError || notFoundError || validationError || paymentError || billingError;
+      const status = calendarError || lifecycleError || paymentError || billingError ? 409 : notFoundError ? 404 : validationError ? 400 : 502;
       return res.status(status).json({
         ok: false,
         error: safeError || "The job service rejected the request.",

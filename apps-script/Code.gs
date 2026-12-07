@@ -7,6 +7,7 @@ var CONFIG = {
   actions: {
     listJobs: "listJobs",
     sendDeposit: "sendDeposit",
+    verifyDeposit: "verifyDeposit",
     confirmBooking: "confirmBooking",
     completeJob: "completeJob",
     updateBooking: "updateBooking",
@@ -68,6 +69,8 @@ var CANONICAL_HEADERS = [
   "calendarEventId",
   "leadCalendarEventId",
   "balanceCollected",
+  "squareDepositEvidence",
+  "squareBilling",
 ];
 
 var HEADER_ALIASES = {
@@ -96,6 +99,8 @@ var HEADER_ALIASES = {
   depositLink: ["depositLink", "deposit_link", "Deposit Link"],
   depositSentAt: ["depositSentAt", "deposit_sent_at", "Deposit Sent At"],
   depositPaid: ["depositPaid", "deposit_paid", "Deposit Paid"],
+  squareDepositEvidence: ["squareDepositEvidence"],
+  squareBilling: ["squareBilling"],
   confirmedAt: ["confirmedAt", "confirmed_at", "Confirmed At"],
   completedAt: ["completedAt", "completed_at", "Completed At"],
   actualDurationHours: ["actualDurationHours", "actual_duration_hours", "Actual Duration Hours", "Actual Hours"],
@@ -133,10 +138,21 @@ function handleRequest_(request) {
     if (!request || request.method !== "POST") {
       throw new Error("Method not allowed.");
     }
+    if (request.payload && request.payload.action === "squareWebhook") {
+      return jsonResponse_(handleSquareWebhook_(request.payload));
+    }
     assertAuthorized_(request.payload || {});
 
     var action = request.payload.action || CONFIG.actions.listJobs;
     validateDashboardPayload_(action, request.payload || {});
+
+    if (["createBilling", "linkBilling", "reconcileBilling"].indexOf(action) !== -1) {
+      return jsonResponse_({ ok: true, job: handleBilling_(request.payload) });
+    }
+
+    if (action === CONFIG.actions.verifyDeposit) {
+      return jsonResponse_({ ok: true, job: verifySquareDeposit_(request.payload) });
+    }
 
     if (action === CONFIG.actions.listJobs) {
       return jsonResponse_({
@@ -232,6 +248,9 @@ function updateBooking_(payload) {
     if (patch.quoteTotal !== undefined || patch.depositAmount !== undefined) {
       var quote = patch.quoteTotal !== undefined ? patch.quoteTotal : job.quoteTotal;
       var deposit = patch.depositAmount !== undefined ? patch.depositAmount : job.depositAmount;
+      if (job.squareBilling && job.squareBilling.intent && (quote !== job.quoteTotal || deposit !== job.depositAmount)) {
+        throw new Error("Square billing amounts are locked; reconcile the existing invoice.");
+      }
       if (quote === null && deposit !== null) throw new Error("A quote is required before recording a deposit.");
       if (quote !== null && deposit !== null && deposit > quote) throw new Error("Deposit cannot exceed quote.");
       patch.balanceDue = quote === null ? null : Math.max(quote - (deposit || 0), 0);
@@ -377,6 +396,106 @@ function updateJobForDeposit_(payload) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// A provider read plus one replaceable snapshot; never a charge or lifecycle write.
+function verifySquareDeposit_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var token = props.getProperty("SQUARE_SANDBOX_ACCESS_TOKEN");
+    var locationId = props.getProperty("SQUARE_SANDBOX_LOCATION_ID");
+    if (props.getProperty("SQUARE_ENVIRONMENT") !== "sandbox" || !token || !locationId) {
+      throw new Error("Square deposit is not configured for Sandbox.");
+    }
+    var spreadsheet = getDashboardSpreadsheet_();
+    var intake = readSheetRows_(spreadsheet, CONFIG.bookingsSheetName);
+    var rows = readSheetRows_(spreadsheet, CONFIG.jobsSheetName);
+    var matches = intake.filter(function(row) { return row.requestId === payload.requestId; });
+    if (matches.length !== 1 || rows.filter(function(row) { return row.requestId === payload.requestId; }).length !== 1) {
+      throw new Error("Square deposit identity is missing or duplicated.");
+    }
+    var job = getExistingJobRecord_({ requestId: payload.requestId });
+    if (job.squareBilling && job.squareBilling.intent) throw new Error("Square deposit requires invoice reconciliation.");
+    if (rows.some(function(row) { return row.jobId === job.jobId && row.requestId !== job.requestId; })) {
+      throw new Error("Square deposit identity is missing or duplicated.");
+    }
+    if (["DEPOSIT_SENT", "CONFIRMED", "DONE"].indexOf(job.status) === -1) {
+      throw new Error("Square deposit requires a supported booking status.");
+    }
+    var expected = Math.round(job.depositAmount * 100);
+    if (typeof job.depositAmount !== "number" || !isFinite(job.depositAmount) || expected <= 0 || expected > 10000000000 || Math.abs(job.depositAmount * 100 - expected) > 0.000001) {
+      throw new Error("Square deposit requires a recorded positive deposit.");
+    }
+    var previous = job.squareDepositEvidence || {};
+    if (previous.paymentId && previous.paymentId !== payload.paymentId) {
+      throw new Error("Square deposit payment cannot be replaced.");
+    }
+    var payment;
+    try {
+      var response = UrlFetchApp.fetch("https://connect.squareupsandbox.com/v2/payments/" + encodeURIComponent(payload.paymentId), {
+        method: "get", headers: { Authorization: "Bearer " + token, "Square-Version": "2026-11-18", Accept: "application/json" },
+        muteHttpExceptions: true, followRedirects: false,
+      });
+      if (response.getResponseCode() !== 200) throw new Error("lookup");
+      payment = JSON.parse(response.getContentText()).payment;
+    } catch (error) {
+      throw new Error("Square deposit lookup failed; retry verification.");
+    }
+    if (!payment || payment.id !== payload.paymentId || payment.reference_id !== job.requestId || payment.location_id !== locationId || payment.source_type !== "CARD" || !payment.amount_money || payment.amount_money.currency !== "CAD") {
+      throw new Error("Square deposit payment does not match this request.");
+    }
+    var amount = payment.amount_money.amount;
+    var refund = payment.refunded_money ? payment.refunded_money.amount : 0;
+    var statuses = ["APPROVED", "PENDING", "COMPLETED", "CANCELED", "FAILED"];
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(refund) || refund < 0 || refund > amount ||
+        (payment.refunded_money && payment.refunded_money.currency !== "CAD") ||
+        (payment.refund_ids !== undefined && (!Array.isArray(payment.refund_ids) || payment.refund_ids.some(function(id) { return typeof id !== "string"; }))) ||
+        statuses.indexOf(payment.status) === -1 || typeof payment.updated_at !== "string" || isNaN(Date.parse(payment.updated_at)) ||
+        [payment.customer_id, payment.order_id].some(function(id) { return id !== undefined && (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,192}$/.test(id)); })) {
+      throw new Error("Square deposit response was invalid.");
+    }
+    var outcome = payment.status === "APPROVED" || payment.status === "PENDING" ? "PENDING" : payment.status;
+    if (refund > 0 || (payment.refund_ids || []).length) outcome = "REFUND_REVIEW";
+    else if (payment.status === "COMPLETED") outcome = amount < expected ? "PARTIAL" : amount > expected ? "AMOUNT_MISMATCH" : "VERIFIED";
+    var evidence = {
+      schemaVersion: 1, source: "square", environment: "sandbox", requestId: job.requestId,
+      paymentId: payment.id, locationId: payment.location_id, customerId: payment.customer_id || "", orderId: payment.order_id || "",
+      status: payment.status, outcome: outcome, currency: "CAD", amountCents: amount, refundedCents: refund,
+      expectedDepositCents: expected, squareUpdatedAt: payment.updated_at, checkedAt: nowIso_(),
+    };
+    // A lost response or uncertain save is recoverable by re-reading the same payment.
+    // Do not roll back a newer Square observation to older payment evidence.
+    try {
+      saveSquareDepositEvidence_(spreadsheet, job.requestId, evidence);
+      var persisted = getExistingJobRecord_({ requestId: job.requestId });
+      if (JSON.stringify(persisted.squareDepositEvidence) !== JSON.stringify(evidence)) throw new Error("readback");
+      return persisted;
+    } catch (error) {
+      throw new Error("Square deposit save could not be verified; reload and recheck.");
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveSquareDepositEvidence_(spreadsheet, requestId, evidence) {
+  var sheet = spreadsheet.getSheetByName(CONFIG.jobsSheetName);
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0];
+  var requestColumn = findHeaderIndex_(getHeaderMap_(headers), HEADER_ALIASES.requestId);
+  var matchingRows = [];
+  values.slice(1).forEach(function(row, index) {
+    if (row[requestColumn] === requestId) matchingRows.push(index + 2);
+  });
+  if (requestColumn < 0 || matchingRows.length !== 1) throw new Error("identity");
+  var evidenceColumn = headers.indexOf("squareDepositEvidence");
+  if (evidenceColumn < 0) {
+    evidenceColumn = headers.length;
+    sheet.getRange(1, evidenceColumn + 1, 1, 1).setValues([["squareDepositEvidence"]]);
+  }
+  sheet.getRange(matchingRows[0], evidenceColumn + 1, 1, 1).setValues([[JSON.stringify(evidence)]]);
 }
 
 function confirmBooking_(payload) {
@@ -819,7 +938,7 @@ function normalizeField_(field, value) {
     return normalizeDateTimeField_(value);
   }
 
-  if (field === "serviceDetails") {
+  if (field === "serviceDetails" || field === "squareDepositEvidence" || field === "squareBilling") {
     return normalizeObjectField_(value);
   }
 
@@ -1305,15 +1424,11 @@ function ensureHeaders_(sheet, headers) {
   var currentHeaders = sheet.getLastColumn() > 0
     ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
     : [];
-  var isExactMatch = headers.length === currentHeaders.length && headers.every(function(header, index) {
-    return currentHeaders[index] === header;
-  });
-
-  if (isExactMatch) {
-    return;
-  }
-
-  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  // Billing cells can be appended independently. Relabeling existing columns
+  // would reinterpret every other row's payment evidence on the next save.
+  var present = currentHeaders.map(findCanonicalField_);
+  var missing = headers.filter(function(header) { return present.indexOf(header) === -1; });
+  if (missing.length) sheet.getRange(1, currentHeaders.length + 1, 1, missing.length).setValues([missing]);
 }
 
 function serializeForSheet_(job, headers) {
@@ -1321,7 +1436,7 @@ function serializeForSheet_(job, headers) {
     var field = findCanonicalField_(header);
     var value = field ? job[field] : "";
 
-    if (field === "serviceDetails" || field === "riskFlags") {
+    if (field === "serviceDetails" || field === "riskFlags" || field === "squareDepositEvidence" || field === "squareBilling") {
       return value && (Object.keys(value).length || value.length) ? JSON.stringify(value) : "";
     }
 
@@ -1433,8 +1548,10 @@ function constantTimeEquals_(left, right) {
 
 function validateDashboardPayload_(action, payload) {
   var allowedActions = [
+    "createBilling", "linkBilling", "reconcileBilling",
     CONFIG.actions.listJobs,
     CONFIG.actions.sendDeposit,
+    CONFIG.actions.verifyDeposit,
     CONFIG.actions.confirmBooking,
     CONFIG.actions.completeJob,
     CONFIG.actions.updateBooking,
@@ -1444,7 +1561,19 @@ function validateDashboardPayload_(action, payload) {
   }
 
   var allowedFields = ["action", "token"];
-  if (action !== CONFIG.actions.listJobs) {
+  if (["createBilling", "linkBilling", "reconcileBilling"].indexOf(action) !== -1) {
+    allowedFields.push("requestId");
+    if (!isValidDashboardId_(payload.requestId)) throw new Error("A valid Request ID is required.");
+    if (action === "linkBilling") {
+      allowedFields.push("invoiceId");
+      if (typeof payload.invoiceId !== "string" || !/^[A-Za-z0-9_:-]{1,192}$/.test(payload.invoiceId)) throw new Error("Invalid invoice ID.");
+    }
+  } else if (action === CONFIG.actions.verifyDeposit) {
+    allowedFields.push("requestId", "paymentId");
+    if (!isValidDashboardId_(payload.requestId) || typeof payload.paymentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(payload.paymentId)) {
+      throw new Error("A Request ID and valid Square payment ID are required.");
+    }
+  } else if (action !== CONFIG.actions.listJobs) {
     allowedFields.push("jobId", "requestId");
     if (action === CONFIG.actions.updateBooking) {
       allowedFields.push("preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected");

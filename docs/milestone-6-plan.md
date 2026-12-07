@@ -1,8 +1,10 @@
 # M6 operational workflow acceptance plan
 
-**Planned.** Start from the accepted M4–M5 single-operator baseline. Complete and verify the non-AI lifecycle, including payment evidence, operator-initiated communication, and terminal outcomes. This is the detailed acceptance plan behind the [roadmap](ROADMAP.md#dashboard-milestones-and-gates). Source for the expanded scope and original checklist: [December 7 continuation memo](https://chatgpt.com/c/6b16d53c-3d6c-83ea-a7e1-b205967db899).
+**In progress; billing implementation locally verified, manual Sandbox acceptance pending.** Start from the accepted M4–M5 single-operator baseline. Complete and verify the non-AI lifecycle, including payment evidence, operator-initiated communication, and terminal outcomes. This is the detailed acceptance plan behind the [roadmap](ROADMAP.md#dashboard-milestones-and-gates). Source for the expanded scope and original checklist: [December 7 continuation memo](https://chatgpt.com/c/6b16d53c-3d6c-83ea-a7e1-b205967db899).
 
 ## Billing and Square verification
+
+The [3.1 billing implementation](m6-billing-verification.md) extends the [first deposit slice](m6-deposit-verification.md) with customer/order/invoice identities, creation/resume, deposit/balance evidence, manual reconciliation/recovery and signed webhooks. Automated synthetic checks pass. The operator owns external configuration/deployment and real Sandbox testing; 3.1 acceptance and the main merge remain pending those results.
 
 - Complete quote, deposit request, balance collection and reconciliation. Select the appropriate Square server integration and use immutable Request ID to correlate customer, invoice and payment IDs.
 - Retrieve and verify actual deposit and balance status in Square Sandbox. Persist the evidence separately from operator attestations. Define status mapping and reconciliation for pending, partial, paid, failed, cancelled and refunded payments. Keep manual recovery available.

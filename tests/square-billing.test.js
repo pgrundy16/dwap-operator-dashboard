@@ -1,0 +1,350 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { harness } from "./helpers/square-harness.js";
+
+function billingHarness() {
+  const h = harness();
+  const provider = { created: { customers: 0, orders: 0, invoices: 0, publish: 0 }, keys: new Map(), payments: {}, refunds: {}, loseAt: "", failAt: "" };
+  h.state.respond = (url, options) => {
+    const path = decodeURIComponent(url.split("/v2/")[1]);
+    const body = options.payload && JSON.parse(options.payload);
+    if (provider.failAt === path) throw Error("private provider failure");
+    let data;
+    if (body) {
+      const type = path.endsWith("/publish") ? "publish" : path;
+      const existing = provider.keys.get(body.idempotency_key);
+      if (existing) {
+        assert.deepEqual(body, existing.body, "retry must have an identical provider request");
+        data = structuredClone(existing.data);
+      } else {
+        provider.created[type]++;
+        if (type === "customers") data = { customer: { id: "CUSTOMER-1", reference_id: body.reference_id } };
+        if (type === "orders") {
+          provider.order = { ...body.order, id: "ORDER-1", total_money: { amount: body.order.line_items[0].base_price_money.amount, currency: "CAD" }, tenders: [] };
+          data = { order: provider.order };
+        }
+        if (type === "invoices") {
+          const deposit = body.invoice.payment_requests.find(r => r.request_type === "DEPOSIT")?.fixed_amount_requested_money.amount || 0;
+          provider.invoice = { ...body.invoice, id: "inv:INVOICE-1", version: 0, status: "DRAFT", payment_requests: body.invoice.payment_requests.map(r => ({ ...r,
+            computed_amount_money: { amount: r.request_type === "DEPOSIT" ? deposit : provider.order.total_money.amount - deposit, currency: "CAD" }, total_completed_amount_money: { amount: 0, currency: "CAD" } })) };
+          data = { invoice: provider.invoice };
+        }
+        if (type === "publish") {
+          assert.equal(provider.invoice.delivery_method, "SHARE_MANUALLY");
+          provider.invoice.status = "UNPAID"; provider.invoice.version++;
+          provider.invoice.public_url = "https://squareup.com/pay-invoice/invtmp:synthetic";
+          data = { invoice: provider.invoice };
+        }
+        assert.ok(data, path);
+        provider.keys.set(body.idempotency_key, { body: structuredClone(body), data: structuredClone(data) });
+      }
+      if (provider.loseAt === path) { provider.loseAt = ""; throw Error("response lost after provider creation"); }
+    } else if (path.startsWith("invoices/")) data = { invoice: provider.invoice };
+    else if (path.startsWith("orders/")) data = { order: provider.order };
+    else if (path.startsWith("payments/")) data = { payment: provider.payments[path.slice(9)] };
+    else if (path.startsWith("refunds/")) data = { refund: provider.refunds[path.slice(8)] };
+    else throw Error("Unexpected provider path: " + path);
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify(data) };
+  };
+  function action(action = "createBilling", extra = {}) { return h.request({ action, paymentId: undefined, ...extra }); }
+  function settle(deposit, balance = 0, paymentStatus = "COMPLETED") {
+    provider.invoice.status = deposit + balance >= 50000 ? "PAID" : deposit + balance > 0 ? "PARTIALLY_PAID" : "UNPAID";
+    provider.invoice.payment_requests.forEach(r => { r.total_completed_amount_money.amount = r.request_type === "DEPOSIT" ? deposit : balance; });
+    const amount = deposit + balance || 10000;
+    provider.payments["PAY-1"] = { id: "PAY-1", order_id: "ORDER-1", location_id: "LOCATION-1", source_type: "CARD", status: paymentStatus, amount_money: { amount, currency: "CAD" }, updated_at: "2026-12-07T12:00:00Z" };
+    provider.order.tenders = [{ id: "PAY-1" }];
+  }
+  const webhook = (eventId = "EVENT-1", resourceType = "invoice", resourceId = "inv:INVOICE-1", extra = {}) => h.request({ action: "squareWebhook", token: h.properties.SQUARE_WEBHOOK_TOKEN, requestId: undefined, paymentId: undefined, eventId, resourceType, resourceId, ...extra });
+  return { ...h, provider, action, settle, webhook };
+}
+
+function assertOk(result) { assert.equal(result.ok, true, result.error); return result.job; }
+
+test("billing creates one customer/order/invoice/link from saved amounts and repeats without external duplicates", () => {
+  const h = billingHarness(), before = structuredClone(h.sheets.Jobs.cells[1]), intake = JSON.stringify(h.sheets.Sheet1.cells);
+  const job = assertOk(h.action());
+  assert.equal(job.squareBilling.status, "UNPAID");
+  assert.equal(job.squareBilling.invoiceId, "inv:INVOICE-1");
+  assert.equal(job.squareBilling.depositOutcome, "UNPAID");
+  assert.equal(job.squareBilling.balanceOutcome, "UNPAID");
+  assert.equal(job.squareBilling.publicUrl, "https://squareup.com/pay-invoice/invtmp:synthetic");
+  assert.equal(h.provider.order.reference_id, "REQ-1");
+  assert.equal(h.provider.invoice.primary_recipient.customer_id, "CUSTOMER-1");
+  assert.equal(h.provider.invoice.delivery_method, "SHARE_MANUALLY");
+  assert.ok(h.provider.invoice.payment_requests.every(r => r.automatic_payment_source === "NONE" && r.tipping_enabled === false && !r.reminders));
+  assert.deepEqual(h.sheets.Jobs.cells[1].slice(0, before.length), before);
+  assert.equal(JSON.stringify(h.sheets.Sheet1.cells), intake);
+  assertOk(h.action());
+  assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+  assert.equal(h.sheets.Jobs.cells.length, 2);
+  assert.equal(h.state.acquired, h.state.released);
+});
+
+test("lost responses at each provider creation step resume identical idempotent requests", () => {
+  for (const path of ["customers", "orders", "invoices", "invoices/inv:INVOICE-1/publish"]) {
+    const h = billingHarness(); h.provider.loseAt = path;
+    assert.equal(h.action().ok, false, path);
+    assert.ok(h.context.billingJob_("REQ-1").squareBilling.intent);
+    assertOk(h.action());
+    assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 }, path);
+    assert.equal(h.state.acquired, h.state.released);
+  }
+});
+
+test("intent readback gates external writes; failed and uncertain saves remain retryable", () => {
+  for (const flag of ["dropSave", "failSave", "uncertainSave"]) {
+    const h = billingHarness(); h.sheets.Jobs[flag] = true;
+    assert.match(h.action().error, /save is uncertain/);
+    assert.equal(h.state.calls.length, 0);
+    h.sheets.Jobs[flag] = false;
+    assertOk(h.action());
+    assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+  }
+});
+
+test("identifier save failures after provider creation recover with the same keys and no duplicate resources", () => {
+  for (const target of ["customers", "orders", "invoices"]) {
+    const h = billingHarness(), respond = h.state.respond;
+    let inject = true;
+    h.state.respond = (url, options) => {
+      const result = respond(url, options);
+      if (inject && options.method === "post" && url.endsWith("/" + target)) {
+        inject = false; h.sheets.Jobs.dropSave = true;
+      }
+      return result;
+    };
+    assert.match(h.action().error, /save is uncertain/);
+    h.sheets.Jobs.dropSave = false;
+    assertOk(h.action());
+    assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+  }
+});
+
+test("existing payment attestations cannot accidentally produce another invoice", () => {
+  for (const field of ["depositPaid", "balanceCollected"]) {
+    const h = billingHarness();
+    h.sheets.Jobs.cells[1][h.sheets.Jobs.cells[0].indexOf(field)] = true;
+    assert.match(h.action().error, /existing payment needs invoice recovery/);
+    assert.equal(h.state.calls.length, 0);
+  }
+});
+
+test("externally modified drafts cannot publish customer messages or automatic charges", () => {
+  for (const mutate of [
+    h => { h.provider.invoice.delivery_method = "EMAIL"; },
+    h => { h.provider.invoice.payment_requests[0].automatic_payment_source = "CARD_ON_FILE"; },
+    h => { h.provider.invoice.payment_requests[0].reminders = [{ relative_scheduled_days: 1 }]; },
+    h => { h.provider.order.reference_id = "OTHER"; },
+  ]) {
+    const h = billingHarness(); h.provider.failAt = "invoices/inv:INVOICE-1/publish";
+    assert.equal(h.action().ok, false); mutate(h); h.provider.failAt = "";
+    assert.equal(h.action().ok, false);
+    assert.equal(h.provider.created.publish, 0);
+  }
+});
+
+test("invoice reconciliation independently proves deposit then full balance without changing attestations", () => {
+  const h = billingHarness(); assertOk(h.action());
+  h.settle(10000);
+  let job = assertOk(h.action("reconcileBilling"));
+  assert.equal(job.squareBilling.depositOutcome, "VERIFIED");
+  assert.equal(job.squareBilling.balanceOutcome, "UNPAID");
+  assert.equal(job.squareBilling.outstandingCents, 40000);
+  h.settle(10000, 40000);
+  job = assertOk(h.action("reconcileBilling"));
+  assert.equal(job.squareBilling.balanceOutcome, "VERIFIED");
+  assert.equal(job.squareBilling.outstandingCents, 0);
+  assert.equal(job.balanceCollected, false); assert.equal(job.depositPaid, false); assert.equal(job.status, "DEPOSIT_SENT");
+  assertOk(h.action("reconcileBilling"));
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.cardPaidCents, 50000);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.paymentIds.length, 1);
+});
+
+test("pending, failed, canceled, partial, refunds and unsupported remittances never prove full collection", () => {
+  for (const [setup, expected] of [
+    [h => h.settle(0, 0, "PENDING"), "PENDING"],
+    [h => h.settle(0, 0, "APPROVED"), "PENDING"],
+    [h => h.settle(0, 0, "FAILED"), "FAILED"],
+    [h => h.settle(0, 0, "CANCELED"), "CANCELED"],
+    [h => h.settle(5000), "PARTIAL"],
+    [h => { h.settle(10000, 40000); h.provider.payments["PAY-1"].refunded_money = { amount: 100, currency: "CAD" }; }, "REFUND_REVIEW"],
+    [h => { h.settle(10000, 40000); h.provider.payments["PAY-1"].refund_ids = ["REFUND-1"]; }, "REFUND_REVIEW"],
+    [h => { h.settle(10000, 40000); h.provider.payments["PAY-1"].source_type = "CASH"; }, "RECONCILIATION_REQUIRED"],
+    [h => { h.settle(10000, 40000); h.provider.invoice.status = "CANCELED"; }, "CANCELED"],
+    [h => { h.settle(10000, 40000); h.provider.invoice.status = "FAILED"; }, "FAILED"],
+  ]) {
+    const h = billingHarness(); assertOk(h.action()); setup(h);
+    assert.equal(assertOk(h.action("reconcileBilling")).squareBilling.depositOutcome, expected);
+  }
+});
+
+test("financial intent locks edits at Apps Script and rejects drift or duplicate Request IDs before provider access", () => {
+  const h = billingHarness(); assertOk(h.action());
+  const edit = h.request({ action: "updateBooking", paymentId: undefined, quoteTotal: 600 });
+  assert.match(edit.error, /amounts are locked/);
+  h.sheets.Jobs.cells[1][h.sheets.Jobs.cells[0].indexOf("depositAmount")] = 200;
+  const calls = h.state.calls.length;
+  assert.match(h.action("reconcileBilling").error, /amounts are locked/);
+  assert.equal(h.state.calls.length, calls);
+  const d = billingHarness(); d.sheets.Jobs.cells.push([...d.sheets.Jobs.cells[1]]);
+  assert.equal(d.action().ok, false); assert.equal(d.state.calls.length, 0);
+});
+
+test("stale incomplete creation stops automatic writes and recovers by associating the same provider invoice", () => {
+  const h = billingHarness(); h.provider.loseAt = "invoices";
+  assert.equal(h.action().ok, false);
+  const job = h.context.billingJob_("REQ-1"), state = job.squareBilling;
+  state.intent.createdAt = "2020-01-01T00:00:00Z"; h.context.saveBilling_(job, state);
+  assert.match(h.action().error, /manual recovery/);
+  assertOk(h.action("linkBilling", { invoiceId: "inv:INVOICE-1" }));
+  assertOk(h.action());
+  assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+  assert.match(h.action("linkBilling", { invoiceId: "inv:OTHER" }).error, /cannot be replaced/);
+});
+
+test("mismatched invoices, provider money and unrelated payments cannot establish verified funds", () => {
+  for (const setup of [
+    h => { h.provider.order.reference_id = "OTHER"; },
+    h => { h.provider.order.location_id = "OTHER"; },
+    h => { h.provider.invoice.order_id = "OTHER"; },
+    h => { h.provider.invoice.primary_recipient.customer_id = "OTHER"; },
+    h => { h.provider.invoice.payment_requests[0].computed_amount_money.amount = 1; },
+    h => { h.provider.invoice.payment_requests[0].computed_amount_money.currency = "USD"; },
+    h => { h.provider.payments["PAY-1"].order_id = "OTHER"; },
+    h => { h.provider.payments["PAY-1"].location_id = "OTHER"; },
+    h => { h.provider.payments["PAY-1"].amount_money.amount = 1.5; },
+    h => { h.provider.payments["PAY-1"].amount_money.currency = "USD"; },
+    h => { h.provider.payments["PAY-1"].reference_id = "OTHER"; },
+  ]) {
+    const h = billingHarness(); assertOk(h.action()); h.settle(10000, 40000); setup(h);
+    assert.equal(h.action("reconcileBilling").ok, false);
+    assert.notEqual(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "VERIFIED");
+    assert.ok(h.context.billingJob_("REQ-1").squareBilling.lastError);
+  }
+});
+
+test("independent token and allowlist protect every billing action including internal webhooks", () => {
+  const h = billingHarness();
+  for (const action of ["createBilling", "linkBilling", "reconcileBilling"]) {
+    for (const extra of [{ token: "wrong" }, { quoteTotal: 1 }, { squareBilling: { balanceOutcome: "VERIFIED" } }, { requestId: undefined, jobId: "JOB-1" }]) {
+      assert.equal(h.action(action, { ...(action === "linkBilling" ? { invoiceId: "inv:INVOICE-1" } : {}), ...extra }).ok, false);
+    }
+  }
+  assert.equal(h.webhook("EVENT-1", "invoice", "inv:INVOICE-1", { token: h.properties.DASHBOARD_API_TOKEN }).ok, false);
+  assert.equal(h.webhook("EVENT-1", "invoice", "inv:INVOICE-1", { amount: 1 }).ok, false);
+  assert.equal(h.state.calls.length, 0);
+});
+
+test("webhooks fetch current provider state, deduplicate after persistence, and recover failed delivery", () => {
+  const h = billingHarness(); assertOk(h.action()); h.settle(10000);
+  assert.equal(h.webhook().ok, true);
+  const calls = h.state.calls.length;
+  assert.equal(h.webhook().duplicate, true); assert.equal(h.state.calls.length, calls);
+  h.settle(10000, 40000);
+  h.sheets.Jobs.dropSave = true;
+  assert.equal(h.webhook("EVENT-2").ok, false);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.eventIds.includes("EVENT-2"), false);
+  h.sheets.Jobs.dropSave = false;
+  assert.equal(h.webhook("EVENT-2").ok, true);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "VERIFIED");
+  // An older notification still reads the latest Square state, never its old body.
+  h.provider.invoice.status = "REFUNDED";
+  assert.equal(h.webhook("OLDER-EVENT").ok, true);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "REFUND_REVIEW");
+  assert.equal(h.webhook("UNRELATED", "invoice", "inv:OTHER").processed, false);
+});
+
+test("payment/refund webhooks resolve invoice through verified order and work for archived DONE jobs", () => {
+  const h = billingHarness(); assertOk(h.action()); h.settle(10000, 40000);
+  const headers = h.sheets.Jobs.cells[0];
+  h.sheets.Jobs.cells[1][headers.indexOf("status")] = "DONE";
+  h.sheets.Jobs.cells[1][headers.indexOf("completedAt")] = "2020-01-01T00:00:00Z";
+  assert.equal(h.webhook("PAY-EVENT", "payment", "PAY-1").ok, true);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "VERIFIED");
+  h.provider.refunds["REFUND-1"] = { id: "REFUND-1", payment_id: "PAY-1", status: "COMPLETED" };
+  h.provider.payments["PAY-1"].refunded_money = { amount: 1000, currency: "CAD" };
+  assert.equal(h.webhook("REFUND-EVENT", "refund", "REFUND-1").ok, true);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "REFUND_REVIEW");
+});
+
+test("pending refunds suspend verification even before the payment aggregate catches up", () => {
+  const h = billingHarness(); assertOk(h.action()); h.settle(10000, 40000);
+  h.provider.refunds["REFUND-PENDING"] = { id: "REFUND-PENDING", payment_id: "PAY-1", status: "PENDING" };
+  assert.equal(h.webhook("REFUND-PENDING-EVENT", "refund", "REFUND-PENDING").ok, true);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "REFUND_REVIEW");
+  assert.equal(assertOk(h.action("reconcileBilling")).squareBilling.balanceOutcome, "REFUND_REVIEW");
+});
+
+test("zero deposit and full-deposit schedules use one BALANCE request", () => {
+  for (const deposit of [0, 500]) {
+    const h = billingHarness(); h.sheets.Jobs.cells[1][h.sheets.Jobs.cells[0].indexOf("depositAmount")] = deposit;
+    const job = assertOk(h.action());
+    assert.equal(h.provider.invoice.payment_requests.length, 1);
+    assert.equal(h.provider.invoice.payment_requests[0].request_type, "BALANCE");
+    assert.equal(job.squareBilling.depositOutcome, deposit === 0 ? "NOT_REQUIRED" : "UNPAID");
+  }
+});
+
+test("older provider invoice versions cannot overwrite newer evidence", () => {
+  const h = billingHarness(); assertOk(h.action()); h.settle(10000, 40000);
+  h.provider.invoice.version = 5;
+  assertOk(h.action("reconcileBilling"));
+  h.provider.invoice.version = 4;
+  assert.equal(h.webhook("STALE-VERSION").ok, false);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.invoiceVersion, 5);
+});
+
+test("authenticated gateway to Apps Script to Square and signed webhook to durable evidence work as one synthetic flow", async () => {
+  const { default: jobsHandler } = await import("../api/jobs.js");
+  const { default: webhookHandler } = await import("../api/square-webhook.js");
+  const { default: sessionHandler } = await import("../api/session.js");
+  const { createHmac } = await import("node:crypto");
+  const { Readable } = await import("node:stream");
+  const h = billingHarness();
+  const environment = {
+    DASHBOARD_APPS_SCRIPT_URL: "https://script.google.com/macros/s/synthetic/exec", DASHBOARD_API_TOKEN: h.properties.DASHBOARD_API_TOKEN,
+    DASHBOARD_SESSION_SECRET: "synthetic-session-secret-at-least-32-characters", DASHBOARD_PASSPHRASE: "synthetic-operator-passphrase",
+    SQUARE_ENVIRONMENT: "sandbox", SQUARE_SANDBOX_MERCHANT_ID: "MERCHANT-1", SQUARE_WEBHOOK_TOKEN: h.properties.SQUARE_WEBHOOK_TOKEN,
+    SQUARE_WEBHOOK_SIGNATURE_KEY: "synthetic-signing-key", SQUARE_WEBHOOK_NOTIFICATION_URL: "https://dashboard.example/api/square-webhook",
+  };
+  const previous = Object.fromEntries(Object.keys(environment).map(key => [key, process.env[key]])), originalFetch = globalThis.fetch;
+  const response = () => ({ headers: {}, code: 200, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } });
+  try {
+    Object.assign(process.env, environment);
+    globalThis.fetch = async (_url, options) => ({ ok: true, json: async () => JSON.parse(h.context.doPost({ postData: { contents: options.body } }).text) });
+    const headers = { origin: "https://dashboard.example", host: "dashboard.example" }, login = response();
+    sessionHandler({ method: "POST", headers, body: { passphrase: environment.DASHBOARD_PASSPHRASE } }, login);
+    headers.cookie = login.headers["set-cookie"].split(";")[0];
+    const created = response();
+    await jobsHandler({ method: "POST", headers, body: { action: "createBilling", requestId: "REQ-1" } }, created);
+    assert.equal(created.code, 200); assert.equal(created.body.job.squareBilling.status, "UNPAID");
+    h.settle(10000, 40000);
+    const raw = Buffer.from(JSON.stringify({ event_id: "EVENT-INTEGRATED", merchant_id: "MERCHANT-1", type: "invoice.payment_made", data: { id: "inv:INVOICE-1" } }));
+    const signature = createHmac("sha256", environment.SQUARE_WEBHOOK_SIGNATURE_KEY).update(environment.SQUARE_WEBHOOK_NOTIFICATION_URL).update(raw).digest("base64");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const req = Readable.from([raw]); req.method = "POST"; req.headers = { "x-square-hmacsha256-signature": signature };
+      const res = response(); await webhookHandler(req, res); assert.equal(res.code, 200);
+    }
+    const reloaded = response(); await jobsHandler({ method: "GET", headers }, reloaded);
+    assert.equal(reloaded.code, 200);
+    assert.equal(reloaded.body.jobs[0].squareBilling.balanceOutcome, "VERIFIED");
+    assert.equal(reloaded.body.jobs[0].squareBilling.eventIds.length, 1);
+    assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+  }
+});
+
+test("independently appended billing columns survive later booking saves without relabeling other rows", () => {
+  const h = billingHarness(); assertOk(h.action());
+  const headers = [...h.sheets.Jobs.cells[0]], values = [...h.sheets.Jobs.cells[1]];
+  const second = [...values]; second[headers.indexOf("requestId")] = "REQ-2"; second[headers.indexOf("jobId")] = "JOB-2";
+  h.sheets.Jobs.cells.push(second);
+  const job = h.context.billingJob_("REQ-1"); job.operatorNotes = "Synthetic note after billing";
+  h.context.saveJobRecord_(job);
+  assert.deepEqual(h.sheets.Jobs.cells[0].slice(0, headers.length), headers);
+  assert.deepEqual(h.sheets.Jobs.cells[2], second);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.invoiceId, "inv:INVOICE-1");
+  assert.equal(h.context.billingJob_("REQ-1").operatorNotes, "Synthetic note after billing");
+});

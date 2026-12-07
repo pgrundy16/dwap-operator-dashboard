@@ -43,6 +43,74 @@ function response() {
 
 const sameOriginHeaders = { origin: "https://dashboard.example", host: "dashboard.example" };
 
+test("invoice billing actions enforce session, origin and Request-ID-only payloads", async () => {
+  const login = response();
+  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  const cookie = login.headers["set-cookie"].split(";")[0];
+  const sent = [];
+  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1" } }) }; };
+  for (const action of ["createBilling", "linkBilling", "reconcileBilling"]) {
+    const payload = { action, requestId: "REQ-1", ...(action === "linkBilling" ? { invoiceId: "inv:INVOICE-1" } : {}) };
+    for (const [headers, body, status] of [
+      [sameOriginHeaders, payload, 401],
+      [{ ...sameOriginHeaders, cookie, origin: "https://foreign.example" }, payload, 403],
+      [{ ...sameOriginHeaders, cookie }, { ...payload, quoteTotal: 1 }, 400],
+      [{ ...sameOriginHeaders, cookie }, { ...payload, squareBilling: { balanceOutcome: "VERIFIED" } }, 400],
+      [{ ...sameOriginHeaders, cookie }, { ...payload, requestId: undefined, jobId: "JOB-1" }, 400],
+    ]) {
+      const res = response(); await jobsHandler({ method: "POST", headers, body }, res); assert.equal(res.code, status);
+    }
+    const before = sent.length;
+    const res = response(); await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body: payload }, res);
+    assert.equal(res.code, 200); assert.equal(sent.length, before + 1);
+    assert.deepEqual(sent.at(-1), { ...payload, token: process.env.DASHBOARD_API_TOKEN });
+  }
+  const internal = response();
+  await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body: { action: "squareWebhook", requestId: "REQ-1" } }, internal);
+  assert.equal(internal.code, 400);
+});
+
+test("Square verification requires session and origin, allowlists facts and proxies only Request ID/payment ID", async () => {
+  const login = response();
+  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  const cookie = login.headers["set-cookie"].split(";")[0];
+  const body = { action: "verifyDeposit", requestId: "REQ-SYNTHETIC", paymentId: "PAY-SYNTHETIC" };
+  const sent = [];
+  globalThis.fetch = async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return { ok: true, json: async () => ({ ok: true, job: { requestId: body.requestId } }) };
+  };
+  for (const [headers, payload, expected] of [
+    [sameOriginHeaders, body, 401],
+    [{ ...sameOriginHeaders, origin: "https://foreign.example", cookie }, body, 403],
+    [{ ...sameOriginHeaders, cookie }, { ...body, depositPaid: true }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, squareDepositEvidence: { outcome: "VERIFIED" } }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, requestId: undefined, jobId: "JOB-1" }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, paymentId: 123 }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, paymentId: "../payments" }, 400],
+  ]) {
+    const res = response();
+    await jobsHandler({ method: "POST", headers, body: payload }, res);
+    assert.equal(res.code, expected);
+  }
+  assert.equal(sent.length, 0);
+  const res = response();
+  await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body }, res);
+  assert.equal(res.code, 200);
+  assert.deepEqual(sent, [{ ...body, token: process.env.DASHBOARD_API_TOKEN }]);
+  assert.equal(JSON.stringify(res.body).includes(process.env.DASHBOARD_API_TOKEN), false);
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: false, error: "Square deposit save could not be verified; reload and recheck." }) });
+  const uncertain = response();
+  await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body }, uncertain);
+  assert.equal(uncertain.code, 409);
+  assert.match(uncertain.body.error, /reload and recheck/);
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: false, error: "private-square-token-and-provider-error" }) });
+  const privateError = response();
+  await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body }, privateError);
+  assert.equal(privateError.code, 502);
+  assert.equal(JSON.stringify(privateError.body).includes("private-square"), false);
+});
+
 test("job data requires a valid server session", async () => {
   const res = response();
   await jobsHandler({ method: "GET", headers: {} }, res);
