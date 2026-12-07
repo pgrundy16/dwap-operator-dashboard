@@ -24,13 +24,18 @@ export function JobDetail({
   isDemoMode = false,
 }) {
   const [touched, setTouched] = useState({});
-  useEffect(() => { setTouched({}); }, [job.requestId]);
+  const [requiredAction, setRequiredAction] = useState("");
+  useEffect(() => { setTouched({}); setRequiredAction(""); }, [job.requestId]);
   const quote = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
   const deposit = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
-  const quoteError = quote !== null && (!Number.isFinite(quote) || quote < 0) ? "Enter a nonnegative quote." : "";
-  const depositError = deposit !== null && (!Number.isFinite(deposit) || deposit < 0)
+  const quoteError = requiredAction === "quote" && quote === null ? "Enter the quote total." : quote !== null && (!Number.isFinite(quote) || quote < 0) ? "Enter a nonnegative quote." : "";
+  const depositError = requiredAction === "quote" && deposit === null ? "Enter the deposit amount." : deposit !== null && (!Number.isFinite(deposit) || deposit < 0)
     ? "Enter a nonnegative deposit."
     : deposit !== null && quote !== null && deposit > quote ? "Deposit cannot exceed the quote." : "";
+  const actualError = quoteDraft.actualDurationHours === ""
+    ? (requiredAction === "done" ? "Enter actual duration before marking done." : "")
+    : Number(quoteDraft.actualDurationHours) <= 0 ? "Actual duration must be greater than zero." : "";
+  const estimateError = quoteDraft.estimatedTimeHours !== "" && Number(quoteDraft.estimatedTimeHours) <= 0 ? "Estimated duration must be greater than zero." : "";
   const pastDate = isPastTorontoDate(quoteDraft.preferredDate);
   const accessSummary = [
     job.elevatorAtPickup ? "Elevator at pickup" : "No pickup elevator",
@@ -164,10 +169,11 @@ export function JobDetail({
               <input type="time" required value={quoteDraft.preferredTime} onChange={(e) => onQuoteChange("preferredTime", e.target.value)} disabled={isSaving || isDemoMode} />
               </label>
               <label>Actual duration (hours)
-                <input type="number" min="0" max="1000" step="0.25" value={quoteDraft.actualDurationHours} onChange={(e) => onQuoteChange("actualDurationHours", e.target.value)} disabled={isSaving || isDemoMode} />
+                <input type="number" min="0.01" max="1000" step="any" aria-invalid={Boolean(actualError)} value={quoteDraft.actualDurationHours} onChange={(e) => onQuoteChange("actualDurationHours", e.target.value)} disabled={isSaving || isDemoMode} />
               </label>
               <label>Estimated duration (hours)
-                <input type="number" min="0.01" max="24" step="any" value={quoteDraft.estimatedTimeHours} onChange={(e) => onQuoteChange("estimatedTimeHours", e.target.value)} disabled={isSaving || isDemoMode || job.status === "DONE"} />
+                <input type="number" min="0.01" max="24" step="any" aria-invalid={Boolean(estimateError)} value={quoteDraft.estimatedTimeHours} onChange={(e) => onQuoteChange("estimatedTimeHours", e.target.value)} disabled={isSaving || isDemoMode || job.status === "DONE"} />
+                {estimateError && <span className="field-error" role="alert">{estimateError}</span>}
               </label>
               <label className="quote-grid__wide">
                 <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={isSaving || isDemoMode} />
@@ -227,13 +233,13 @@ export function JobDetail({
 
             <div className="quote-actions">
               <button className="button button--primary" type="button" onClick={onSave} disabled={isSaving || isDemoMode || !["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status)}>Save booking edits</button>
-              <button className="button button--secondary" type="button" onClick={onSendDeposit} disabled={isSaving || isDemoMode || job.status !== "NEW"}>
+              <button className="button button--secondary" type="button" onClick={() => { setRequiredAction("quote"); setTouched({ quote: true, deposit: true }); onSendDeposit(); }} disabled={isSaving || isDemoMode || job.status !== "NEW"}>
                 Record Quote and Deposit
               </button>
               <button className="button button--secondary" type="button" onClick={onConfirm} disabled={isSaving || isDemoMode || job.status !== "DEPOSIT_SENT"}>
                 Mark Confirmed
               </button>
-              <button className="button button--ghost" type="button" onClick={onComplete} disabled={isSaving || isDemoMode || job.status !== "CONFIRMED"}>
+              <button className="button button--ghost" type="button" onClick={() => { setRequiredAction("done"); onComplete(); }} disabled={isSaving || isDemoMode || job.status !== "CONFIRMED"}>
                 Mark Done
               </button>
             </div>

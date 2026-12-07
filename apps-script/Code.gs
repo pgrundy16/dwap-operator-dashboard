@@ -500,7 +500,19 @@ function completeJob_(payload) {
     actualDurationHours: actualDurationHours,
   });
 
-  return saveLifecycleRecord_(job, updated, payload, ["status", "actualDurationHours"]);
+  var calendar = getJobsCalendar_();
+  var event = findJobsEvent_(calendar, job);
+  if (!event) throw new Error("Calendar event could not be found. Completion was not saved.");
+  var snapshot = snapshotCalendarEvent_(event);
+  try {
+    event.setTitle("DONE " + calendarEventDetails_(updated).title);
+    event.setColor(CalendarApp.EventColor.GREEN);
+    if (event.getTitle().indexOf("DONE ") !== 0 || event.getColor() !== String(CalendarApp.EventColor.GREEN)) throw new Error("Calendar completion appearance could not be verified.");
+    return saveLifecycleRecord_(job, updated, payload, ["status", "actualDurationHours"]);
+  } catch (error) {
+    try { restoreCalendarEvent_(event, snapshot); } catch (rollbackError) { throw new Error("Calendar or Sheet update failed and calendar rollback failed; manual reconciliation required."); }
+    throw error;
+  }
   } finally {
     lock.releaseLock();
   }
@@ -576,17 +588,40 @@ function writeBookingStatus_(job) {
   if (matches.length !== 1) throw new Error("Booking intake Request ID is missing or duplicated; status was not updated.");
   var range = sheet.getRange(matches[0], statusColumn);
   var oldValue = range.getValue();
+  var snapshot = { range: range, value: oldValue, eventCells: [] };
+  if ((job.status === "CONFIRMED" || job.status === "DONE") && job.calendarEventId) {
+    var currentColumn = headers.indexOf("Booking Calendar Event ID") + 1;
+    var leadColumn = headers.indexOf("Lead Calendar Event ID") + 1;
+    if (!currentColumn || !job.leadCalendarEventId) throw new Error("Booking intake Sheet is missing the calendar identity mapping.");
+    if (!leadColumn) {
+      leadColumn = headers.length + 1;
+      sheet.getRange(1, leadColumn).setValue("Lead Calendar Event ID");
+    }
+    [leadColumn, currentColumn].forEach(function(column) {
+      var cell = sheet.getRange(matches[0], column);
+      snapshot.eventCells.push({ range: cell, value: cell.getValue() });
+    });
+  }
   try {
+    if (snapshot.eventCells.length) {
+      snapshot.eventCells[0].range.setValue(job.leadCalendarEventId);
+      snapshot.eventCells[1].range.setValue(job.calendarEventId);
+      if (snapshot.eventCells[0].range.getValue() !== job.leadCalendarEventId || snapshot.eventCells[1].range.getValue() !== job.calendarEventId) throw new Error("Booking intake calendar identity could not be verified.");
+    }
     range.setValue(job.status);
     if (String(range.getValue()) !== job.status) throw new Error("Booking intake status could not be verified.");
   } catch (error) {
-    try { range.setValue(oldValue); if (range.getValue() !== oldValue) throw new Error("Status rollback failed."); } catch (rollbackError) { throw new Error("Booking intake status rollback failed; manual reconciliation required."); }
+    try { restoreBookingStatus_(snapshot); } catch (rollbackError) { throw new Error("Booking intake status rollback failed; manual reconciliation required."); }
     throw error;
   }
-  return { range: range, value: oldValue };
+  return snapshot;
 }
 
 function restoreBookingStatus_(snapshot) {
+  (snapshot.eventCells || []).forEach(function(cell) {
+    cell.range.setValue(cell.value);
+    if (cell.range.getValue() !== cell.value) throw new Error("Booking intake event identity rollback failed.");
+  });
   snapshot.range.setValue(snapshot.value);
   if (snapshot.range.getValue() !== snapshot.value) throw new Error("Booking intake status rollback failed.");
 }
@@ -718,6 +753,10 @@ function readSheetRows_(spreadsheet, sheetName) {
       var index = findHeaderIndex_(headerMap, HEADER_ALIASES[field]);
       if (index !== -1) {
         record[field] = normalizeSpreadsheetDateCell_(field, row[index], sheetTimeZone);
+        if (field === "leadCalendarEventId" && !record[field]) {
+          var legacyIndex = headers.indexOf("Booking Calendar Event ID");
+          record[field] = legacyIndex < 0 ? "" : row[legacyIndex];
+        }
       }
     });
 
@@ -1118,6 +1157,7 @@ function snapshotCalendarEvent_(event) {
     title: event.getTitle(),
     description: event.getDescription(),
     location: event.getLocation(),
+    color: event.getColor(),
   };
 }
 
@@ -1134,6 +1174,7 @@ function restoreCalendarEvent_(event, snapshot) {
   event.setTitle(snapshot.title);
   event.setDescription(snapshot.description);
   event.setLocation(snapshot.location);
+  event.setColor(snapshot.color);
 }
 
 function bookingPatchMatches_(persisted, expected, patch) {
@@ -1437,6 +1478,7 @@ function validateDashboardPayload_(action, payload) {
     if (payload.preferredTime !== undefined && (typeof payload.preferredTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.preferredTime))) throw new Error("Invalid proposed time.");
     if (payload.estimatedTimeHours !== undefined && (typeof payload.estimatedTimeHours !== "number" || !isFinite(payload.estimatedTimeHours) || payload.estimatedTimeHours <= 0 || payload.estimatedTimeHours > 24)) throw new Error("Invalid estimated duration.");
     if (payload.operatorNotes !== undefined && (typeof payload.operatorNotes !== "string" || payload.operatorNotes.length > 5000)) throw new Error("Invalid notes.");
+    if (payload.actualDurationHours !== undefined && payload.actualDurationHours !== null && payload.actualDurationHours <= 0) throw new Error("Explicit actual duration required.");
     if (payload.balanceCollected !== undefined && typeof payload.balanceCollected !== "boolean") throw new Error("Invalid balance state.");
     ["quoteTotal", "depositAmount", "actualDurationHours"].forEach(function(field) {
       var value = payload[field];

@@ -201,3 +201,27 @@ test("estimated duration is written to intake with the schedule and restored on 
   script.restoreBookingSchedule_(snapshot);
   assert.deepEqual(values[1], ["2026-11-05", "09:00", "REQ-1", "2h"]);
 });
+
+test("intake current event becomes the Jobs ID while historical lead ID remains separate", () => {
+  const script = loadScript();
+  const values = [["Request ID", "Status", "Booking Calendar Event ID", "Lead Calendar Event ID"], ["REQ-1", "DEPOSIT_SENT", "lead-1", ""], ["REQ-2", "NEW", "lead-2", ""]];
+  const sheet = {
+    getLastRow: () => values.length, getLastColumn: () => values[0].length,
+    getDataRange: () => ({ getValues: () => values }),
+    getRange(row, col, nr = 1, nc = 1) { return {
+      getValues: () => values.slice(row - 1, row - 1 + nr).map(line => line.slice(col - 1, col - 1 + nc)),
+      getValue: () => values[row - 1][col - 1],
+      setValue: value => { values[row - 1][col - 1] = value; },
+    }; },
+  };
+  const book = { getSheetByName: () => sheet, getSpreadsheetTimeZone: () => "America/Toronto" };
+  script.getDashboardSpreadsheet_ = () => book;
+  script.buildJobId_ = () => "JOB";
+  const snapshot = script.writeBookingStatus_({ requestId: "REQ-1", status: "CONFIRMED", leadCalendarEventId: "lead-1", calendarEventId: "job-1" });
+  assert.deepEqual(values[1], ["REQ-1", "CONFIRMED", "job-1", "lead-1"]);
+  const rows = script.readSheetRows_(book, "Sheet1");
+  assert.equal(rows[0].leadCalendarEventId, "lead-1");
+  assert.equal(rows[1].leadCalendarEventId, "lead-2");
+  script.restoreBookingStatus_(snapshot);
+  assert.deepEqual(values[1], ["REQ-1", "DEPOSIT_SENT", "lead-1", ""]);
+});

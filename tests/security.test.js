@@ -174,6 +174,8 @@ test("booking updates validate dates, times, amounts, notes and balance state at
     { preferredTime: "9:30" },
     { quoteTotal: -1 },
     { actualDurationHours: 1001 },
+    { actualDurationHours: 0 },
+    { actualDurationHours: -1 },
     { estimatedTimeHours: 0 },
     { estimatedTimeHours: 25 },
     { operatorNotes: "bad\u0001note" },

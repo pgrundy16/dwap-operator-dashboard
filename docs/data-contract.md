@@ -96,3 +96,8 @@ The Time Ticket script rounds **each job** up to the next 15-minute payroll inte
 3. Confirm dates/times as typed values versus strings, and read the spreadsheet, Apps Script, and calendar time zones. The test workbooks were observed in Pacific Time with United States locale; both calendars and the booking Apps Script are Toronto. Align the test workbooks to Toronto before date/pay-period acceptance checks; the dashboard's timezone normalization fix still requires live retesting. The Time Ticket Apps Script zone remains open.
 4. Compare copied labour tabs, formulas, row limits, column AM, config setting names, and employee column lookup with this document.
 5. Confirm one synthetic Request ID survives booking → dashboard → Time Ticket → allocation. The booking intake portion has been verified; dashboard confirmation/calendar transfer and Time Ticket allocation still need their test deployments. Confirm no real customer/employee data appears in fixtures or Git.
+
+
+### Current intake calendar pointer
+
+Booking Calendar Event ID starts as the intake lead event ID. On confirmation it is updated to the Jobs event ID; a separate Lead Calendar Event ID column preserves the historical lead pointer and is created if absent. Dashboard reads the dedicated lead field first and falls back to the legacy intake pointer for fresh rows where it is blank. Jobs.leadCalendarEventId and Jobs.calendarEventId remain separate. This change requires the latest test script and the focused acceptance checks.

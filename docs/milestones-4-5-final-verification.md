@@ -49,7 +49,7 @@ The user subsequently reported the recovery, intake, conflict alternatives, conf
 
 ## Test and build results
 
-- `npm test`: **PASS**, 56 tests, 56 passed, 0 failed.
+- `npm test`: **PASS**, 58 tests, 58 passed, 0 failed.
 - `npm run build`: **PASS**, Vite production build completed.
 - `git diff --check`: **PASS**.
 - Lint/type-check: **NOT CONFIGURED** in `package.json`; no dedicated lint or TypeScript check script exists.
@@ -93,3 +93,8 @@ The user subsequently reported the recovery, intake, conflict alternatives, conf
 ## Recommendation
 
 **NOT READY TO MERGE.** Local automated tests and build pass, including the transfer implementation, but live Google service integration remains untested. Do not merge or use this branch operationally until the isolated Google/Vercel acceptance steps above pass. No merge into `main` was performed.
+
+
+## December 7 final-change audit
+
+The user reports the first three items of the previous focused retest passed. New local changes add immediate positive-duration feedback, required-field hints, save-before-transition behavior for all three lifecycle buttons, a current intake calendar pointer with a separate preserved lead pointer, and DONE title/green appearance on the existing Jobs event. Automated tests pass (58/58), production build passes, and diff whitespace checks pass. Google execution and UI behavior for this latest revision are NOT TESTED live. Use only the five final focused checks at the top of the live checklist; earlier reported live passes need not be repeated wholesale. Recommendation remains NOT READY TO MERGE until these results are supplied and remaining release blockers are reviewed. No main merge performed.

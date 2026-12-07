@@ -2,6 +2,18 @@
 
 Use only the test booking form, test spreadsheet, test lead and Jobs calendars, and the feature-branch Vercel Preview. Use synthetic contacts and no real payments or messages. Record PASS, FAIL, or BLOCKED and the error for each step. Stop a sequence when an expected result fails; keep the Request ID and event IDs private when sharing results.
 
+## Final focused acceptance — December 7
+
+Keep the earlier reported passes. Retest only these changes after deploying the latest test Code.gs and opening its matching Preview. No new Script Properties or service setup is needed.
+
+1. On one fresh synthetic NEW booking, enter zero and negative estimated and actual durations. Verify inline errors and rejected saves. Clear the actual duration, leave quote/deposit empty, and click Record Quote and Deposit: the missing fields must be identified and no transition occur.
+2. Enter valid quote/deposit, estimate, and an unsaved operator note/date/time; click Record Quote and Deposit without Save booking edits. Verify all edits persisted and status is DEPOSIT_SENT in both tabs.
+3. Edit the time, estimate, note, and balance-collected flag without saving; click Mark Confirmed. Verify the edits persisted, one Jobs event has the intended time/duration, and status is CONFIRMED. In the intake row, Booking Calendar Event ID must now equal Jobs.calendarEventId; Lead Calendar Event ID holds the old lead ID. Refresh/retry must not duplicate the event. A second fresh intake row must still load its lead ID normally.
+4. On that confirmed job, clear actual duration and click Mark Done. Verify an inline required message, no DONE state, and no DONE event appearance. Enter a positive actual duration and another unsaved note or payment flag, then click Mark Done directly. Verify all edits persist, both status columns become DONE, the same event ID remains, its title begins DONE, and its color is green. Refresh and check again.
+5. For one action, enter a conflicting proposed time before clicking its lifecycle button. Verify the save/transition stops and the error is visible; fix the time and retry. Record any partial saved edits accurately. These are separate save and transition requests, so a later transition failure can leave verified edits saved.
+
+Report PASS/FAIL for these five checks. Any Google permissions, Calendar appearance, or persistence failure remains a merge blocker; mocks alone do not verify them.
+
 ## Setup and recovery
 
 1. Deploy the latest dashboard `apps-script/Code.gs` to the existing **test** web app. Enable the **Calendar API** advanced service as `Calendar` (version v3), or apply `apps-script/appsscript.json`; authorize the test project if prompted. If it uses a standard Google Cloud project, the Calendar API must also be enabled there. Keep the test spreadsheet, lead calendar, Jobs calendar, and dashboard token Script Properties unchanged. Deploy a new version of the existing web app so its URL remains stable.

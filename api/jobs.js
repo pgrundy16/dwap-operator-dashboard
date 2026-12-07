@@ -90,6 +90,8 @@ function validateActionPayload(body) {
         if (typeof value !== "string" || value.length > 5000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) return { error: "Invalid operator notes." };
       } else if (field === "balanceCollected") {
         if (typeof value !== "boolean") return { error: "Balance-collected must be true or false." };
+      } else if (field === "actualDurationHours" && value !== null && value <= 0) {
+        return { error: "Actual duration must be greater than zero." };
       } else if (field === "estimatedTimeHours") {
         if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 24) return { error: "Estimated duration must be greater than zero and no more than 24 hours." };
       } else if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > (field === "actualDurationHours" ? 1000 : MAX_MONEY_AMOUNT))) {

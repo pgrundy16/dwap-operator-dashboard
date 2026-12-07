@@ -193,7 +193,7 @@ export default function App() {
     });
   }
 
-  async function handleSave() {
+  async function handleSave(confirmSave = true) {
     if (isDemoMode || !selectedJob) return;
     const quoteTotal = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
     const depositAmount = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
@@ -202,6 +202,7 @@ export default function App() {
     if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
       setActionError("Estimated duration must be greater than zero and no more than 24 hours."); return;
     }
+    if (actualDurationHours !== null && actualDurationHours <= 0) { setActionError("Actual duration must be greater than zero."); return; }
     if ([quoteTotal, depositAmount, actualDurationHours].some((value) => value !== null && (!Number.isFinite(value) || value < 0))) {
       setActionError("Amounts and duration must be valid nonnegative numbers."); return;
     }
@@ -225,12 +226,13 @@ export default function App() {
       operatorNotes: quoteDraft.operatorNotes,
       balanceCollected: quoteDraft.balanceCollected,
     };
-    if (!window.confirm("Save these booking changes? This updates the operator record" +
+    if (confirmSave && !window.confirm("Save these booking changes? This updates the operator record" +
       (selectedJob.status === "CONFIRMED" ? " and reschedules its calendar event." : "."))) return;
-    setIsSaving(true); setActionError("");
+    if (confirmSave) setIsSaving(true);
+    setActionError("");
     try {
       await updateBooking(payload);
-      await reloadAndVerifyJob(selectedJob.requestId, {
+      return await reloadAndVerifyJob(selectedJob.requestId, {
         preferredDate: payload.preferredDate,
         preferredTime: payload.preferredTime,
         ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
@@ -244,7 +246,7 @@ export default function App() {
     } catch (error) {
       setActionError(error.message);
       if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
-    } finally { setIsSaving(false); }
+    } finally { if (confirmSave) setIsSaving(false); }
   }
 
   async function handleSendDeposit() {
@@ -282,14 +284,7 @@ export default function App() {
     let scheduleAndNotesSaved = false;
     let quoteRequestCompleted = false;
     try {
-      await updateBooking({
-        jobId: selectedJob.jobId,
-        requestId: selectedJob.requestId,
-        preferredDate: quoteDraft.preferredDate,
-        preferredTime: quoteDraft.preferredTime,
-        ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
-        operatorNotes: quoteDraft.operatorNotes,
-      });
+      if (!await handleSave(false)) return;
       scheduleAndNotesSaved = true;
       await sendDeposit({
         jobId: selectedJob.jobId,
@@ -328,6 +323,7 @@ export default function App() {
     setIsSaving(true);
     setActionError("");
     try {
+      if (!await handleSave(false)) return;
       const updatedJob = await confirmBooking({
         jobId: selectedJob.jobId,
         requestId: selectedJob.requestId,
@@ -345,15 +341,17 @@ export default function App() {
 
   async function handleComplete() {
     if (isDemoMode || selectedJob.status !== "CONFIRMED") return;
-    if (Number(quoteDraft.actualDurationHours) <= 0 || Number(quoteDraft.actualDurationHours) !== selectedJob.actualDurationHours) return setActionError("Save the actual duration before completing.");
+    if (!quoteDraft.actualDurationHours || Number(quoteDraft.actualDurationHours) <= 0) return setActionError("Enter a positive actual duration before completing.");
     if (!window.confirm("Mark this job complete? Verify job completion and outstanding payment separately.")) return;
     setIsSaving(true);
     setActionError("");
     try {
+      const saved = await handleSave(false);
+      if (!saved) return;
       const updatedJob = await completeJob({
         jobId: selectedJob.jobId,
         requestId: selectedJob.requestId,
-        actualDurationHours: selectedJob.actualDurationHours,
+        actualDurationHours: saved.actualDurationHours,
       });
       await reloadAndVerifyJob(selectedJob.requestId, {
         status: "DONE", actualDurationHours: updatedJob.actualDurationHours,

@@ -60,7 +60,7 @@ function harness(options = {}) {
     createEvent(title, start, end, options = {}) {
       if (failCreateCount > 0) { failCreateCount -= 1; throw new Error("calendar create unavailable"); }
       const id = `event-${++serial}`;
-      const state = { id, title, start, end, description: options.description || "", location: options.location || "" };
+      const state = { id, title, start, end, color: "", description: options.description || "", location: options.location || "" };
       const event = {
         getId: () => state.id,
         getTitle: () => state.title,
@@ -68,6 +68,8 @@ function harness(options = {}) {
         getEndTime: () => state.end,
         getDescription: () => state.description,
         getLocation: () => state.location,
+        getColor: () => state.color,
+        setColor(value) { state.color = String(value); },
         setTime(a, b) {
           if (setTimeFailureCount > 0) { setTimeFailureCount -= 1; throw new Error("calendar setTime unavailable"); }
           state.start = a; state.end = b;
@@ -97,6 +99,8 @@ function harness(options = {}) {
       getEndTime: () => leadState.end,
       getDescription: () => leadState.description,
       getLocation: () => "",
+      getColor: () => "",
+      setColor() {},
       setTime(start, end) { leadState.start = start; leadState.end = end; },
       setTitle(value) { leadState.title = value; },
       setDescription(value) { leadState.description = value; },
@@ -115,7 +119,7 @@ function harness(options = {}) {
 
   const context = {
     Date, JSON, Object, Array, Math, String, Number, Boolean, RegExp, Error,
-    CalendarApp: { getCalendarById: (id) => failCalendarLookup ? null : id === "lead-calendar" ? leadCalendar : calendar },
+    CalendarApp: { EventColor: { GREEN: "10" }, getCalendarById: (id) => failCalendarLookup ? null : id === "lead-calendar" ? leadCalendar : calendar },
     LockService: { getScriptLock: () => ({ waitLock(ms) { assert.equal(ms, 20000); locksAcquired += 1; }, releaseLock() {} }) },
     Utilities: makeUtilities(),
   };
@@ -519,10 +523,13 @@ test("lifecycle transitions require valid source states and actual duration", ()
   assert.throws(() => fresh.context.updateJobForDeposit_({ ...key, quoteTotal: 500, depositAmount: 100, balanceDue: 400 }), /Cannot record deposit from status DEPOSIT_SENT/);
   assert.throws(() => fresh.context.updateJobForDeposit_({ ...key, quoteTotal: 600, depositAmount: 100, balanceDue: 500 }), /Cannot record deposit from status DEPOSIT_SENT/);
 
-  const beforeActual = harness({ status: "CONFIRMED" });
+  const beforeActual = harness();
+  beforeActual.context.confirmBooking_(key);
   assert.throws(() => beforeActual.context.completeJob_(key), /Explicit actual duration required/);
   const completed = beforeActual.context.completeJob_({ ...key, actualDurationHours: 3.5 });
   assert.equal(completed.status, "DONE");
+  assert.match(beforeActual.events[0].getTitle(), /^DONE /);
+  assert.equal(beforeActual.events[0].getColor(), "10");
   assert.equal(completed.actualDurationHours, 3.5);
   assert.equal(beforeActual.getIntakeStatus(), "DONE");
   assert.throws(() => beforeActual.context.completeJob_({ ...key, actualDurationHours: 3.5 }), /Cannot complete job from status DONE/);
@@ -535,4 +542,17 @@ test("failed lifecycle writes restore the original booking status and Jobs value
   assert.equal(h.getIntakeStatus(), "NEW");
   assert.equal(h.getRecord().status, "NEW");
   assert.equal(h.getRecord().quoteTotal, 500);
+});
+
+test("failed completion restores the existing event title and color", () => {
+  const h = harness();
+  h.context.confirmBooking_(key);
+  const title = h.events[0].getTitle();
+  const color = h.events[0].getColor();
+  h.failNextSave();
+  assert.throws(() => h.context.completeJob_({ ...key, actualDurationHours: 2 }), /Sheet failure/);
+  assert.equal(h.getRecord().status, "CONFIRMED");
+  assert.equal(h.events[0].getTitle(), title);
+  assert.equal(h.events[0].getColor(), color);
+  assert.equal(h.events.length, 1);
 });
