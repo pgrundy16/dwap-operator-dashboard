@@ -1,5 +1,7 @@
 # Milestone 4 — operator booking management
 
+> Historical branch record. Use the [final M4–M5 evidence](milestones-4-5-final-verification.md) for the accepted baseline and the [combined checklist](milestones-4-5-live-test-checklist.md) for regression procedure. The earlier branch-specific status and merge instructions below are superseded.
+
 This feature branch adds editable proposed schedule, quote and deposit, operator notes, actual duration, balance-collected state, contact links, guarded lifecycle actions, confirmation dialogs, and reload-based persistence checks.
 
 ## Manual acceptance checks (synthetic test environment only)

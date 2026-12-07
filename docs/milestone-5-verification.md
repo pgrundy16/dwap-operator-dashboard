@@ -1,5 +1,7 @@
 # Milestone 5 — Calendar synchronization handoff
 
+> Historical branch record. Use the [final M4–M5 evidence](milestones-4-5-final-verification.md) for the accepted baseline and the [combined checklist](milestones-4-5-live-test-checklist.md) for regression procedure. The earlier branch-specific status and merge instructions below are superseded.
+
 ## Branch and intended commit
 - Branch: `feat/milestone-5-calendar-synchronization`
 - Based on: `feat/milestone-4-operator-booking-workflow` (not `main`; merge Milestone 4 first)

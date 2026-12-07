@@ -2,7 +2,7 @@
 
 **Accepted source revision:** `4afbd47` on `feat/milestone-5-calendar-synchronization`
 **Acceptance recorded:** December 7, 2026
-**Recommendation:** **READY TO MERGE** for the single-operator dashboard baseline.
+**Recorded recommendation:** **READY TO MERGE** for the single-operator dashboard baseline. The accepted source was subsequently merged into `main` at `2e21819`. See the [roadmap](ROADMAP.md) for current status.
 
 ## Evidence and scope
 

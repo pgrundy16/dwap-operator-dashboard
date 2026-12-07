@@ -1,0 +1,50 @@
+# DWAP Dashboard roadmap
+
+Deliver a portfolio-quality Operator Dashboard for reviewing intake, scheduling jobs, and managing billing and customer communications. Keep the booking website and Time Ticket independently deployable. Use synthetic data for portfolio and acceptance evidence. Production adoption and any visibility changes have their own release checks.
+
+**Current sequence** M0–M5 baseline → M6 operational workflow and acceptance → M6.5 engineering and security hardening → M7–M11 in order → resource scheduling discovery. The [handoff](HANDOFF.md) carries the current checkpoint.
+
+## Dashboard milestones and gates
+
+| Milestone | Status and acceptance gate |
+| --- | --- |
+| M0 — Repository and data protection | **Source baseline established.** Independent public repository, ignore rules, sanitized fixtures, and server-only configuration in place. Full-history review, historical credential rotation/revocation and old deployment retirement remain unverified. |
+| M1 — Shared architecture | **Test contract documented and partly verified.** Confirm tab/header mappings, Request ID and display Job ID, lifecycle, manual payment boundary, Toronto time and app ownership on schema changes. Production mappings and Time Ticket allocation remain open. [Data contract](data-contract.md) |
+| M2 — Authenticated gateway | **Implemented and locally tested for one operator.** Same-origin gateway, signed session, server-held Apps Script token and independent validation. Individual identities, authorization and attribution, revocation and durable abuse controls are M6.5 gates. |
+| M3 — Reliable job loading | **Implemented locally.** Demo/live separation, loading/empty/error/retry and expiry states, malformed-row handling, and Toronto formatting. Deployed test intake-to-lead has sample evidence. Verify the full website → Sheet → dashboard path in the intended test stack before claiming it. |
+| M4 — Operator booking management | **Accepted on isolated baseline; merged.** Validated edits, quotes/deposits/balance, notes and actual duration, contact links, lifecycle guards/dialogs, and persistence across refresh. Payment amounts and balance flags in this baseline are operator records. [Acceptance evidence](milestones-4-5-final-verification.md) |
+| M5 — Calendar synchronization | **Accepted on isolated baseline; merged.** Distinct lead and Jobs IDs, one reconciled event per Request ID, conflict alternatives, retry-safe lead transfer, confirmed rescheduling and DONE event update. Live fault injection, DST boundaries, default-colour rollback, wider concurrency/load and browser/mobile evidence remain open. [Acceptance evidence](milestones-4-5-final-verification.md) |
+| M6 — Complete operational workflow | **Planned, next.** Complete billing and Square payment verification, manually initiated customer communication, and lost/cancelled outcomes. Pass full functional and synthetic integration acceptance across success, failure, retry and reconciliation. [M6 acceptance plan](milestone-6-plan.md) |
+| M6.5 — Architecture, security and reliability hardening | **Planned after M6 acceptance and before M7.** Remediate the security audit, standardize errors and validation, add multi-operator identity and type checks, improve observability and deployment automation, modularize Apps Script and React with targeted hooks, retire technical debt, and close baseline test gaps. [Hardening and audit plan](hardening-plan.md) |
+| M7 — AI-assisted quoting | **Planned.** Obtain/version quoting rules. Apply deterministic pricing constraints in code, call the model from the server and evaluate it against the versioned quoting rules. Validate structured recommendations for classification, missing inputs, risk, duration, crew, rationale, and English/French drafts. Reject malformed or out-of-policy output. |
+| M8 — Human approval | **Planned.** Show editable recommendations, rationale and message previews. Require explicit approval before retaining approved values or initiating external actions. Persist approval and repeat-action keys. |
+| M9 — Approved external action automation | **Planned.** Build on M6 payment verification and operator-initiated communications. Automate approved Square, Quo and required email actions with provider/test accounts, privacy rules, webhook/signature validation where relevant, idempotency, delivery/error records, invoice IDs and verified payment status. Failures must be visible and recoverable. |
+| M10 — End-to-end tests and production hardening | **Planned.** Exercise deployed synthetic intake, roles, invalid requests, service failure, lifecycle and financial integrity, calendar conflicts/retries, AI constraints and approval, automated cross-service actions, repeated actions, and mobile. Document limitations and recovery operations. This extends M6.5 coverage to the M7–M9 system. |
+| M11 — Portfolio and production release | **Planned.** Prepare README, architecture diagram, environment instructions, synthetic screenshots, implemented/planned features, tests, known limits, and a Time Ticket link. Review files and full Git history for credentials and real data, and confirm deployment configuration before any production use or visibility change. |
+
+For changes affecting the accepted M4–M5 flows, use the relevant [isolated regression checklist](milestones-4-5-live-test-checklist.md). The operator's December 7 results and the merge at `2e21819` close the original merge gate. Deployed business integration is a separate check. See [testing](TESTING.md) for evidence levels.
+
+## Related Time Ticket milestones
+
+Time Ticket follows its own [repository roadmap](https://github.com/pgrundy16/dwap-time-ticket/blob/main/docs/PROJECT_ROADMAP.md). The shared gates below retain the dependency on the booking Request ID and workbook contract.
+
+| Milestone | Status and shared gate |
+| --- | --- |
+| M0 — Separate repository | **Established.** Preserve independent versioning, sanitized examples, and a single source of Apps Script. The repository is private. Keep it private and synthetic-only until M5 passes. |
+| M1 — Workbook contract | **In progress.** Verify synthetic native Sheet tabs, headers, formulas and protections, pay periods, mapping to employee allocations and Request IDs, classification column S, key column AM, travel/vehicle return, exact vs rounded hours and office review. |
+| M2 — Revenue classification | **Planned.** Confirm business-owned codes for move/junk/delivery and residential/commercial where applicable. Validate at both boundaries, persist raw selection, and verify column S and summary behavior for valid, missing and invalid codes. |
+| M3 — Confirmed booking sync | **Partial.** Current date lookup by Request ID lacks confirmation/assignment filtering. Preserve multiple/manual jobs and reassignment, reject unconfirmed or cancelled work, and verify lifecycle and dates with the dashboard. |
+| M4 — Reliable offline delivery | **Prototype.** Verify drafts, queued dates, reconnect and browser restart/update, failure visibility, save-before-submit gating, retries and idempotent saves, submissions and office emails. |
+| M5 — Employee authentication | **Open release blocker.** Verify individual identity and authorize every employee-scoped read/write. Protect proxy and script, validate inputs, and test unauthorized requests, actor isolation and session expiry before real data use. |
+| M6 — Corrections and audit | **Partial audit foundation.** Implement submitted-day locking and role-based, traceable amendments with actor, reason, timestamps, original values and office review. |
+| M7 — Integration testing | **Planned.** Check multiple employees/jobs, manual entries, offline retries, duplicate operations/emails, corrections, missing pay periods, revenue allocation, exact/rounded totals and email recipients against log, cells and summaries. |
+| M8 — Mobile acceptance | **Prototype; device acceptance pending.** Check job/date selection, touch targets, validation, offline and submission feedback, installation, icons, manifest and service-worker updates. |
+| M9 — Portfolio release | **Planned.** Requires M5 and verified workbook/mobile/offline behavior, synthetic screenshots, configuration and limitations, a dashboard link, and a full-history privacy review. |
+
+Coordinate M1 workbook verification and Request ID mapping before Time Ticket M2/M3 integration. Dashboard M6 and Time Ticket offline/security work are independent once their shared contract is stable.
+
+## After M11
+
+- **Crews, vehicles and equipment.** Plan employee/crew/vehicle assignments, resource-specific availability, concurrent capacity, substitutions and reassignments. Compare resource calendars with a scheduling data model.
+- **Travel and working time.** Evaluate routing and traffic, travel between jobs, departure/return locations, geographic grouping and loading/prep buffers. Model business hours, employee shifts, breaks, maximum hours, closures and holidays. Generate conflict alternatives from resource availability and assess Time Ticket integration.
+- **Cryptographic modernization.** Review transport, signing, hashing, encryption and key establishment against applicable current guidance and provider support. [Cryptography follow-up](hardening-plan.md#cryptography-follow-up)
