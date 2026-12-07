@@ -7,6 +7,7 @@ import {
   login,
   logout,
   sendDeposit,
+  updateBooking,
 } from "./lib/api";
 import { LoginGate } from "./components/LoginGate";
 import { StatCard } from "./components/StatCard";
@@ -14,15 +15,24 @@ import { JobCard } from "./components/JobCard";
 import { JobDetail } from "./components/JobDetail";
 import { formatCurrency } from "./lib/formatters";
 import { demoJobs } from "./lib/demoJobs";
+import { calculateJobMetrics } from "./lib/jobMetrics";
 
 const isDemoMode = new URLSearchParams(window.location.search).get("demo") === "1";
 
 function buildQuoteDraft(job) {
+  const quoteTotal = job?.quoteTotal ?? "";
+  const depositAmount = job?.depositAmount ?? "";
   return {
-    quoteTotal: job?.quoteTotal ?? "",
-    depositAmount: job?.depositAmount ?? "",
-    balanceDue: job?.balanceDue ?? "",
+    quoteTotal,
+    depositAmount,
+    balanceDue: quoteTotal === "" ? "" : Math.max(Number(quoteTotal) - Number(depositAmount || 0), 0),
     depositLink: job?.depositLink ?? "",
+    preferredDate: job?.preferredDate ?? "",
+    preferredTime: job?.preferredTime ?? "",
+    estimatedTimeHours: job?.estimatedTimeHours ?? "",
+    operatorNotes: job?.operatorNotes ?? "",
+    actualDurationHours: job?.actualDurationHours ?? "",
+    balanceCollected: job?.balanceCollected === true,
   };
 }
 
@@ -136,24 +146,7 @@ export default function App() {
     setQuoteDraft(buildQuoteDraft(selectedJob));
   }, [selectedJob]);
 
-  const stats = useMemo(() => {
-    const pending = jobs.filter((job) => job.status === "NEW").length;
-    const confirmedToday = jobs.filter(
-      (job) =>
-        job.status === "CONFIRMED" &&
-        job.preferredDate === new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()),
-    ).length;
-    const balanceOpen = jobs.reduce(
-      (total, job) => total + (job.status === "CONFIRMED" ? Number(job.balanceDue || 0) : 0),
-      0,
-    );
-    const revenueCompleted = jobs.reduce(
-      (total, job) => total + (job.status === "DONE" ? Number(job.quoteTotal || 0) : 0),
-      0,
-    );
-
-    return { pending, confirmedToday, balanceOpen, revenueCompleted };
-  }, [jobs]);
+  const stats = useMemo(() => calculateJobMetrics(jobs), [jobs]);
 
   async function handleUnlock(input) {
     setLoginError("");
@@ -175,49 +168,149 @@ export default function App() {
     }
   }
 
-  function replaceJob(updatedJob) {
-    setJobs((currentJobs) => {
-      const exists = currentJobs.some((job) => job.jobId === updatedJob.jobId);
-      if (!exists) return [updatedJob, ...currentJobs];
-      return currentJobs.map((job) =>
-        job.jobId === updatedJob.jobId ? updatedJob : job,
-      );
-    });
-    setSelectedJobId(updatedJob.jobId);
+  async function reloadAndVerifyJob(requestId, expectedFields) {
+    const result = await fetchJobs();
+    const persisted = result.jobs.find((job) => job.requestId === requestId);
+    if (!persisted) throw new Error("The update was sent, but the booking could not be found after reloading. Refresh and check its saved state.");
+    for (const [field, expected] of Object.entries(expectedFields)) {
+      if ((persisted[field] ?? null) !== (expected ?? null)) {
+        throw new Error(`The update was sent, but the saved ${field} could not be verified. Refresh and reconcile before retrying.`);
+      }
+    }
+    setJobs(result.jobs);
+    setMalformedCount(result.rejectedCount);
+    setSelectedJobId(persisted.jobId);
+    return persisted;
   }
 
   function handleQuoteChange(key, value) {
-    setQuoteDraft((current) => ({
-      ...current,
-      [key]: value,
-    }));
+    setQuoteDraft((current) => {
+      const next = { ...current, [key]: value };
+      if (key === "quoteTotal" || key === "depositAmount") {
+        next.balanceDue = next.quoteTotal === "" ? "" : Math.max(Number(next.quoteTotal) - Number(next.depositAmount || 0), 0);
+      }
+      return next;
+    });
+  }
+
+  async function handleSave(confirmSave = true) {
+    if (isDemoMode || !selectedJob) return;
+    const quoteTotal = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
+    const depositAmount = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
+    const actualDurationHours = quoteDraft.actualDurationHours === "" ? null : Number(quoteDraft.actualDurationHours);
+    const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
+    if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
+      setActionError("Estimated duration must be greater than zero and no more than 24 hours."); return;
+    }
+    if (actualDurationHours !== null && actualDurationHours <= 0) { setActionError("Actual duration must be greater than zero."); return; }
+    if ([quoteTotal, depositAmount, actualDurationHours].some((value) => value !== null && (!Number.isFinite(value) || value < 0))) {
+      setActionError("Amounts and duration must be valid nonnegative numbers."); return;
+    }
+    if (quoteTotal !== null && quoteTotal > 100_000_000 || depositAmount !== null && depositAmount > 100_000_000 || actualDurationHours !== null && actualDurationHours > 1000) {
+      setActionError("Amounts or duration exceed the allowed limit."); return;
+    }
+    if (!quoteDraft.preferredDate || !quoteDraft.preferredTime || !/^\d{4}-\d{2}-\d{2}$/.test(quoteDraft.preferredDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(quoteDraft.preferredTime)) {
+      setActionError("Enter a valid proposed date and time."); return;
+    }
+    if (quoteTotal === null && depositAmount !== null) {
+      setActionError("A quote is required before recording a deposit."); return;
+    }
+    if (quoteTotal !== null && depositAmount !== null && depositAmount > quoteTotal) {
+      setActionError("Deposit cannot exceed the quote."); return;
+    }
+    const payload = {
+      jobId: selectedJob.jobId, requestId: selectedJob.requestId,
+      preferredDate: quoteDraft.preferredDate, preferredTime: quoteDraft.preferredTime,
+      ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
+      quoteTotal, depositAmount, actualDurationHours,
+      operatorNotes: quoteDraft.operatorNotes,
+      balanceCollected: quoteDraft.balanceCollected,
+    };
+    if (confirmSave && !window.confirm("Save these booking changes? This updates the operator record" +
+      (selectedJob.status === "CONFIRMED" ? " and reschedules its calendar event." : "."))) return;
+    if (confirmSave) setIsSaving(true);
+    setActionError("");
+    try {
+      await updateBooking(payload);
+      return await reloadAndVerifyJob(selectedJob.requestId, {
+        preferredDate: payload.preferredDate,
+        preferredTime: payload.preferredTime,
+        ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
+        quoteTotal: payload.quoteTotal,
+        depositAmount: payload.depositAmount,
+        balanceDue: quoteTotal === null ? null : Math.max(quoteTotal - (depositAmount || 0), 0),
+        operatorNotes: payload.operatorNotes,
+        actualDurationHours: payload.actualDurationHours,
+        balanceCollected: payload.balanceCollected,
+      });
+    } catch (error) {
+      setActionError(error.message);
+      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
+    } finally { if (confirmSave) setIsSaving(false); }
   }
 
   async function handleSendDeposit() {
-    if (isDemoMode) return;
-    const quoteTotal = Number(quoteDraft.quoteTotal || 0);
-    const depositAmount = Number(quoteDraft.depositAmount || 0);
+    if (isDemoMode || !selectedJob) return;
+    if (quoteDraft.quoteTotal === "" || quoteDraft.depositAmount === "") {
+      setActionError("Enter both a quote total and deposit amount before recording the deposit."); return;
+    }
+    const quoteTotal = Number(quoteDraft.quoteTotal);
+    const depositAmount = Number(quoteDraft.depositAmount);
+    if (![quoteTotal, depositAmount].every((value) => Number.isFinite(value) && value >= 0 && value <= 100_000_000)) {
+      setActionError("Quote and deposit must be valid nonnegative amounts."); return;
+    }
+    if (depositAmount > quoteTotal) {
+      setActionError("Deposit cannot exceed the quote."); return;
+    }
+    if (quoteDraft.depositLink.trim()) {
+      try {
+        const link = new URL(quoteDraft.depositLink.trim());
+        if (link.protocol !== "https:" || link.username || link.password) throw new Error("Invalid link");
+      } catch {
+        setActionError("Enter a valid HTTPS payment link, including https://."); return;
+      }
+    }
     const balanceDue =
-      Number(quoteDraft.balanceDue || 0) || Math.max(quoteTotal - depositAmount, 0);
+      Math.max(quoteTotal - depositAmount, 0);
+    const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
+    if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
+      setActionError("Estimated duration must be greater than zero and no more than 24 hours."); return;
+    }
 
+    if (selectedJob.status !== "NEW") return setActionError("Quote recording requires a new request.");
+    if (!window.confirm("Record the quote and deposit as manually sent? This does not send a customer message.")) return;
     setIsSaving(true);
     setActionError("");
+    let scheduleAndNotesSaved = false;
+    let quoteRequestCompleted = false;
     try {
-      const updatedJob = await sendDeposit({
+      if (!await handleSave(false)) return;
+      scheduleAndNotesSaved = true;
+      await sendDeposit({
         jobId: selectedJob.jobId,
         requestId: selectedJob.requestId,
         quoteTotal,
         depositAmount,
         balanceDue,
-        depositLink: quoteDraft.depositLink,
+        depositLink: quoteDraft.depositLink.trim(),
       });
-
-      replaceJob({
-        ...selectedJob,
-        ...updatedJob,
+      quoteRequestCompleted = true;
+      await reloadAndVerifyJob(selectedJob.requestId, {
+        status: "DEPOSIT_SENT",
+        preferredDate: quoteDraft.preferredDate,
+        preferredTime: quoteDraft.preferredTime,
+        ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
+        operatorNotes: quoteDraft.operatorNotes,
+        quoteTotal, depositAmount, balanceDue,
+        depositLink: quoteDraft.depositLink.trim(),
       });
     } catch (error) {
-      setActionError(error.message);
+      const message = quoteRequestCompleted
+        ? `The quote/deposit request completed, but the saved state could not be verified. Refresh and reconcile before retrying: ${error.message}`
+        : scheduleAndNotesSaved
+          ? `Schedule and notes saved, but the quote/deposit was not recorded: ${error.message}`
+          : error.message;
+      setActionError(message);
       if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
     } finally {
       setIsSaving(false);
@@ -225,18 +318,18 @@ export default function App() {
   }
 
   async function handleConfirm() {
-    if (isDemoMode) return;
+    if (isDemoMode || selectedJob.status !== "DEPOSIT_SENT") return;
+    if (!window.confirm("Have you manually verified customer acceptance, payment, and schedule? Confirm booking and create a calendar event?")) return;
     setIsSaving(true);
     setActionError("");
     try {
+      if (!await handleSave(false)) return;
       const updatedJob = await confirmBooking({
         jobId: selectedJob.jobId,
         requestId: selectedJob.requestId,
       });
-
-      replaceJob({
-        ...selectedJob,
-        ...updatedJob,
+      await reloadAndVerifyJob(selectedJob.requestId, {
+        status: "CONFIRMED", calendarEventId: updatedJob.calendarEventId,
       });
     } catch (error) {
       setActionError(error.message);
@@ -247,20 +340,21 @@ export default function App() {
   }
 
   async function handleComplete() {
-    if (isDemoMode) return;
+    if (isDemoMode || selectedJob.status !== "CONFIRMED") return;
+    if (!quoteDraft.actualDurationHours || Number(quoteDraft.actualDurationHours) <= 0) return setActionError("Enter a positive actual duration before completing.");
+    if (!window.confirm("Mark this job complete? Verify job completion and outstanding payment separately.")) return;
     setIsSaving(true);
     setActionError("");
     try {
+      const saved = await handleSave(false);
+      if (!saved) return;
       const updatedJob = await completeJob({
         jobId: selectedJob.jobId,
         requestId: selectedJob.requestId,
-        actualDurationHours:
-          selectedJob.actualDurationHours || selectedJob.estimatedTimeHours,
+        actualDurationHours: saved.actualDurationHours,
       });
-
-      replaceJob({
-        ...selectedJob,
-        ...updatedJob,
+      await reloadAndVerifyJob(selectedJob.requestId, {
+        status: "DONE", actualDurationHours: updatedJob.actualDurationHours,
       });
     } catch (error) {
       setActionError(error.message);
@@ -281,22 +375,6 @@ export default function App() {
   return (
     <main className="app-shell">
       <div className="app-backdrop" />
-      <section className="hero-header">
-        <div className="brand-chip brand-chip--solid">Montreal Operator Dashboard</div>
-
-        <div className="hero__callout-dashboard">
-          <span className="hero__callout-label-dashboard">Dashboard status</span>
-          <strong>
-            {isLoading
-              ? "Syncing live jobs..."
-              : isSaving
-                ? "Saving live job updates..."
-                : dataError
-                  ? "Unable to load jobs"
-                  : isDemoMode ? "Demo data" : "Jobs loaded"}
-          </strong>
-        </div>
-      </section>
       <section className="hero">
         <div className="brand-chip brand-chip--solid">Montreal Operator Dashboard</div>
 
@@ -399,6 +477,7 @@ export default function App() {
             quoteDraft={quoteDraft}
             onQuoteChange={handleQuoteChange}
             onSendDeposit={handleSendDeposit}
+            onSave={handleSave}
             onConfirm={handleConfirm}
             onComplete={handleComplete}
             isSaving={isSaving}

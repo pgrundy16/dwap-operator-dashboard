@@ -6,8 +6,17 @@ export function formatCurrency(value) {
   return new Intl.NumberFormat("en-CA", {
     style: "currency",
     currency: "CAD",
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
   }).format(Number(value));
+}
+
+export function isPastTorontoDate(dateString, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString || "")) return false;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now).map(({ type, value }) => [type, value]));
+  return dateString < `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 export function formatDate(dateString) {

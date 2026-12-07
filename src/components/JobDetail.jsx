@@ -1,5 +1,7 @@
-import { formatCurrency, formatDateTime, formatHours, formatJobTime } from "../lib/formatters";
+import { useEffect, useState } from "react";
+import { formatCurrency, formatDateTime, formatHours, formatJobTime, isPastTorontoDate } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
+import { emailHref, phoneHref } from "../lib/contactLinks";
 
 function Field({ label, value, className = "" }) {
   return (
@@ -15,11 +17,26 @@ export function JobDetail({
   quoteDraft,
   onQuoteChange,
   onSendDeposit,
+  onSave,
   onConfirm,
   onComplete,
   isSaving,
   isDemoMode = false,
 }) {
+  const [touched, setTouched] = useState({});
+  const [requiredAction, setRequiredAction] = useState("");
+  useEffect(() => { setTouched({}); setRequiredAction(""); }, [job.requestId]);
+  const quote = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
+  const deposit = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
+  const quoteError = requiredAction === "quote" && quote === null ? "Enter the quote total." : quote !== null && (!Number.isFinite(quote) || quote < 0) ? "Enter a nonnegative quote." : "";
+  const depositError = requiredAction === "quote" && deposit === null ? "Enter the deposit amount." : deposit !== null && (!Number.isFinite(deposit) || deposit < 0)
+    ? "Enter a nonnegative deposit."
+    : deposit !== null && quote !== null && deposit > quote ? "Deposit cannot exceed the quote." : "";
+  const actualError = quoteDraft.actualDurationHours === ""
+    ? (requiredAction === "done" ? "Enter actual duration before marking done." : "")
+    : Number(quoteDraft.actualDurationHours) <= 0 ? "Actual duration must be greater than zero." : "";
+  const estimateError = quoteDraft.estimatedTimeHours !== "" && Number(quoteDraft.estimatedTimeHours) <= 0 ? "Estimated duration must be greater than zero." : "";
+  const pastDate = isPastTorontoDate(quoteDraft.preferredDate);
   const accessSummary = [
     job.elevatorAtPickup ? "Elevator at pickup" : "No pickup elevator",
     job.elevatorAtDropoff ? "Elevator at dropoff" : "No dropoff elevator",
@@ -77,16 +94,16 @@ export function JobDetail({
               <h3>Customer</h3>
             </div>
             <div className="detail-meta-grid">
-              <Field label="Phone" value={job.phone} className="detail-field--card" />
-              <Field label="Email" value={job.email} className="detail-field--card" />
+              <div className="detail-field detail-field--card"><span>Phone</span><strong>{phoneHref(job.phone) ? <a href={phoneHref(job.phone)}>{job.phone}</a> : job.phone || "Not set"}</strong></div>
+              <div className="detail-field detail-field--card"><span>Email</span><strong>{emailHref(job.email) ? <a href={emailHref(job.email)}>{job.email}</a> : job.email || "Not set"}</strong></div>
               <Field
                 label="Submitted"
                 value={formatDateTime(job.submittedAt)}
                 className="detail-field--card"
               />
               <Field
-                label="Deposit Paid"
-                value={job.depositPaid ? "Paid" : "Pending"}
+                label="Deposit (operator marked)"
+                value={job.depositPaid ? "Marked paid" : "Not marked paid"}
                 className="detail-field--card"
               />
             </div>
@@ -114,11 +131,9 @@ export function JobDetail({
                 value={job.additionalNotes}
                 className="detail-field--card detail-field--note"
               />
-              <Field
-                label="Operator Notes"
-                value={job.operatorNotes}
-                className="detail-field--card detail-field--note"
-              />
+              <label className="quote-grid__wide">Operator Notes
+                <textarea value={quoteDraft.operatorNotes} onChange={(event) => onQuoteChange("operatorNotes", event.target.value)} maxLength={5000} rows={4} disabled={isSaving || isDemoMode} />
+              </label>
             </div>
             <div className="service-detail-grid">
               <Field label="Pickup" value={job.pickupAddress} className="detail-field--card" />
@@ -146,6 +161,24 @@ export function JobDetail({
               <p>Record details prepared outside the dashboard.</p>
             </div>
             <div className="quote-grid">
+              <label>Proposed booking date
+              <input type="date" required value={quoteDraft.preferredDate} onChange={(e) => onQuoteChange("preferredDate", e.target.value)} disabled={isSaving || isDemoMode} />
+              {pastDate && <span className="field-warning">This date is in the past in Toronto. You can still save it.</span>}
+              </label>
+              <label>Proposed booking time
+              <input type="time" required value={quoteDraft.preferredTime} onChange={(e) => onQuoteChange("preferredTime", e.target.value)} disabled={isSaving || isDemoMode} />
+              </label>
+              <label>Actual duration (hours)
+                <input type="number" min="0.01" max="1000" step="any" aria-invalid={Boolean(actualError)} value={quoteDraft.actualDurationHours} onChange={(e) => onQuoteChange("actualDurationHours", e.target.value)} disabled={isSaving || isDemoMode} />
+              </label>
+              <label>Estimated duration (hours)
+                <input type="number" min="0.01" max="24" step="any" aria-invalid={Boolean(estimateError)} value={quoteDraft.estimatedTimeHours} onChange={(e) => onQuoteChange("estimatedTimeHours", e.target.value)} disabled={isSaving || isDemoMode || job.status === "DONE"} />
+                {estimateError && <span className="field-error" role="alert">{estimateError}</span>}
+              </label>
+              <label className="quote-grid__wide">
+                <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={isSaving || isDemoMode} />
+                Balance collected (operator-verified; not Square verified)
+              </label>
               <label>
                 Quote Total
                 <input
@@ -153,9 +186,12 @@ export function JobDetail({
                   inputMode="decimal"
                   value={quoteDraft.quoteTotal}
                   onChange={(event) => onQuoteChange("quoteTotal", event.target.value)}
-                  disabled={isDemoMode}
+                  onBlur={() => setTouched((current) => ({ ...current, quote: true }))}
+                  aria-invalid={Boolean(touched.quote && quoteError)}
+                  disabled={isSaving || isDemoMode}
                   placeholder="650"
                 />
+                {touched.quote && quoteError && <span className="field-error" role="alert">{quoteError}</span>}
               </label>
               <label>
                 Deposit Amount
@@ -164,9 +200,12 @@ export function JobDetail({
                   inputMode="decimal"
                   value={quoteDraft.depositAmount}
                   onChange={(event) => onQuoteChange("depositAmount", event.target.value)}
-                  disabled={isDemoMode}
+                  onBlur={() => setTouched((current) => ({ ...current, deposit: true }))}
+                  aria-invalid={Boolean(touched.deposit && depositError)}
+                  disabled={isSaving || isDemoMode}
                   placeholder="200"
                 />
+                {touched.deposit && depositError && <span className="field-error" role="alert">{depositError}</span>}
               </label>
               <label>
                 Balance Due
@@ -174,8 +213,9 @@ export function JobDetail({
                   type="number"
                   inputMode="decimal"
                   value={quoteDraft.balanceDue}
-                  onChange={(event) => onQuoteChange("balanceDue", event.target.value)}
-                  disabled={isDemoMode}
+                  readOnly
+                  aria-label="Calculated balance due"
+                  disabled={isSaving || isDemoMode}
                   placeholder="450"
                 />
               </label>
@@ -185,20 +225,21 @@ export function JobDetail({
                   type="url"
                   value={quoteDraft.depositLink}
                   onChange={(event) => onQuoteChange("depositLink", event.target.value)}
-                  disabled={isDemoMode}
+                  disabled={isSaving || isDemoMode}
                   placeholder="https://square.link/..."
                 />
               </label>
             </div>
 
             <div className="quote-actions">
-              <button className="button button--primary" type="button" onClick={onSendDeposit} disabled={isSaving || isDemoMode}>
+              <button className="button button--primary" type="button" onClick={onSave} disabled={isSaving || isDemoMode || !["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status)}>Save booking edits</button>
+              <button className="button button--secondary" type="button" onClick={() => { setRequiredAction("quote"); setTouched({ quote: true, deposit: true }); onSendDeposit(); }} disabled={isSaving || isDemoMode || job.status !== "NEW"}>
                 Record Quote and Deposit
               </button>
-              <button className="button button--secondary" type="button" onClick={onConfirm} disabled={isSaving || isDemoMode}>
+              <button className="button button--secondary" type="button" onClick={onConfirm} disabled={isSaving || isDemoMode || job.status !== "DEPOSIT_SENT"}>
                 Mark Confirmed
               </button>
-              <button className="button button--ghost" type="button" onClick={onComplete} disabled={isSaving || isDemoMode}>
+              <button className="button button--ghost" type="button" onClick={() => { setRequiredAction("done"); onComplete(); }} disabled={isSaving || isDemoMode || job.status !== "CONFIRMED"}>
                 Mark Done
               </button>
             </div>

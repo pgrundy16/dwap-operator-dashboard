@@ -12,7 +12,7 @@ This contract records the **test environment** and mappings visible in source, w
 | `jobId` | Human-readable display/reference | Separate from Request ID. Assign once and persist in `Jobs`; it may use service/date text but must not be recomputed on every read. Not a cross-system join key. |
 | Time Ticket `jobKey` | Allocation row key | For a booked job, `booking:` plus the exact Request ID. Manual work uses a `manual:` key and must not be silently merged with a booking. |
 | `leadCalendarEventId` | Intake event pointer | Stored in `Sheet1` column Z. The current physical header is `Booking Calendar Event ID`, but the deployed test booking script creates the intake event on the lead calendar. |
-| `bookingCalendarEventId` | Confirmed job event pointer | Stored in `Jobs.calendarEventId` after the dashboard transfers the event to the booking calendar. The current dashboard source creates a new event but does not move or remove the lead event. |
+| `calendarEventId` | Confirmed Jobs event pointer | Stored in `Jobs.calendarEventId` before the matching lead event is removed; both IDs stay separate for traceability. |
 
 **Current-code caveat:** the dashboard can generate a display `jobId` from date plus a six-character Request ID prefix, but no longer fabricates a missing Request ID from Job ID. The browser skips rows missing either stable identifier and reports malformed rows. The Time Ticket code can fall back to a booking row number when Request ID is absent. Those legacy fallbacks are **not** the target contract. Reject or quarantine missing/duplicate Request IDs before production integration.
 
@@ -41,7 +41,7 @@ The active test workbook has `Sheet1`, `QuoteLogs`, `Jobs`, and `Quotes`. In the
 | U | Service-Specific Fields (JSON) | Intended `serviceDetails`; current alias list lacks this exact header |
 | V | Additional Notes | `additionalNotes` |
 | W | Submitted At | `submittedAt` |
-| X | Status | `status`; source values may differ from dashboard states |
+| X | Status | Dashboard lifecycle status; synchronized on dashboard edits and transitions. Column AB's second `Status` remains a separate automation field. |
 | Y | Request ID | `requestId`; required stable cross-system key |
 | Z | Booking Calendar Event ID | **Current test behavior:** contains the lead-calendar intake event ID. The header is misleading. The target contract calls this `leadCalendarEventId`, separate from `Jobs.calendarEventId` for the confirmed booking-calendar event. |
 
@@ -82,17 +82,22 @@ The Time Ticket script rounds **each job** up to the next 15-minute payroll inte
 
 | Field | Contract | Current-code behavior / check |
 | --- | --- | --- |
-| `preferredDate`, Time Ticket `date`, pay-period work date | Calendar date `YYYY-MM-DD` in `America/Toronto` | BookingForm builds a date string; the export mostly stores actual spreadsheet date cells in B. Dashboard Apps Script, browser date/time formatting, and “confirmed today” now use `America/Toronto`. Both test calendars and the active booking Apps Script project are Toronto time. Both linked Excel-format test workbooks report Pacific Time and United States locale; they are not native Google Sheets yet. Convert and align the test workbooks before date/payroll formula checks. The Time Ticket Apps Script time zone remains unchecked. |
-| `preferredTime`, start/end | Local 24-hour `HH:mm` | BookingForm sends a time string; the export mostly stores spreadsheet time cells in C. Dashboard normalizes date-like values to `HH:mm`; Time Ticket expects `H:mm` or `HH:mm` and does not support an overnight span in one entry. |
+| `preferredDate`, Time Ticket `date`, pay-period work date | Calendar date `YYYY-MM-DD` in `America/Toronto` | BookingForm builds a date string; the export mostly stores actual spreadsheet date cells in B. Dashboard Apps Script interprets Date-valued intake cells in the spreadsheet's timezone before returning canonical date strings. Dashboard calendar operations and browser display use `America/Toronto`. Both linked test workbooks were observed as Pacific Time with United States locale; align test workbooks to Toronto before payroll/date-boundary acceptance. The Time Ticket Apps Script time zone remains unchecked. |
+| `preferredTime`, start/end | Local 24-hour `HH:mm` | BookingForm sends a time string; the export mostly stores spreadsheet time cells in C. Dashboard Apps Script reads Date-valued time cells in the spreadsheet timezone, avoiding a Pacific-to-Toronto offset, and stores proposed times as `HH:mm`. Schedule and estimated-duration edits update the intake row and Jobs row, and update the existing lead or Jobs event according to status. Local tests cover this change; live retesting is required. Time Ticket expects `H:mm` or `HH:mm` and does not support an overnight span in one entry. |
 | `submittedAt`, `depositSentAt`, `confirmedAt`, `completedAt`, `archiveOn` | ISO 8601 timestamp with offset/UTC (`Z` preferred) | Dashboard writes ISO UTC timestamps. The browser should format using the business time zone rather than relying on device time zone. |
 | Quote, deposit, balance | CAD currency amounts, nonnegative decimal | Current dashboard stores JS numbers and derives balance when blank. Square is the financial source of truth. |
 
-**Remaining time-zone check:** the live test Sheets' timezone and the Time Ticket Apps Script timezone have not been independently confirmed. The dashboard explicitly normalizes dates and displays timestamps in `America/Toronto`.
+**Remaining time-zone check:** align test Sheets to `America/Toronto` and verify actual cell types and formatting after deploying the fix. The dashboard now reads Date-valued intake cells using the Sheet timezone and normalizes the resulting wall time to `HH:mm`; this conversion has local unit coverage but still needs live test verification. The Time Ticket Apps Script timezone remains unverified.
 
 ## Test-copy acceptance checks
 
 1. Compare exact `Sheet1` and `Jobs` headers, blank/duplicate Request IDs, and one synthetic website submission with the tables above. Verified so far: required tab names and key identity/date/customer/event headers match; the synthetic endpoint test created a UUID and lead-calendar event reference.
 2. Test retry behavior. The supplied Apps Script generates a new UUID on every POST, and the supplied Supabase Edge Function has no idempotency key or durable deduplication.
-3. Confirm dates/times as typed values versus strings, and read the spreadsheet, Apps Script, and calendar time zones. Both workbooks are currently Pacific Time with United States locale; both calendars and the booking Apps Script are Toronto. Convert the test workbooks to native Sheets and align them before date/pay-period acceptance checks; the Time Ticket Apps Script zone remains open.
+3. Confirm dates/times as typed values versus strings, and read the spreadsheet, Apps Script, and calendar time zones. The test workbooks were observed in Pacific Time with United States locale; both calendars and the booking Apps Script are Toronto. Align the test workbooks to Toronto before date/pay-period acceptance checks; the dashboard's timezone normalization fix still requires live retesting. The Time Ticket Apps Script zone remains open.
 4. Compare copied labour tabs, formulas, row limits, column AM, config setting names, and employee column lookup with this document.
 5. Confirm one synthetic Request ID survives booking → dashboard → Time Ticket → allocation. The booking intake portion has been verified; dashboard confirmation/calendar transfer and Time Ticket allocation still need their test deployments. Confirm no real customer/employee data appears in fixtures or Git.
+
+
+### Current intake calendar pointer
+
+Booking Calendar Event ID starts as the intake lead event ID. On confirmation it is updated to the Jobs event ID; a separate Lead Calendar Event ID column preserves the historical lead pointer and is created if absent. Dashboard reads the dedicated lead field first and falls back to the legacy intake pointer for fresh rows where it is blank. Jobs.leadCalendarEventId and Jobs.calendarEventId remain separate. This change requires the latest test script and the focused acceptance checks.
