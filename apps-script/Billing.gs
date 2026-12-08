@@ -45,6 +45,9 @@ function squareRead_(config, path, body) {
 
 // Run manually from the Apps Script editor. No customer/invoice/payment writes.
 function diagnoseSquareSandboxConnection() {
+  // Keep this outside the catch: the editor must be able to present Google's
+  // missing-consent prompt instead of converting it into a billing error.
+  ScriptApp.requireScopes(ScriptApp.AuthMode.FULL, ["https://www.googleapis.com/auth/script.external_request"]);
   var result;
   try {
     var config = squareConfig_();

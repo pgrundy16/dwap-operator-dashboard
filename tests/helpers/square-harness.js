@@ -37,6 +37,10 @@ export function harness() {
     payment: { id: "PAY-1", reference_id: "REQ-1", location_id: "LOCATION-1", source_type: "CARD", status: "COMPLETED", amount_money: { amount: 10000, currency: "CAD" }, updated_at: "2026-12-07T12:00:00Z", customer_id: "CUSTOMER-1", order_id: "ORDER-1", card_details: { private: "must-not-persist" } },
   };
   const context = vm.createContext({
+    ScriptApp: { AuthMode: { FULL: "FULL" }, requireScopes(mode, scopes) {
+      assert.equal(mode, "FULL"); state.requiredScopes = Array.from(scopes);
+      if (state.authorizationRequired) throw Error("Synthetic Google consent prompt");
+    } },
     Utilities: { DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" }, computeDigest: (_algorithm, value) => Array.from(createHash("sha256").update(value).digest()), formatDate: () => "2026-12-07" },
     PropertiesService: { getScriptProperties: () => ({ getProperty: name => properties[name] || null }) },
     SpreadsheetApp: { openById: () => ({ getSheetByName: name => sheets[name], getSpreadsheetTimeZone: () => "America/Toronto" }) },

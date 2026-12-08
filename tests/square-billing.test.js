@@ -404,3 +404,13 @@ test("read-only connection diagnostic checks the configured Canadian location an
   assert.equal(result.error, "Square billing provider request failed: LIST_LOCATIONS / HTTP UNAVAILABLE / SCRIPT_AUTHORIZATION_REQUIRED.");
   assert.equal(logs[0].includes("private diagnostic"), false);
 });
+
+test("missing Google consent escapes the diagnostic catch before any Square request", () => {
+  const h = billingHarness(), logs = [];
+  h.context.Logger = { log: message => logs.push(message) };
+  h.state.authorizationRequired = true;
+  assert.throws(() => h.context.diagnoseSquareSandboxConnection(), /Synthetic Google consent prompt/);
+  assert.deepEqual(h.state.requiredScopes, ["https://www.googleapis.com/auth/script.external_request"]);
+  assert.equal(h.state.calls.length, 0);
+  assert.equal(logs.length, 0);
+});
