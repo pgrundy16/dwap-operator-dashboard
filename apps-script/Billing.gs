@@ -17,7 +17,7 @@ function squareRead_(config, path, body) {
   } else {
     operation = path === "locations" ? "LIST_LOCATIONS" : path.indexOf("invoices/") === 0 ? "GET_INVOICE" : path.indexOf("orders/") === 0 ? "GET_ORDER" : path.indexOf("payments/") === 0 ? "GET_PAYMENT" : path.indexOf("refunds/") === 0 ? "GET_REFUND" : operation;
   }
-  var status = "UNAVAILABLE", code = "TRANSPORT_ERROR";
+  var status = "UNAVAILABLE", code = "TRANSPORT_ERROR", dueDateRejected = false;
   try {
     var options = { method: body === undefined ? "get" : "post", muteHttpExceptions: true, followRedirects: false,
       headers: { Authorization: "Bearer " + config.token, "Square-Version": "2026-11-18", Accept: "application/json" } };
@@ -31,6 +31,8 @@ function squareRead_(config, path, body) {
     if (status === "UNAVAILABLE" || status < 200 || status >= 300 || (data && data.errors)) {
       // Never echo Square detail/field values, raw bodies, URLs or exceptions.
       var providerCode = data && Array.isArray(data.errors) && data.errors[0] && data.errors[0].code;
+      var providerError = data && Array.isArray(data.errors) && data.errors[0];
+      dueDateRejected = operation === "CREATE_INVOICE" && status === 400 && providerCode === "BAD_REQUEST" && providerError.field === "invoice.payment_requests" && providerError.detail === "Due on date must be on or after scheduled date";
       var safeCodes = ["UNAUTHORIZED", "ACCESS_TOKEN_EXPIRED", "ACCESS_TOKEN_REVOKED", "INSUFFICIENT_SCOPES", "FORBIDDEN", "NOT_FOUND", "BAD_REQUEST", "INVALID_VALUE", "MISSING_REQUIRED_PARAMETER", "INVALID_EMAIL_ADDRESS", "INVALID_LOCATION", "INVALID_LOCATION_ID", "IDEMPOTENCY_KEY_REUSED", "VERSION_MISMATCH", "RATE_LIMITED", "INTERNAL_SERVER_ERROR", "SERVICE_UNAVAILABLE"];
       code = safeCodes.indexOf(providerCode) !== -1 ? providerCode : "PROVIDER_REJECTED";
       throw new Error("provider");
@@ -39,7 +41,9 @@ function squareRead_(config, path, body) {
     return data;
   } catch (error) {
     if (status === "UNAVAILABLE" && /(?:required permissions|authorization is required|permission to call.*(?:UrlFetchApp|fetch))/i.test(String(error.message || ""))) code = "SCRIPT_AUTHORIZATION_REQUIRED";
-    throw new Error("Square billing provider request failed: " + operation + " / HTTP " + status + " / " + code + ".");
+    var failure = new Error("Square billing provider request failed: " + operation + " / HTTP " + status + " / " + code + ".");
+    failure.squareDueDateRejected = dueDateRejected;
+    throw failure;
   }
 }
 
@@ -110,10 +114,23 @@ function billingHash_(value) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, value, Utilities.Charset.UTF_8).map(function(b) { return ("0" + ((b + 256) % 256).toString(16)).slice(-2); }).join("");
 }
 
+function billingDueDates_(job, config) {
+  var data = squareRead_(config, "locations");
+  if (!Array.isArray(data.locations)) throw new Error("Square billing response is invalid.");
+  var location = data.locations.filter(function(item) { return item.id === config.locationId; })[0];
+  if (!location || location.country !== "CA" || location.currency !== "CAD" || typeof location.timezone !== "string" || !location.timezone) throw new Error("Square billing identity or amounts do not match.");
+  var now = new Date(), today;
+  try {
+    // Square supplies the invoice timezone from the location. Also guard the
+    // UTC scheduled-date boundary while Toronto is still on the prior day.
+    today = [Utilities.formatDate(now, "America/Toronto", "yyyy-MM-dd"), Utilities.formatDate(now, location.timezone, "yyyy-MM-dd"), now.toISOString().slice(0, 10)].sort().pop();
+  } catch (error) { throw new Error("Square billing response is invalid."); }
+  return { depositDueDate: today, balanceDueDate: /^\d{4}-\d{2}-\d{2}$/.test(job.preferredDate) && job.preferredDate > today ? job.preferredDate : today, locationTimezone: location.timezone };
+}
+
 function billingIntent_(job, config, amounts) {
-  var today = Utilities.formatDate(new Date(), "America/Toronto", "yyyy-MM-dd");
-  var due = /^\d{4}-\d{2}-\d{2}$/.test(job.preferredDate) && job.preferredDate > today ? job.preferredDate : today;
-  return { quoteCents: amounts.quote, depositCents: amounts.deposit, depositDueDate: today, balanceDueDate: due,
+  var dates = billingDueDates_(job, config);
+  return { quoteCents: amounts.quote, depositCents: amounts.deposit, depositDueDate: dates.depositDueDate, balanceDueDate: dates.balanceDueDate, locationTimezone: dates.locationTimezone,
     key: billingHash_("dwap-billing-v1|sandbox|" + config.locationId + "|" + job.requestId).slice(0, 36),
     contactHash: billingHash_(job.customerName + "|" + job.email), createdAt: nowIso_() };
 }
@@ -149,11 +166,7 @@ function handleBilling_(payload) {
             validateBillingOrder_(order, job, config, amounts);
             state.orderId = order.id; saveBilling_(job, state);
           }
-          var requests = [];
-          if (amounts.deposit > 0 && amounts.deposit < amounts.quote) requests.push({ request_type: "DEPOSIT", due_date: state.intent.depositDueDate, fixed_amount_requested_money: { amount: amounts.deposit, currency: "CAD" }, automatic_payment_source: "NONE", tipping_enabled: false });
-          requests.push({ request_type: "BALANCE", due_date: state.intent.balanceDueDate, automatic_payment_source: "NONE", tipping_enabled: false });
-          var created = squareRead_(config, "invoices", { idempotency_key: state.intent.key + "-i", invoice: { location_id: config.locationId, order_id: state.orderId, primary_recipient: { customer_id: state.customerId },
-            payment_requests: requests, accepted_payment_methods: { card: true }, delivery_method: "SHARE_MANUALLY", title: "Booking " + job.requestId } }).invoice;
+          var created = createBillingInvoice_(job, state, config, amounts);
           if (!created || !squareId_(created.id) || created.order_id !== state.orderId || created.location_id !== config.locationId) throw new Error("Square billing response is invalid.");
           state.invoiceId = created.id; saveBilling_(job, state);
         }
@@ -196,6 +209,33 @@ function handleBilling_(payload) {
       throw error;
     }
   } finally { lock.releaseLock(); }
+}
+
+function billingInvoicePayload_(job, state, config, amounts) {
+  var requests = [];
+  if (amounts.deposit > 0 && amounts.deposit < amounts.quote) requests.push({ request_type: "DEPOSIT", due_date: state.intent.depositDueDate, fixed_amount_requested_money: { amount: amounts.deposit, currency: "CAD" }, automatic_payment_source: "NONE", tipping_enabled: false });
+  requests.push({ request_type: "BALANCE", due_date: state.intent.balanceDueDate, automatic_payment_source: "NONE", tipping_enabled: false });
+  return { idempotency_key: state.intent.key + (state.intent.invoiceDateRevision ? "-i-date1" : "-i"), invoice: { location_id: config.locationId, order_id: state.orderId, primary_recipient: { customer_id: state.customerId },
+    payment_requests: requests, accepted_payment_methods: { card: true }, delivery_method: "SHARE_MANUALLY", title: "Booking " + job.requestId } };
+}
+
+function createBillingInvoice_(job, state, config, amounts) {
+  try { return squareRead_(config, "invoices", billingInvoicePayload_(job, state, config, amounts)).invoice; }
+  catch (error) {
+    // Never change a request after a lost response, timeout, unrelated 400, or
+    // unknown result. Only this explicit provider validation rejection permits
+    // a one-time date revision, using the same customer/order and fixed amounts.
+    if (error.squareDueDateRejected !== true || state.invoiceId || state.intent.invoiceDateRevision) throw error;
+    var dates = billingDueDates_(job, config);
+    var deposit = state.intent.depositDueDate > dates.depositDueDate ? state.intent.depositDueDate : dates.depositDueDate;
+    var balance = [state.intent.balanceDueDate, dates.balanceDueDate, deposit].sort().pop();
+    if (deposit === state.intent.depositDueDate && balance === state.intent.balanceDueDate) throw error;
+    state.invoiceDateCorrection = { reason: "SQUARE_REJECTED_DUE_DATE", previousDepositDueDate: state.intent.depositDueDate, previousBalanceDueDate: state.intent.balanceDueDate, correctedAt: nowIso_() };
+    state.intent.depositDueDate = deposit; state.intent.balanceDueDate = balance;
+    state.intent.locationTimezone = dates.locationTimezone; state.intent.invoiceDateRevision = 1;
+    saveBilling_(job, state); // Verify the revised payload/key before retrying.
+    return squareRead_(config, "invoices", billingInvoicePayload_(job, state, config, amounts)).invoice;
+  }
 }
 
 function squareMoney_(money) {

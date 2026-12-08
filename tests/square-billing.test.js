@@ -4,7 +4,7 @@ import { harness } from "./helpers/square-harness.js";
 
 function billingHarness() {
   const h = harness();
-  const provider = { created: { customers: 0, orders: 0, invoices: 0, publish: 0 }, keys: new Map(), payments: {}, refunds: {}, loseAt: "", failAt: "" };
+  const provider = { location: { id: "LOCATION-1", country: "CA", currency: "CAD", timezone: "America/Toronto" }, created: { customers: 0, orders: 0, invoices: 0, publish: 0 }, keys: new Map(), payments: {}, refunds: {}, loseAt: "", failAt: "" };
   h.state.respond = (url, options) => {
     const path = decodeURIComponent(url.split("/v2/")[1]);
     const body = options.payload && JSON.parse(options.payload);
@@ -17,6 +17,10 @@ function billingHarness() {
         assert.deepEqual(body, existing.body, "retry must have an identical provider request");
         data = structuredClone(existing.data);
       } else {
+        if (type === "invoices" && provider.minimumDueDate && body.invoice.payment_requests.some(r => r.due_date < provider.minimumDueDate)) {
+          provider.dateRejections = (provider.dateRejections || 0) + 1;
+          return { getResponseCode: () => 400, getContentText: () => JSON.stringify({ errors: [{ code: "BAD_REQUEST", field: "invoice.payment_requests", detail: "Due on date must be on or after scheduled date" }] }) };
+        }
         provider.created[type]++;
         if (type === "customers") data = { customer: { id: "CUSTOMER-1", reference_id: body.reference_id } };
         if (type === "orders") {
@@ -39,7 +43,8 @@ function billingHarness() {
         provider.keys.set(body.idempotency_key, { body: structuredClone(body), data: structuredClone(data) });
       }
       if (provider.loseAt === path) { provider.loseAt = ""; throw Error("response lost after provider creation"); }
-    } else if (path.startsWith("invoices/")) data = { invoice: provider.invoice };
+    } else if (path === "locations") data = { locations: [provider.location] };
+    else if (path.startsWith("invoices/")) data = { invoice: provider.invoice };
     else if (path.startsWith("orders/")) data = { order: provider.order };
     else if (path.startsWith("payments/")) data = { payment: provider.payments[path.slice(9)] };
     else if (path.startsWith("refunds/")) data = { refund: provider.refunds[path.slice(8)] };
@@ -95,7 +100,7 @@ test("intent readback gates external writes; failed and uncertain saves remain r
   for (const flag of ["dropSave", "failSave", "uncertainSave"]) {
     const h = billingHarness(); h.sheets.Jobs[flag] = true;
     assert.match(h.action().error, /save is uncertain/);
-    assert.equal(h.state.calls.length, 0);
+    assert.equal(h.state.calls.filter(call => call.options.method === "post").length, 0);
     h.sheets.Jobs[flag] = false;
     assertOk(h.action());
     assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
@@ -125,7 +130,7 @@ test("existing payment attestations cannot accidentally produce another invoice"
     const h = billingHarness();
     h.sheets.Jobs.cells[1][h.sheets.Jobs.cells[0].indexOf(field)] = true;
     assert.match(h.action().error, /existing payment needs invoice recovery/);
-    assert.equal(h.state.calls.length, 0);
+    assert.equal(h.state.calls.filter(call => call.options.method === "post").length, 0);
   }
 });
 
@@ -369,7 +374,8 @@ test("unknown provider errors, malformed bodies and script/network exceptions yi
     [() => ({ getResponseCode: () => 500, getContentText: () => "private html response" }), "HTTP 500 / MALFORMED_RESPONSE"],
     [() => { throw Error("private authorization exception and credential"); }, "HTTP UNAVAILABLE / TRANSPORT_ERROR"],
   ]) {
-    const h = billingHarness(); h.state.respond = respond;
+    const h = billingHarness(), original = h.state.respond;
+    h.state.respond = (url, options) => url.endsWith("/customers") ? respond(url, options) : original(url, options);
     const result = h.action();
     assert.equal(result.error, `Square billing provider request failed: CREATE_CUSTOMER / ${expected}.`);
     assert.equal(JSON.stringify(result).includes("private"), false);
@@ -413,4 +419,107 @@ test("missing Google consent escapes the diagnostic catch before any Square requ
   assert.deepEqual(h.state.requiredScopes, ["https://www.googleapis.com/auth/script.external_request"]);
   assert.equal(h.state.calls.length, 0);
   assert.equal(logs.length, 0);
+});
+
+function legacyDateHarness() {
+  const h = billingHarness();
+  h.state.now = "2026-12-08T01:44:00Z"; // Dec 7 evening in Toronto.
+  h.provider.failAt = "invoices";
+  assert.equal(h.action().ok, false);
+  const job = h.context.billingJob_("REQ-1"), state = job.squareBilling;
+  state.intent.depositDueDate = "2026-12-07";
+  state.intent.balanceDueDate = "2026-12-12";
+  delete state.intent.locationTimezone;
+  h.context.saveBilling_(job, state);
+  h.provider.failAt = "";
+  return h;
+}
+
+test("new invoice dates cover the UTC rollover while preserving Toronto booking wall date", () => {
+  const h = billingHarness(); h.state.now = "2026-12-08T01:44:00Z";
+  const headers = h.sheets.Jobs.cells[0]; h.sheets.Jobs.cells[1][headers.indexOf("preferredDate")] = "2026-12-12";
+  h.provider.minimumDueDate = "2026-12-08";
+  const job = assertOk(h.action());
+  assert.equal(job.squareBilling.intent.depositDueDate, "2026-12-08");
+  assert.equal(job.squareBilling.intent.balanceDueDate, "2026-12-12");
+  assert.equal(job.squareBilling.intent.locationTimezone, "America/Toronto");
+  assert.equal(job.preferredDate, "2026-12-12");
+  assert.equal(h.provider.dateRejections || 0, 0);
+});
+
+test("invoice date floor also respects a seller location ahead of UTC", () => {
+  const h = billingHarness(); h.provider.location.timezone = "Pacific/Auckland";
+  h.provider.minimumDueDate = "2026-12-08";
+  const job = assertOk(h.action());
+  assert.equal(job.squareBilling.intent.depositDueDate, "2026-12-08");
+  assert.equal(job.squareBilling.intent.balanceDueDate, "2026-12-08");
+});
+
+test("explicit due-date rejection safely corrects a legacy invoice payload without recreating customer or order", () => {
+  const h = legacyDateHarness(); h.provider.minimumDueDate = "2026-12-08";
+  const before = h.context.billingJob_("REQ-1").squareBilling;
+  const job = assertOk(h.action());
+  const state = job.squareBilling;
+  assert.equal(h.provider.dateRejections, 1);
+  assert.equal(state.intent.key, before.intent.key);
+  assert.equal(state.intent.invoiceDateRevision, 1);
+  assert.equal(state.intent.depositDueDate, "2026-12-08");
+  assert.equal(state.intent.balanceDueDate, "2026-12-12");
+  assert.equal(state.invoiceDateCorrection.previousDepositDueDate, "2026-12-07");
+  assert.equal(state.customerId, before.customerId); assert.equal(state.orderId, before.orderId);
+  assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+  assertOk(h.action());
+  assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+});
+
+test("corrected invoice request is durably saved and repeats the same revised key after a lost response", () => {
+  for (const scenario of ["lost-response", "dropped-save"]) {
+    const h = legacyDateHarness(); h.provider.minimumDueDate = "2026-12-08";
+    if (scenario === "lost-response") h.provider.loseAt = "invoices";
+    else {
+      const respond = h.state.respond;
+      h.state.respond = (url, options) => {
+        const result = respond(url, options);
+        if (url.endsWith("/locations") && h.provider.dateRejections) h.sheets.Jobs.dropSave = true;
+        return result;
+      };
+    }
+    assert.equal(h.action().ok, false);
+    if (scenario === "dropped-save") {
+      assert.equal(h.provider.created.invoices, 0);
+      assert.equal(h.context.billingJob_("REQ-1").squareBilling.intent.invoiceDateRevision, undefined);
+      h.sheets.Jobs.dropSave = false;
+      // Stop injecting the failure on the next read.
+      const respond = h.state.respond;
+      h.state.respond = (url, options) => { const result = respond(url, options); h.sheets.Jobs.dropSave = false; return result; };
+    }
+    assertOk(h.action());
+    assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+  }
+});
+
+test("unrelated invoice BAD_REQUEST and transport failures never rotate keys or change persisted dates", () => {
+  for (const failure of ["BAD_REQUEST", "TRANSPORT_ERROR"]) {
+    const h = legacyDateHarness(), original = h.state.respond;
+    const before = JSON.stringify(h.context.billingJob_("REQ-1").squareBilling.intent);
+    h.state.respond = (url, options) => {
+      if (!url.endsWith("/invoices")) return original(url, options);
+      if (failure === "TRANSPORT_ERROR") throw Error("lost reply with unknown result");
+      return { getResponseCode: () => 400, getContentText: () => JSON.stringify({ errors: [{ code: "BAD_REQUEST", field: "invoice.payment_requests", detail: "Another invalid setting" }] }) };
+    };
+    assert.equal(h.action().ok, false);
+    assert.equal(JSON.stringify(h.context.billingJob_("REQ-1").squareBilling.intent), before);
+    assert.equal(h.context.billingJob_("REQ-1").squareBilling.invoiceDateCorrection, undefined);
+  }
+});
+
+test("date validation recovery is bounded to one revision and stops if Square still rejects the corrected dates", () => {
+  const h = legacyDateHarness(); h.provider.minimumDueDate = "2026-12-09";
+  assert.equal(h.action().ok, false);
+  assert.equal(h.provider.dateRejections, 2);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.intent.invoiceDateRevision, 1);
+  assert.equal(h.action().ok, false);
+  assert.equal(h.provider.dateRejections, 3);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.intent.invoiceDateRevision, 1);
+  assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 0, publish: 0 });
 });
