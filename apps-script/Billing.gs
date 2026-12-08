@@ -15,7 +15,7 @@ function squareRead_(config, path, body) {
   if (body !== undefined) {
     operation = path === "customers" ? "CREATE_CUSTOMER" : path === "orders" ? "CREATE_ORDER" : path === "invoices" ? "CREATE_INVOICE" : /\/publish$/.test(path) ? "PUBLISH_INVOICE" : operation;
   } else {
-    operation = path === "locations" ? "LIST_LOCATIONS" : path.indexOf("invoices/") === 0 ? "GET_INVOICE" : path.indexOf("orders/") === 0 ? "GET_ORDER" : path.indexOf("payments/") === 0 ? "GET_PAYMENT" : path.indexOf("refunds/") === 0 ? "GET_REFUND" : operation;
+    operation = path === "locations" ? "LIST_LOCATIONS" : path.indexOf("invoices?") === 0 ? "LIST_INVOICES" : path.indexOf("invoices/") === 0 ? "GET_INVOICE" : path.indexOf("orders/") === 0 ? "GET_ORDER" : path.indexOf("payments/") === 0 ? "GET_PAYMENT" : path.indexOf("refunds/") === 0 ? "GET_REFUND" : operation;
   }
   var status = "UNAVAILABLE", code = "TRANSPORT_ERROR", dueDateRejected = false;
   try {
@@ -152,23 +152,26 @@ function handleBilling_(payload) {
         if (!state.invoiceId) {
           if (job.depositPaid || job.balanceCollected || (job.squareDepositEvidence && job.squareDepositEvidence.paymentId)) throw new Error("Square billing existing payment needs invoice recovery.");
           if (!job.customerName || job.customerName.length > 300 || typeof job.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(job.email) || job.email.length > 254) throw new Error("Square billing requires a saved customer name and email.");
-          if (Date.now() - Date.parse(state.intent.createdAt) > 3600000 || state.intent.contactHash !== billingHash_(job.customerName + "|" + job.email)) throw new Error("Square billing creation needs manual recovery.");
-          // Intent must survive readback BEFORE any externally visible creation.
-          saveBilling_(job, state);
-          if (!state.customerId) {
-            var customer = squareRead_(config, "customers", { idempotency_key: state.intent.key + "-c", reference_id: job.requestId, given_name: job.customerName, email_address: job.email }).customer;
-            if (!customer || !squareId_(customer.id) || customer.reference_id !== job.requestId) throw new Error("Square billing response is invalid.");
-            state.customerId = customer.id; saveBilling_(job, state);
+          if (state.intent.contactHash !== billingHash_(job.customerName + "|" + job.email) || isNaN(Date.parse(state.intent.createdAt))) throw new Error("Square billing creation needs manual recovery.");
+          if (Date.now() - Date.parse(state.intent.createdAt) > 3600000) recoverBillingOrder_(job, state, config, amounts);
+          if (!state.invoiceId) {
+            // Intent must survive readback BEFORE any externally visible creation.
+            saveBilling_(job, state);
+            if (!state.customerId) {
+              var customer = squareRead_(config, "customers", { idempotency_key: state.intent.key + "-c", reference_id: job.requestId, given_name: job.customerName, email_address: job.email }).customer;
+              if (!customer || !squareId_(customer.id) || customer.reference_id !== job.requestId) throw new Error("Square billing response is invalid.");
+              state.customerId = customer.id; saveBilling_(job, state);
+            }
+            if (!state.orderId) {
+              var order = squareRead_(config, "orders", { idempotency_key: state.intent.key + "-o", order: { location_id: config.locationId, reference_id: job.requestId, customer_id: state.customerId,
+                line_items: [{ name: "Booking " + job.requestId, quantity: "1", base_price_money: { amount: amounts.quote, currency: "CAD" } }] } }).order;
+              validateBillingOrder_(order, job, config, amounts);
+              state.orderId = order.id; saveBilling_(job, state);
+            }
+            var created = createBillingInvoice_(job, state, config, amounts);
+            if (!created || !squareId_(created.id) || created.order_id !== state.orderId || created.location_id !== config.locationId) throw new Error("Square billing response is invalid.");
+            state.invoiceId = created.id; saveBilling_(job, state);
           }
-          if (!state.orderId) {
-            var order = squareRead_(config, "orders", { idempotency_key: state.intent.key + "-o", order: { location_id: config.locationId, reference_id: job.requestId, customer_id: state.customerId,
-              line_items: [{ name: "Booking " + job.requestId, quantity: "1", base_price_money: { amount: amounts.quote, currency: "CAD" } }] } }).order;
-            validateBillingOrder_(order, job, config, amounts);
-            state.orderId = order.id; saveBilling_(job, state);
-          }
-          var created = createBillingInvoice_(job, state, config, amounts);
-          if (!created || !squareId_(created.id) || created.order_id !== state.orderId || created.location_id !== config.locationId) throw new Error("Square billing response is invalid.");
-          state.invoiceId = created.id; saveBilling_(job, state);
         }
         var current = squareRead_(config, "invoices/" + encodeURIComponent(state.invoiceId)).invoice;
         validateBillingInvoice_(current, state, config, amounts);
@@ -209,6 +212,39 @@ function handleBilling_(payload) {
       throw error;
     }
   } finally { lock.releaseLock(); }
+}
+
+function recoverBillingOrder_(job, state, config, amounts) {
+  // An expired intent without both durable IDs has an unknown creation result.
+  // Never recreate a customer/order or reset the original retry keys here.
+  if (!squareId_(state.customerId) || !squareId_(state.orderId)) throw new Error("Square billing creation needs manual recovery.");
+  var order = squareRead_(config, "orders/" + encodeURIComponent(state.orderId)).order;
+  validateBillingOrder_(order, job, config, amounts);
+  if (order.customer_id !== state.customerId) throw new Error("Square billing identity or amounts do not match.");
+  var cursor = "", seen = [], matches = [], pageCount = 0;
+  do {
+    if (pageCount >= 5 || seen.indexOf(cursor) !== -1) throw new Error("Square billing creation needs manual recovery.");
+    seen.push(cursor); pageCount += 1;
+    // Scan the whole location, not just the recipient: Square permits the
+    // invoice recipient to differ from the order customer.
+    var data = squareRead_(config, "invoices?location_id=" + encodeURIComponent(config.locationId) + "&limit=200" + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""));
+    var invoices = data.invoices === undefined ? [] : data.invoices;
+    if (!Array.isArray(invoices) || invoices.some(function(invoice) { return !invoice || !squareId_(invoice.id) || !squareId_(invoice.order_id) || invoice.location_id !== config.locationId; })) throw new Error("Square billing response is invalid.");
+    invoices.forEach(function(invoice) { if (invoice.order_id === state.orderId && matches.indexOf(invoice.id) === -1) matches.push(invoice.id); });
+    if (matches.length > 1 || (data.cursor !== undefined && (typeof data.cursor !== "string" || data.cursor.length > 2048))) throw new Error("Square billing creation needs manual recovery.");
+    cursor = data.cursor || "";
+  } while (cursor);
+  if (matches.length) {
+    var invoice = squareRead_(config, "invoices/" + encodeURIComponent(matches[0])).invoice;
+    state.invoiceId = matches[0];
+    validateBillingInvoice_(invoice, state, config, amounts);
+  } else if (order.state !== "OPEN" || !Array.isArray(order.tenders || []) || (order.tenders || []).length) {
+    throw new Error("Square billing creation needs manual recovery.");
+  }
+  state.orderRecovery = { checkedAt: nowIso_(), pagesChecked: pageCount, existingInvoiceFound: Boolean(matches.length) };
+  saveBilling_(job, state); // Absence/recovered association must survive readback.
+  // Any later CreateInvoice still uses this same order. Square permits only
+  // one invoice per order, including if a concurrent provider action wins.
 }
 
 function billingInvoicePayload_(job, state, config, amounts) {

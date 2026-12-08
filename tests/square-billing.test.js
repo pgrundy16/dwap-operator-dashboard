@@ -24,7 +24,7 @@ function billingHarness() {
         provider.created[type]++;
         if (type === "customers") data = { customer: { id: "CUSTOMER-1", reference_id: body.reference_id } };
         if (type === "orders") {
-          provider.order = { ...body.order, id: "ORDER-1", total_money: { amount: body.order.line_items[0].base_price_money.amount, currency: "CAD" }, tenders: [] };
+          provider.order = { ...body.order, state: "OPEN", id: "ORDER-1", total_money: { amount: body.order.line_items[0].base_price_money.amount, currency: "CAD" }, tenders: [] };
           data = { order: provider.order };
         }
         if (type === "invoices") {
@@ -43,6 +43,9 @@ function billingHarness() {
         provider.keys.set(body.idempotency_key, { body: structuredClone(body), data: structuredClone(data) });
       }
       if (provider.loseAt === path) { provider.loseAt = ""; throw Error("response lost after provider creation"); }
+    } else if (path.startsWith("invoices?")) {
+      const cursor = new URL(url).searchParams.get("cursor") || "";
+      data = provider.listPages ? provider.listPages[cursor] : { invoices: provider.invoice ? [provider.invoice] : [] };
     } else if (path === "locations") data = { locations: [provider.location] };
     else if (path.startsWith("invoices/")) data = { invoice: provider.invoice };
     else if (path.startsWith("orders/")) data = { order: provider.order };
@@ -195,12 +198,13 @@ test("financial intent locks edits at Apps Script and rejects drift or duplicate
   assert.equal(d.action().ok, false); assert.equal(d.state.calls.length, 0);
 });
 
-test("stale incomplete creation stops automatic writes and recovers by associating the same provider invoice", () => {
+test("stale creation recovers the existing invoice by order without recreating provider resources", () => {
   const h = billingHarness(); h.provider.loseAt = "invoices";
   assert.equal(h.action().ok, false);
   const job = h.context.billingJob_("REQ-1"), state = job.squareBilling;
   state.intent.createdAt = "2020-01-01T00:00:00Z"; h.context.saveBilling_(job, state);
-  assert.match(h.action().error, /manual recovery/);
+  assertOk(h.action());
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.orderRecovery.existingInvoiceFound, true);
   assertOk(h.action("linkBilling", { invoiceId: "inv:INVOICE-1" }));
   assertOk(h.action());
   assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
@@ -522,4 +526,96 @@ test("date validation recovery is bounded to one revision and stops if Square st
   assert.equal(h.provider.dateRejections, 3);
   assert.equal(h.context.billingJob_("REQ-1").squareBilling.intent.invoiceDateRevision, 1);
   assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 0, publish: 0 });
+});
+
+function expireIntent(h) {
+  const job = h.context.billingJob_("REQ-1"), state = job.squareBilling;
+  state.intent.createdAt = "2020-01-01T00:00:00Z";
+  h.context.saveBilling_(job, state);
+}
+
+test("expired original invoice attempt checks Square then repairs dates on the same order", () => {
+  const h = legacyDateHarness(); expireIntent(h); h.provider.minimumDueDate = "2026-12-08";
+  const before = h.context.billingJob_("REQ-1").squareBilling;
+  const job = assertOk(h.action());
+  assert.equal(job.squareBilling.orderRecovery.existingInvoiceFound, false);
+  assert.equal(job.squareBilling.orderRecovery.pagesChecked, 1);
+  assert.equal(job.squareBilling.intent.createdAt, before.intent.createdAt);
+  assert.equal(job.squareBilling.intent.key, before.intent.key);
+  assert.equal(job.squareBilling.intent.invoiceDateRevision, 1);
+  assert.equal(job.squareBilling.customerId, before.customerId);
+  assert.equal(job.squareBilling.orderId, before.orderId);
+  assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+});
+
+test("recovery scans subsequent invoice pages before associating the saved order", () => {
+  const h = billingHarness(); h.provider.loseAt = "invoices";
+  assert.equal(h.action().ok, false); expireIntent(h);
+  h.provider.listPages = {
+    "": { invoices: [{ id: "inv:UNRELATED", order_id: "ORDER-OTHER", location_id: "LOCATION-1" }], cursor: "PAGE-2" },
+    "PAGE-2": { invoices: [h.provider.invoice] },
+  };
+  const job = assertOk(h.action());
+  assert.equal(job.squareBilling.orderRecovery.pagesChecked, 2);
+  assert.equal(job.squareBilling.orderRecovery.existingInvoiceFound, true);
+  assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+});
+
+test("missing durable IDs, wrong order, failed search and incomplete pagination never permit stale creation", () => {
+  const missing = billingHarness(); missing.provider.loseAt = "customers";
+  assert.equal(missing.action().ok, false); expireIntent(missing);
+  assert.match(missing.action().error, /manual recovery/);
+  assert.deepEqual(missing.provider.created, { customers: 1, orders: 0, invoices: 0, publish: 0 });
+  for (const alter of [
+    h => { h.provider.order.reference_id = "OTHER"; },
+    h => { h.provider.order.customer_id = "OTHER"; },
+    h => { h.provider.order.state = "CANCELED"; },
+    h => { h.provider.order.tenders = [{ id: "ALREADY-PAID" }]; },
+    h => { h.provider.listPages = { "": { invoices: [], cursor: "LOOP" }, LOOP: { invoices: [], cursor: "LOOP" } }; },
+    h => { h.provider.listPages = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [i === 0 ? "" : `PAGE-${i}`, { invoices: [], cursor: `PAGE-${i + 1}` }])); },
+    h => { const original = h.state.respond; h.state.respond = (url, options) => { if (url.includes("/invoices?")) throw Error("provider search unavailable"); return original(url, options); }; },
+  ]) {
+    const h = legacyDateHarness(); expireIntent(h); alter(h);
+    const before = structuredClone(h.provider.created);
+    assert.equal(h.action().ok, false);
+    assert.deepEqual(h.provider.created, before);
+  }
+});
+
+test("stale recovery must pass Sheet readback before an invoice can be created", () => {
+  const h = legacyDateHarness(); expireIntent(h);
+  const original = h.state.respond;
+  h.state.respond = (url, options) => {
+    const result = original(url, options);
+    if (url.includes("/invoices?")) h.sheets.Jobs.dropSave = true;
+    return result;
+  };
+  assert.match(h.action().error, /save is uncertain/);
+  assert.equal(h.provider.created.invoices, 0);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.orderRecovery, undefined);
+});
+
+test("unknown invoice response during expired recovery is recovered from Square without creating another invoice", () => {
+  const h = legacyDateHarness(); expireIntent(h); h.provider.minimumDueDate = "2026-12-08";
+  h.provider.loseAt = "invoices";
+  assert.equal(h.action().ok, false);
+  assert.equal(h.provider.created.invoices, 1);
+  const job = assertOk(h.action());
+  assert.equal(job.squareBilling.orderRecovery.existingInvoiceFound, true);
+  assert.equal(job.squareBilling.intent.invoiceDateRevision, 1);
+  assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
+});
+
+test("a recovered invoice with wrong recipient or amounts cannot be associated or replaced", () => {
+  for (const mutate of [
+    h => { h.provider.invoice.primary_recipient.customer_id = "OTHER"; },
+    h => { h.provider.invoice.payment_requests[0].computed_amount_money.amount = 1; },
+  ]) {
+    const h = billingHarness(); h.provider.loseAt = "invoices";
+    assert.equal(h.action().ok, false); expireIntent(h); mutate(h);
+    assert.equal(h.action().ok, false);
+    assert.equal(h.context.billingJob_("REQ-1").squareBilling.invoiceId, undefined);
+    assert.equal(h.provider.created.invoices, 1);
+    assert.equal(h.provider.created.publish, 0);
+  }
 });
