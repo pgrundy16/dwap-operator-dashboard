@@ -186,10 +186,80 @@ test("pending, failed, canceled, partial, refunds and unsupported remittances ne
   }
 });
 
+test("refund review retains net card outstanding and external remittance never becomes card evidence", () => {
+  const refunded = billingHarness(); assertOk(refunded.action()); refunded.settle(10000, 40000);
+  refunded.provider.payments["PAY-1"].refunded_money = { amount: 15000, currency: "CAD" };
+  refunded.provider.invoice.status = "PARTIALLY_REFUNDED";
+  let state = assertOk(refunded.action("reconcileBilling")).squareBilling;
+  assert.equal(state.depositOutcome, "REFUND_REVIEW");
+  assert.equal(state.balanceOutcome, "REFUND_REVIEW");
+  assert.equal(state.refundedCents, 15000);
+  assert.equal(state.cardPaidCents, 35000);
+  assert.equal(state.outstandingCents, 15000);
+
+  const external = billingHarness(); assertOk(external.action()); external.settle(10000, 40000);
+  external.provider.payments["PAY-1"].source_type = "CASH";
+  state = assertOk(external.action("reconcileBilling")).squareBilling;
+  assert.equal(state.status, "PAID");
+  assert.equal(state.depositOutcome, "RECONCILIATION_REQUIRED");
+  assert.equal(state.balanceOutcome, "RECONCILIATION_REQUIRED");
+  assert.equal(state.cardPaidCents, 0);
+  assert.equal(state.outstandingCents, 50000);
+});
+
+test("invoice due dates must match the frozen schedule before payment is verified", () => {
+  for (const type of ["DEPOSIT", "BALANCE"]) {
+    const h = billingHarness(); assertOk(h.action()); h.settle(10000, 40000);
+    h.provider.invoice.payment_requests.find(r => r.request_type === type).due_date = "2026-12-31";
+    assert.match(h.action("reconcileBilling").error, /identity or amounts/);
+    assert.notEqual(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "VERIFIED");
+  }
+});
+
+test("duplicate tenders do not double count and impossible totals stop reconciliation", () => {
+  const h = billingHarness(); assertOk(h.action()); h.settle(10000, 40000);
+  h.provider.order.tenders.push({ payment_id: "PAY-1" });
+  let state = assertOk(h.action("reconcileBilling")).squareBilling;
+  assert.deepEqual(state.paymentIds, ["PAY-1"]);
+  assert.equal(state.cardPaidCents, 50000);
+  h.provider.payments["PAY-1"].amount_money.amount = 50001;
+  state = assertOk(h.action("reconcileBilling")).squareBilling;
+  assert.equal(state.balanceOutcome, "RECONCILIATION_REQUIRED");
+  assert.equal(state.cardPaidCents, 50001);
+  assert.equal(state.outstandingCents, 0);
+});
+
+test("malformed, missing and excessive payment evidence stop without replacing the last snapshot", () => {
+  for (const mutate of [
+    h => { delete h.provider.payments["PAY-1"]; },
+    h => { h.provider.payments["PAY-1"].updated_at = "invalid"; },
+    h => { h.provider.payments["PAY-1"].refunded_money = { amount: 50001, currency: "CAD" }; },
+    h => { h.provider.order.tenders = Array.from({ length: 101 }, (_, i) => ({ id: `PAY-${i + 2}` })); },
+  ]) {
+    const h = billingHarness(); assertOk(h.action()); h.settle(10000, 40000);
+    mutate(h);
+    assert.equal(h.action("reconcileBilling").ok, false);
+    const state = h.context.billingJob_("REQ-1").squareBilling;
+    assert.equal(state.balanceOutcome, "UNPAID");
+    assert.ok(state.lastError);
+  }
+});
+
+test("legacy standalone evidence cannot bypass an invoice intent", () => {
+  const h = billingHarness(); assertOk(h.action());
+  const before = JSON.stringify(h.context.billingJob_("REQ-1").squareDepositEvidence);
+  const calls = h.state.calls.length;
+  assert.match(h.request({ action: "verifyDeposit" }).error, /requires invoice reconciliation/);
+  assert.equal(h.state.calls.length, calls);
+  assert.equal(JSON.stringify(h.context.billingJob_("REQ-1").squareDepositEvidence), before);
+});
+
 test("financial intent locks edits at Apps Script and rejects drift or duplicate Request IDs before provider access", () => {
   const h = billingHarness(); assertOk(h.action());
-  const edit = h.request({ action: "updateBooking", paymentId: undefined, quoteTotal: 600 });
-  assert.match(edit.error, /amounts are locked/);
+  for (const edit of [{ quoteTotal: 600 }, { depositAmount: 200 }]) {
+    assert.match(h.request({ action: "updateBooking", paymentId: undefined, ...edit }).error, /amounts are locked/);
+  }
+  assertOk(h.action("reconcileBilling"));
   h.sheets.Jobs.cells[1][h.sheets.Jobs.cells[0].indexOf("depositAmount")] = 200;
   const calls = h.state.calls.length;
   assert.match(h.action("reconcileBilling").error, /amounts are locked/);
@@ -209,6 +279,23 @@ test("stale creation recovers the existing invoice by order without recreating p
   assertOk(h.action());
   assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
   assert.match(h.action("linkBilling", { invoiceId: "inv:OTHER" }).error, /cannot be replaced/);
+});
+
+test("first recovery association freezes an existing invoice schedule despite prior attestation", () => {
+  const h = billingHarness(); assertOk(h.action());
+  const billingColumn = h.sheets.Jobs.cells[0].indexOf("squareBilling");
+  h.sheets.Jobs.cells[1][billingColumn] = ""; // Fixture: provider invoice exists but local association was never saved.
+  h.sheets.Jobs.cells[1][h.sheets.Jobs.cells[0].indexOf("depositPaid")] = true;
+  h.state.now = "2026-12-09T15:00:00Z";
+  assert.match(h.action().error, /existing payment needs invoice recovery/);
+  const job = assertOk(h.action("linkBilling", { invoiceId: "inv:INVOICE-1" }));
+  assert.equal(job.squareBilling.intent.scheduleSource, "linked-invoice");
+  assert.equal(job.squareBilling.intent.depositDueDate, "2026-12-07");
+  assert.equal(job.squareBilling.depositOutcome, "UNPAID");
+  assert.equal(job.depositPaid, true);
+  h.provider.invoice.payment_requests[0].due_date = "2026-12-10";
+  assert.match(h.action("reconcileBilling").error, /identity or amounts/);
+  assert.equal(h.provider.created.invoices, 1);
 });
 
 test("mismatched invoices, provider money and unrelated payments cannot establish verified funds", () => {
@@ -324,16 +411,23 @@ test("authenticated gateway to Apps Script to Square and signed webhook to durab
     const headers = { origin: "https://dashboard.example", host: "dashboard.example" }, login = response();
     sessionHandler({ method: "POST", headers, body: { passphrase: environment.DASHBOARD_PASSPHRASE } }, login);
     headers.cookie = login.headers["set-cookie"].split(";")[0];
-    const created = response();
-    await jobsHandler({ method: "POST", headers, body: { action: "createBilling", requestId: "REQ-1" } }, created);
-    assert.equal(created.code, 200); assert.equal(created.body.job.squareBilling.status, "UNPAID");
+    const created = [response(), response()];
+    await Promise.all(created.map(res => jobsHandler({ method: "POST", headers, body: { action: "createBilling", requestId: "REQ-1" } }, res)));
+    for (const res of created) { assert.equal(res.code, 200); assert.equal(res.body.job.squareBilling.status, "UNPAID"); }
     h.settle(10000, 40000);
     const raw = Buffer.from(JSON.stringify({ event_id: "EVENT-INTEGRATED", merchant_id: "MERCHANT-1", type: "invoice.payment_made", data: { id: "inv:INVOICE-1" } }));
     const signature = createHmac("sha256", environment.SQUARE_WEBHOOK_SIGNATURE_KEY).update(environment.SQUARE_WEBHOOK_NOTIFICATION_URL).update(raw).digest("base64");
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const deliveries = [response(), response()];
+    const reconcile = response();
+    await Promise.all([
+      ...deliveries.map(res => {
       const req = Readable.from([raw]); req.method = "POST"; req.headers = { "x-square-hmacsha256-signature": signature };
-      const res = response(); await webhookHandler(req, res); assert.equal(res.code, 200);
-    }
+      return webhookHandler(req, res);
+      }),
+      jobsHandler({ method: "POST", headers, body: { action: "reconcileBilling", requestId: "REQ-1" } }, reconcile),
+    ]);
+    for (const res of deliveries) assert.equal(res.code, 200);
+    assert.equal(reconcile.code, 200);
     const reloaded = response(); await jobsHandler({ method: "GET", headers }, reloaded);
     assert.equal(reloaded.code, 200);
     assert.equal(reloaded.body.jobs[0].squareBilling.balanceOutcome, "VERIFIED");

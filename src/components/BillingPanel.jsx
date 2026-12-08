@@ -21,14 +21,14 @@ export function BillingPanel({ job, isSaving, isDemoMode, onAction }) {
         <div><dt>Deposit evidence</dt><dd>{stale ? "Amounts changed — reconcile" : label(billing.depositOutcome)}</dd></div>
         <div><dt>Balance evidence</dt><dd>{stale ? "Amounts changed — reconcile" : label(billing.balanceOutcome)}</dd></div>
         <div><dt>Completed card funds, net of refunds</dt><dd>{money(billing.cardPaidCents)}</dd></div>
-        <div><dt>Outstanding against quote</dt><dd>{money(billing.outstandingCents)}</dd></div>
+        <div><dt>Quote not covered by verified card funds</dt><dd>{money(billing.outstandingCents)}</dd></div>
         <div><dt>Refunded</dt><dd>{money(billing.refundedCents)}</dd></div>
         <div><dt>Checked at</dt><dd>{billing.checkedAt ? formatDateTime(billing.checkedAt) : "Not checked"}</dd></div>
         <div><dt>Customer ID</dt><dd>{billing.customerId || "Not associated"}</dd></div>
         <div><dt>Order ID</dt><dd>{billing.orderId || "Not associated"}</dd></div>
         <div><dt>Invoice ID</dt><dd>{billing.invoiceId || "Not associated"}</dd></div>
       </dl>
-      <p>Square evidence is an as-of snapshot, separate from operator deposit/balance attestations. Reconcile after payment, cancellation or refund. Cash and externally recorded payments require review.</p>
+      <p>Square evidence is an as-of snapshot, separate from operator deposit/balance attestations. The uncovered quote amount is not the invoice amount due: refunds and external payments require review. Reconcile after payment, cancellation or refund.</p>
       {billing.lastError && <p role="alert">Last billing attempt: {billing.lastError}</p>}
       {billing.invoiceDateCorrection && <p>Invoice due dates were corrected after Square rejected an earlier date. Customer, order and quoted amounts were retained.</p>}
       {billing.publicUrl && /^https:\/\/(?:squareup\.com|squareupsandbox\.com)\/pay-invoice\//.test(billing.publicUrl) && <p><a href={billing.publicUrl} target="_blank" rel="noreferrer">Open Square Sandbox invoice payment page</a></p>}

@@ -190,6 +190,16 @@ function handleBilling_(payload) {
         validateBillingOrder_(linkedOrder, job, config, amounts);
         if ((state.orderId && state.orderId !== linkedOrder.id) || (state.customerId && state.customerId !== invoice.primary_recipient?.customer_id)) throw new Error("Square billing identity or amounts do not match.");
         state.orderId = linkedOrder.id; state.customerId = invoice.primary_recipient && invoice.primary_recipient.customer_id; state.invoiceId = invoice.id;
+        // An existing invoice has its own schedule. Freeze that schedule on
+        // first association; later provider changes must fail validation.
+        if (!job.squareBilling || !job.squareBilling.intent) {
+          var requests = Array.isArray(invoice.payment_requests) ? invoice.payment_requests : [];
+          var depositRequest = requests.filter(function(r) { return r.request_type === "DEPOSIT"; })[0];
+          var balanceRequest = requests.filter(function(r) { return r.request_type === "BALANCE"; })[0];
+          state.intent.depositDueDate = depositRequest ? depositRequest.due_date : balanceRequest && balanceRequest.due_date;
+          state.intent.balanceDueDate = balanceRequest && balanceRequest.due_date;
+          state.intent.scheduleSource = "linked-invoice";
+        }
         validateBillingInvoice_(invoice, state, config, amounts);
         if (job.squareDepositEvidence && job.squareDepositEvidence.paymentId) {
           var prior = squareRead_(config, "payments/" + encodeURIComponent(job.squareDepositEvidence.paymentId)).payment;
@@ -291,6 +301,7 @@ function validateBillingInvoice_(invoice, state, config, amounts) {
   var deposit = 0, balance = 0, types = {};
   requests.forEach(function(r) {
     if (types[r.request_type] || ["DEPOSIT", "BALANCE"].indexOf(r.request_type) === -1 || !/^\d{4}-\d{2}-\d{2}$/.test(r.due_date)) throw new Error("Square billing identity or amounts do not match.");
+    if (r.due_date !== (r.request_type === "DEPOSIT" ? state.intent.depositDueDate : state.intent.balanceDueDate)) throw new Error("Square billing identity or amounts do not match.");
     types[r.request_type] = true;
     if (r.request_type === "DEPOSIT") deposit = squareMoney_(r.computed_amount_money);
     else balance = squareMoney_(r.computed_amount_money);
