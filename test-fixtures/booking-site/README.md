@@ -9,7 +9,7 @@ A small Vite/React form for submitting a synthetic booking to the isolated Supab
 3. From the dashboard repository root, run `npm install`, then `npm run dev --prefix test-fixtures/booking-site`.
 4. Submit the default sample form. Confirm the new request in the test Sheet and test lead calendar.
 
-The supplied test function validates `Sample` names, `example.com` email, `55501xxxxx` phone, selected service, date/time, helpers, and selected-address place ID. The form uses fixed synthetic place IDs and Montreal sample addresses; it does not call Google Maps.
+Name, email, and phone can be customized for each synthetic booking, including formatted or international phone numbers. The form and test function only require contact values and a basic email format. The Apps Script accepts custom contact values while remaining isolated behind its test token. The form uses fixed synthetic place IDs and Montreal sample addresses; it does not call Google Maps. Do not submit real customer information.
 
 ## Deploy a separate Vercel site
 

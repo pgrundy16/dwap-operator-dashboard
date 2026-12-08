@@ -39,17 +39,12 @@ function validatePayload(body: any): string | null {
   // Contact
   const c = body.contact;
   if (!c || typeof c !== "object") return "Missing contact object";
-  if (typeof c.fullName !== "string" || c.fullName.trim().split(/\s+/).length < 2)
-    return "contact.fullName must include first and last name";
-  if (typeof c.phone !== "string" || c.phone.replace(/\D/g, "").length !== 10)
-    return "contact.phone must be 10 digits";
+  if (typeof c.fullName !== "string" || !c.fullName.trim())
+    return "contact.fullName is required";
+  if (typeof c.phone !== "string" || !c.phone.trim())
+    return "contact.phone is required";
   if (typeof c.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim()))
     return "contact.email is invalid";
-  if (!/^sample\b/i.test(c.fullName) || !/^[^@]+@example\.com$/i.test(c.email))
-    return "Test bookings require a Sample name and example.com email";
-  if (!/^55501\d{5}$/.test(c.phone.replace(/\D/g, "")))
-    return "Test bookings require a 55501xxxxx test phone";
-
   // Preferred
   const p = body.preferred;
   if (!p || typeof p !== "object") return "Missing preferred object";

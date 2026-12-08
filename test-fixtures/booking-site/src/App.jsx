@@ -52,11 +52,6 @@ export default function App() {
       setResult({ ok: false, message: "Supabase is not configured. Add the two VITE settings in Vercel or .env.local." });
       return;
     }
-    if (!/^sample\b/i.test(form.fullName.trim()) || !/^[^@]+@example\.com$/i.test(form.email.trim()) || !/^55501\d{5}$/.test(form.phone.replace(/\D/g, ""))) {
-      setResult({ ok: false, message: "This test site accepts synthetic details only: a name beginning with Sample, an example.com email, and a 55501xxxxx phone." });
-      return;
-    }
-
     const duration = form.serviceType === "delivery" ? 120 : Number(form.estimatedHours) * 60;
     const payload = {
       serviceType: form.serviceType,
@@ -116,7 +111,7 @@ export default function App() {
 
       <section className="warning" role="note">
         <span className="warning-icon">!</span>
-        <p><strong>Test records only.</strong> This form is locked to sample-style contact details. The address place IDs are placeholders. Do not enter real customer information.</p>
+        <p><strong>Test records only.</strong> Enter the contact details you want on this synthetic booking. The address place IDs are placeholders. Do not enter real customer information.</p>
       </section>
 
       {!isConfigured ? <p className="config-warning" role="alert">Supabase settings are missing. Configure <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_PUBLISHABLE_KEY</code>.</p> : null}
@@ -132,11 +127,11 @@ export default function App() {
 
         <div className="form-heading form-heading--spaced"><span>02</span><h2>Test contact</h2></div>
         <div className="fields-two">
-          <label className="field"><span>Name <small>must begin with “Sample”</small></span><input value={form.fullName} onChange={(e) => update("fullName", e.target.value)} required /></label>
-          <label className="field"><span>Email <small>example.com only</small></span><input type="email" value={form.email} onChange={(e) => update("email", e.target.value)} required /></label>
+          <label className="field"><span>Name</span><input value={form.fullName} onChange={(e) => update("fullName", e.target.value)} required /></label>
+          <label className="field"><span>Email</span><input type="email" value={form.email} onChange={(e) => update("email", e.target.value)} required /></label>
         </div>
         <div className="fields-two">
-          <label className="field"><span>Phone <small>55501xxxxx test number</small></span><input type="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} required /></label>
+          <label className="field"><span>Phone</span><input type="tel" value={form.phone} onChange={(e) => update("phone", e.target.value)} required /></label>
           <label className="field"><span>Helpers</span><select value={form.helpersNeeded} onChange={(e) => update("helpersNeeded", e.target.value)}><option value="1">1 helper</option><option value="2">2 helpers</option></select></label>
         </div>
 

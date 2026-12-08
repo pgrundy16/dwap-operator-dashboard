@@ -80,12 +80,6 @@ function validatePayload(p) {
   if (!p) throw new Error("Missing payload.");
   if (!p.serviceType) throw new Error("Missing serviceType.");
   if (!p.contact?.fullName || !p.contact?.phone || !p.contact?.email) throw new Error("Missing contact info.");
-  if (!/^sample\b/i.test(String(p.contact.fullName)) || !/^[^@]+@example\.com$/i.test(String(p.contact.email))) {
-    throw new Error("Test bookings require a Sample name and an example.com email.");
-  }
-  if (!/^55501\d{5}$/.test(String(p.contact.phone).replace(/\D/g, ""))) {
-    throw new Error("Test bookings require a 55501xxxxx test phone.");
-  }
   if (!p.preferred?.date || !p.preferred?.time) throw new Error("Missing preferred date/time.");
   if (!p.addresses?.pickup?.placeId) throw new Error("Pickup address must be selected from Google.");
   if ((p.serviceType === "move" || p.serviceType === "delivery") && !p.addresses?.dropoff?.placeId) {
