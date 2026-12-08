@@ -82,6 +82,8 @@ function normalizeJob(record) {
   }
   if (typeof normalized.serviceDetails !== "object" || normalized.serviceDetails === null || Array.isArray(normalized.serviceDetails)) normalized.serviceDetails = {};
   if (!Array.isArray(normalized.riskFlags)) normalized.riskFlags = [];
+  if (!normalized.communications || typeof normalized.communications !== "object" || !Array.isArray(normalized.communications.history)) normalized.communications = { history: [] };
+  if (!normalized.terminalState || typeof normalized.terminalState !== "object") normalized.terminalState = {};
   for (const field of ["stairsInvolved", "elevatorAtPickup", "elevatorAtDropoff", "depositPaid", "balanceCollected"]) {
     normalized[field] = normalized[field] === true;
   }
@@ -104,5 +106,9 @@ export const verifyDeposit = (payload) => postAction("verifyDeposit", payload);
 export const createBilling = (payload) => postAction("createBilling", payload);
 export const linkBilling = (payload) => postAction("linkBilling", payload);
 export const reconcileBilling = (payload) => postAction("reconcileBilling", payload);
+export const recordCommunication = (payload) => postAction("communication", payload);
+export const markLost = (payload) => postAction("markLost", payload);
+export const cancelBooking = (payload) => postAction("cancelBooking", payload);
+export const correctTerminalReason = (payload) => postAction("correctTerminalReason", payload);
 export const confirmBooking = (payload) => postAction("confirmBooking", payload);
 export const completeJob = (payload) => postAction("completeJob", payload);

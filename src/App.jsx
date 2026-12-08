@@ -11,6 +11,10 @@ import {
   createBilling,
   linkBilling,
   reconcileBilling,
+  recordCommunication,
+  markLost,
+  cancelBooking,
+  correctTerminalReason,
   updateBooking,
 } from "./lib/api";
 import { LoginGate } from "./components/LoginGate";
@@ -54,6 +58,7 @@ export default function App() {
   const [actionError, setActionError] = useState("");
   const [malformedCount, setMalformedCount] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
+  const [statusFilter, setStatusFilter] = useState("active");
 
   const lockDashboard = useCallback((message = "") => {
     setIsUnlocked(false);
@@ -141,9 +146,11 @@ export default function App() {
     };
   }, [isUnlocked, lockDashboard, reloadKey]);
 
+  const filteredJobs = useMemo(() => jobs.filter(job => statusFilter === "all" ||
+    (statusFilter === "closed" ? ["LOST", "CANCELLED", "DONE"].includes(job.status) : !["LOST", "CANCELLED", "DONE"].includes(job.status))), [jobs, statusFilter]);
   const selectedJob = useMemo(
-    () => jobs.find((job) => job.jobId === selectedJobId) || jobs[0],
-    [jobs, selectedJobId],
+    () => filteredJobs.find((job) => job.jobId === selectedJobId) || filteredJobs[0],
+    [filteredJobs, selectedJobId],
   );
 
   useEffect(() => {
@@ -364,6 +371,40 @@ export default function App() {
     } finally { setIsSaving(false); }
   }
 
+  async function handleCommunicationAction(payload) {
+    if (isDemoMode || !selectedJob || isSaving) return null;
+    setIsSaving(true); setActionError("");
+    try {
+      await recordCommunication({ requestId: selectedJob.requestId, ...payload });
+      return await reloadAndVerifyJob(selectedJob.requestId, {});
+    } catch (error) {
+      setActionError(`${error.message} Reload and inspect communication history before retrying.`);
+      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
+      return null;
+    } finally { setIsSaving(false); }
+  }
+
+  async function handleTerminalAction(action, reasonCode, reasonNote) {
+    if (isDemoMode || !selectedJob || isSaving) return null;
+    const savedDraft = buildQuoteDraft(selectedJob);
+    if (!selectedJob.terminalState?.pending && Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]))) {
+      setActionError("Save or discard booking edits before closing this booking."); return null;
+    }
+    setIsSaving(true); setActionError("");
+    try {
+      const actions = { markLost, cancelBooking, correctTerminalReason };
+      await actions[action]({ requestId: selectedJob.requestId, reasonCode, reasonNote });
+      const updated = await reloadAndVerifyJob(selectedJob.requestId, {});
+      if (["LOST", "CANCELLED"].includes(updated.status)) setStatusFilter("closed");
+      return updated;
+    } catch (error) {
+      setActionError(`${error.message} Reload the booking and inspect its pending state, Sheets and calendars before retrying.`);
+      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
+      else { try { await reloadAndVerifyJob(selectedJob.requestId, {}); } catch { /* Preserve the original error. */ } }
+      return null;
+    } finally { setIsSaving(false); }
+  }
+
   async function handleConfirm() {
     if (isDemoMode || selectedJob.status !== "DEPOSIT_SENT") return;
     if (!window.confirm("Have you manually verified customer acceptance, payment, and schedule? Confirm booking and create a calendar event?")) return;
@@ -451,7 +492,7 @@ export default function App() {
           </p>
           <p className="hero__body">
             Confirming records the status and creates a Jobs calendar event. Completing records
-            the job as done. Customer messages remain manually handled outside this dashboard.
+            the job as done. Preview and approve customer messages here, then send them manually from email or Quo and record the result.
           </p>
         </div>
       </section>
@@ -490,6 +531,8 @@ export default function App() {
           helper="Closed jobs in this view"
           accent="gold"
         />
+        <StatCard label="Lost leads" value={stats.lost} helper="Unconfirmed requests closed" accent="slate" />
+        <StatCard label="Cancelled bookings" value={stats.cancelled} helper="Confirmed jobs closed" accent="slate" />
       </section>
 
       <section className="dashboard-grid">
@@ -497,18 +540,22 @@ export default function App() {
           <div className="panel-heading">
             <div>
               <p className="panel-heading__eyebrow">Job pipeline</p>
-              <h2>Active jobs</h2>
+              <h2>Bookings</h2>
             </div>
-            <span>{jobs.length} records</span>
+            <span>{filteredJobs.length} records</span>
+          </div>
+
+          <div className="job-filters" role="group" aria-label="Filter bookings">
+            {[ ["active", "Active"], ["closed", "Closed"], ["all", "All"] ].map(([value, label]) => <button type="button" key={value} aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)}>{label}</button>)}
           </div>
 
           <div className="job-list">
             {isLoading ? <p role="status">Loading jobs…</p> : null}
             {!isLoading && dataError ? <div role="alert"><p>Jobs could not be loaded.</p><button type="button" onClick={() => setReloadKey((key) => key + 1)}>Retry</button></div> : null}
-            {!isLoading && !dataError && jobs.length === 0 ? (
-              <p role="status">No jobs found. New booking requests will appear here when received.</p>
+            {!isLoading && !dataError && filteredJobs.length === 0 ? (
+              <p role="status">{jobs.length ? "No bookings match this filter." : "No jobs found. New booking requests will appear here when received."}</p>
             ) : null}
-            {!isLoading && !dataError ? jobs.map((job) => (
+            {!isLoading && !dataError ? filteredJobs.map((job) => (
               <JobCard
                 key={job.jobId}
                 job={job}
@@ -527,6 +574,8 @@ export default function App() {
             onSendDeposit={handleSendDeposit}
             onVerifyDeposit={handleVerifyDeposit}
             onBillingAction={handleBillingAction}
+            onCommunicationAction={handleCommunicationAction}
+            onTerminalAction={handleTerminalAction}
             onSave={handleSave}
             onConfirm={handleConfirm}
             onComplete={handleComplete}

@@ -9,4 +9,22 @@ export const demoJobs = [{
   additionalNotes: "Synthetic demonstration record.", serviceDetails: { load: "Studio apartment" },
   quoteTotal: null, depositAmount: null, balanceDue: null, depositLink: "", depositPaid: false,
   actualDurationHours: null, operatorNotes: "", riskFlags: [],
+}, {
+  jobId: "DEMO-2026-002", requestId: "demo-request-002", status: "LOST",
+  serviceType: "Small move", customerName: "Jordan Example", phone: "555-0101",
+  email: "jordan@example.invalid", preferredDate: "2026-11-13", preferredTime: "10:00",
+  estimatedTimeHours: 2, helpersNeeded: 1, pickupAddress: "Example origin, Montreal",
+  dropoffAddress: "Example destination, Montreal", submittedAt: "2026-11-02T14:00:00Z",
+  quoteTotal: 500, depositAmount: 100, balanceDue: 400, depositLink: "", depositPaid: false,
+  actualDurationHours: null, operatorNotes: "", riskFlags: [],
+  terminalState: { history: [{ target: "LOST", source: "DEPOSIT_SENT", reasonCode: "PRICE", reasonNote: "Sample quote declined", at: "2026-11-04T15:00:00Z", actor: "authenticated_dashboard_session", correction: false }], financialReview: { invoiceReviewRequired: false, refundReviewRequired: false, balanceReviewRequired: false, cardFundsCentsAtTransition: 0, evidenceCheckedAt: "" } },
+}, {
+  jobId: "DEMO-2026-003", requestId: "demo-request-003", status: "CANCELLED",
+  serviceType: "Small move", customerName: "Taylor Example", phone: "555-0102",
+  email: "taylor@example.invalid", preferredDate: "2026-11-14", preferredTime: "11:00",
+  estimatedTimeHours: 3, helpersNeeded: 2, pickupAddress: "Example pickup, Montreal",
+  dropoffAddress: "Example dropoff, Montreal", submittedAt: "2026-11-03T14:00:00Z",
+  quoteTotal: 700, depositAmount: 200, balanceDue: 500, depositLink: "", depositPaid: true,
+  actualDurationHours: null, operatorNotes: "", riskFlags: [],
+  terminalState: { history: [{ target: "CANCELLED", source: "CONFIRMED", reasonCode: "CUSTOMER_REQUEST", reasonNote: "Sample booking cancelled", at: "2026-11-06T15:00:00Z", actor: "authenticated_dashboard_session", correction: false }], financialReview: { invoiceReviewRequired: true, refundReviewRequired: true, balanceReviewRequired: true, cardFundsCentsAtTransition: 20000, evidenceCheckedAt: "2026-11-06T14:00:00Z" } },
 }];

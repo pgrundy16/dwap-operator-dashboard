@@ -2,7 +2,7 @@
 
 React/Vite dashboard for reviewing booking requests and recording job updates. The browser calls same-origin server endpoints in `api/`. Those endpoints check a signed, HTTP-only session cookie and call the Google Apps Script backend. Customer records and server credentials are never embedded in the browser build.
 
-See the [architecture](docs/architecture.md) for system design, [roadmap](docs/ROADMAP.md) for milestone scope, [handoff](docs/HANDOFF.md) for the next work package, and [testing](docs/TESTING.md) for verification. [Synthetic fixtures](test-fixtures/README.md) support isolated testing. Milestones 4–5 are accepted and merged for the single-operator baseline. See the [acceptance evidence](docs/milestones-4-5-final-verification.md).
+See the [architecture](docs/architecture.md) for system design, [roadmap](docs/ROADMAP.md) for milestone scope, [handoff](docs/HANDOFF.md) for the next work package, and [testing](docs/TESTING.md) for verification. [Synthetic fixtures](test-fixtures/README.md) support isolated testing. M4–M5 are accepted and merged; M6 lifecycle implementation is complete locally with combined isolated acceptance pending. Use the [M6 lifecycle map](docs/m6-lifecycle-acceptance.md) and [single outstanding manual checklist](docs/m6-manual-acceptance.md).
 
 ## What currently works
 
@@ -14,7 +14,7 @@ See the [architecture](docs/architecture.md) for system design, [roadmap](docs/R
 - Use customer phone and email links, confirm sensitive actions, and reject invalid lifecycle transitions.
 - Reload bookings after an edit and verify submitted values persisted.
 
-The quote button records operator details. [M6 billing](docs/m6-billing-verification.md) adds operator-approved Square Sandbox invoice creation/resume, existing-invoice recovery, deposit/balance reconciliation and signed webhook processing by immutable Request ID. Square evidence stays separate from operator attestations. Production payment access is disabled, customer communications remain manual, and real Sandbox acceptance is pending. The linked billing specification owns setup, recovery and the manual acceptance checklist; broader communications remain in the [M6 plan](docs/milestone-6-plan.md).
+The quote button records operator details. M6 implements Square Sandbox invoice/payment reconciliation, manually approved email/Quo drafts and recoverable LOST/CANCELLED outcomes by immutable Request ID. External sending and payment actions stay operator-controlled. See the [M6 lifecycle acceptance](docs/m6-lifecycle-acceptance.md) and [single remaining manual checklist](docs/m6-manual-acceptance.md) for combined verification before hardening or merge.
 
 ## Server configuration
 

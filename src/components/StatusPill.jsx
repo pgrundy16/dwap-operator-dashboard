@@ -3,6 +3,8 @@ const statusLabels = {
   DEPOSIT_SENT: "Deposit Sent",
   CONFIRMED: "Confirmed",
   DONE: "Done",
+  LOST: "Lost",
+  CANCELLED: "Cancelled",
 };
 
 export function StatusPill({ status }) {

@@ -70,6 +70,52 @@ test("invoice billing actions enforce session, origin and Request-ID-only payloa
   assert.equal(internal.code, 400);
 });
 
+test("communication approvals reject forged outcomes and require a session and same origin", async () => {
+  const login = response();
+  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  const cookie = login.headers["set-cookie"].split(";")[0];
+  const sent = [];
+  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1" } }) }; };
+  const body = { action: "communication", requestId: "REQ-1", operation: "approve", kind: "CONFIRMATION", channel: "EMAIL", language: "fr", policyConfirmed: true };
+  for (const [headers, payload, expected] of [
+    [sameOriginHeaders, body, 401],
+    [{ ...sameOriginHeaders, cookie, origin: "https://foreign.example" }, body, 403],
+    [{ ...sameOriginHeaders, cookie }, { ...body, deliveryStatus: "SENT" }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, recipient: "other@example.com" }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, language: "other" }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, policyConfirmed: false }, 400],
+  ]) {
+    const res = response(); await jobsHandler({ method: "POST", headers, body: payload }, res); assert.equal(res.code, expected);
+  }
+  assert.equal(sent.length, 0);
+  const res = response(); await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body }, res);
+  assert.equal(res.code, 200);
+  assert.deepEqual(sent[0], { ...body, token: process.env.DASHBOARD_API_TOKEN });
+});
+
+test("terminal actions require session, origin, Request ID and bounded reasons", async () => {
+  const login = response();
+  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  const cookie = login.headers["set-cookie"].split(";")[0];
+  const sent = [];
+  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1" } }) }; };
+  const body = { action: "markLost", requestId: "REQ-1", reasonCode: "PRICE", reasonNote: "Quote declined" };
+  for (const [headers, payload, expected] of [
+    [sameOriginHeaders, body, 401],
+    [{ ...sameOriginHeaders, cookie, origin: "https://foreign.example" }, body, 403],
+    [{ ...sameOriginHeaders, cookie }, { ...body, status: "LOST" }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, jobId: "JOB-1" }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, reasonCode: "UNKNOWN" }, 400],
+    [{ ...sameOriginHeaders, cookie }, { ...body, reasonNote: "x" }, 400],
+  ]) {
+    const res = response(); await jobsHandler({ method: "POST", headers, body: payload }, res); assert.equal(res.code, expected);
+  }
+  assert.equal(sent.length, 0);
+  const res = response(); await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body }, res);
+  assert.equal(res.code, 200);
+  assert.deepEqual(sent[0], { ...body, token: process.env.DASHBOARD_API_TOKEN });
+});
+
 test("Square verification requires session and origin, allowlists facts and proxies only Request ID/payment ID", async () => {
   const login = response();
   sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
@@ -414,9 +460,11 @@ test("dashboard metrics account for operator-marked balance collection and Toron
     { status: "CONFIRMED", preferredDate: "2026-11-02", balanceDue: 100, quoteTotal: 200 },
     { status: "DONE", balanceDue: 50, balanceCollected: true, quoteTotal: 300 },
     { status: "DONE", balanceDue: 40, balanceCollected: false, quoteTotal: 400 },
+    { status: "LOST", balanceDue: 200, quoteTotal: 200 },
+    { status: "CANCELLED", balanceDue: 500, quoteTotal: 500 },
   ];
   const metrics = calculateJobMetrics(jobs, new Date("2026-11-03T02:00:00Z"));
-  assert.deepEqual(metrics, { pending: 1, confirmedToday: 1, balanceOpen: 140, revenueCompleted: 700 });
+  assert.deepEqual(metrics, { pending: 1, confirmedToday: 1, balanceOpen: 140, revenueCompleted: 700, lost: 1, cancelled: 1 });
 });
 
 test("CAD display keeps cents when present", () => {

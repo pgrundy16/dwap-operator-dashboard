@@ -8,6 +8,7 @@ export function BillingPanel({ job, isSaving, isDemoMode, onAction }) {
   const [invoiceId, setInvoiceId] = useState("");
   const billing = job.squareBilling || {};
   const disabled = isSaving || isDemoMode || !["DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status) || !(job.quoteTotal > 0) || job.depositAmount === null;
+  const reconcileDisabled = isSaving || isDemoMode || !["DEPOSIT_SENT", "CONFIRMED", "DONE", "LOST", "CANCELLED"].includes(job.status) || !billing.invoiceId;
   const stale = billing.intent && (billing.intent.quoteCents !== Math.round(job.quoteTotal * 100) || billing.intent.depositCents !== Math.round(job.depositAmount * 100));
   return (
     <article className="detail-section billing-panel">
@@ -34,7 +35,7 @@ export function BillingPanel({ job, isSaving, isDemoMode, onAction }) {
       {billing.publicUrl && /^https:\/\/(?:squareup\.com|squareupsandbox\.com)\/pay-invoice\//.test(billing.publicUrl) && <p><a href={billing.publicUrl} target="_blank" rel="noreferrer">Open Square Sandbox invoice payment page</a></p>}
       <div className="quote-actions">
         <button type="button" className="button button--secondary" disabled={disabled} onClick={() => onAction("createBilling")}>Create / resume Sandbox invoice</button>
-        <button type="button" className="button button--secondary" disabled={disabled || !billing.invoiceId} onClick={() => onAction("reconcileBilling")}>Reconcile Square payments</button>
+        <button type="button" className="button button--secondary" disabled={reconcileDisabled} onClick={() => onAction("reconcileBilling")}>Reconcile Square payments</button>
       </div>
       <details>
         <summary>Recover an existing invoice</summary>

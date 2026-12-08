@@ -84,6 +84,43 @@ test("Apps Script rejects oversized bodies before parsing them", () => {
   assert.equal(result.error, "Request body is too large.");
 });
 
+test("manual communication approval, duplicate suppression and failed retry are locked to Request ID", () => {
+  const script = loadScript();
+  let saved = { requestId: "REQ-SYNTHETIC", status: "CONFIRMED", email: "sample@example.com", phone: "5550123456", preferredDate: "2026-12-10", preferredTime: "09:00", quoteTotal: 500, depositAmount: 100, communications: { history: [] } };
+  let sequence = 0;
+  script.LockService = { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) };
+  script.Utilities.computeDigest = (_algorithm, value) => [...Buffer.from(value)];
+  script.Utilities.base64EncodeWebSafe = (bytes) => Buffer.from(bytes).toString("base64url");
+  script.Utilities.DigestAlgorithm = { SHA_256: "sha256" };
+  script.Utilities.getUuid = () => `message-${++sequence}`;
+  script.getExistingJobRecord_ = () => structuredClone(saved);
+  script.saveJobRecord_ = (job) => { saved = structuredClone(job); };
+  const approve = { requestId: saved.requestId, operation: "approve", kind: "CONFIRMATION", channel: "EMAIL", language: "en", policyConfirmed: true };
+  const first = script.updateCommunication_(approve);
+  assert.equal(first.communications.history[0].status, "PENDING_EXTERNAL");
+  assert.throws(() => script.updateCommunication_(approve), /already approved/);
+  assert.throws(() => script.updateCommunication_({ ...approve, requestId: "OTHER" }), /exact Request ID/);
+  script.updateCommunication_({ requestId: saved.requestId, operation: "resolve", messageId: "message-1", deliveryStatus: "FAILED" });
+  assert.equal(script.updateCommunication_(approve).communications.history.length, 2);
+  script.updateCommunication_({ requestId: saved.requestId, operation: "resolve", messageId: "message-2", deliveryStatus: "SENT" });
+  assert.throws(() => script.updateCommunication_(approve), /already approved/);
+  assert.throws(() => script.updateCommunication_({ requestId: saved.requestId, operation: "resolve", messageId: "message-2", deliveryStatus: "FAILED" }), /already recorded/);
+});
+
+test("Apps Script independently rejects forged terminal status and invalid reasons", () => {
+  const script = loadScript();
+  for (const payload of [
+    { action: "markLost", requestId: "REQ-1", reasonCode: "PRICE", reasonNote: "Too expensive", status: "LOST" },
+    { action: "cancelBooking", requestId: "REQ-1", reasonCode: "PRICE", reasonNote: "Wrong category" },
+    { action: "markLost", requestId: "REQ-1", reasonCode: "OTHER", reasonNote: "x" },
+    { action: "correctTerminalReason", jobId: "JOB-1", reasonCode: "OTHER", reasonNote: "Missing Request ID" },
+  ]) {
+    const result = readResponse(script.doPost({ postData: { contents: JSON.stringify({ token: configuredToken, ...payload }) } }));
+    assert.equal(result.ok, false);
+    assert.match(result.error, /Unsupported request field|Invalid terminal reason|valid Request ID/);
+  }
+});
+
 test("dashboard Apps Script uses configured spreadsheet ID and has no bound-sheet dependency", () => {
   const script = loadScript();
   assert.equal(script.getDashboardSpreadsheet_().spreadsheetId, "synthetic-test-sheet-id");

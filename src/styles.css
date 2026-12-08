@@ -939,3 +939,15 @@ input {
 .billing-panel dt {
   font-weight: 600;
 }
+
+.communication-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.communication-controls label { display: grid; gap: 6px; }
+.communication-preview, .communication-approved { border: 1px solid #d6dce2; border-radius: 12px; padding: 14px; margin: 12px 0; }
+.communication-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.5; }
+.communication-history { padding-left: 1.5rem; }
+.communication-history li { margin-bottom: 12px; overflow-wrap: anywhere; }
+.job-filters { display: flex; gap: 8px; padding: 0 16px 12px; flex-wrap: wrap; }
+.job-filters button { border: 1px solid #736b5a; border-radius: 999px; padding: 7px 12px; background: transparent; color: inherit; cursor: pointer; }
+.job-filters button[aria-pressed="true"] { background: #b89a4b; color: #17140e; }
+.terminal-panel textarea { width: 100%; }
+.status-pill--lost, .status-pill--cancelled { background: #594e4b; color: #fff; }

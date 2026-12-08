@@ -363,6 +363,18 @@ test("payment/refund webhooks resolve invoice through verified order and work fo
   assert.equal(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "REFUND_REVIEW");
 });
 
+test("terminal bookings reconcile existing invoices and refunds without creating new ones", () => {
+  const h = billingHarness(); assertOk(h.action()); h.settle(10000);
+  const headers = h.sheets.Jobs.cells[0];
+  h.sheets.Jobs.cells[1][headers.indexOf("status")] = "CANCELLED";
+  assert.equal(assertOk(h.action("reconcileBilling")).squareBilling.depositOutcome, "VERIFIED");
+  assert.equal(h.action("createBilling").ok, false);
+  h.provider.refunds["REFUND-TERMINAL"] = { id: "REFUND-TERMINAL", payment_id: "PAY-1", status: "COMPLETED" };
+  h.provider.payments["PAY-1"].refunded_money = { amount: 1000, currency: "CAD" };
+  assert.equal(h.webhook("TERMINAL-REFUND", "refund", "REFUND-TERMINAL").ok, true);
+  assert.equal(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "REFUND_REVIEW");
+});
+
 test("pending refunds suspend verification even before the payment aggregate catches up", () => {
   const h = billingHarness(); assertOk(h.action()); h.settle(10000, 40000);
   h.provider.refunds["REFUND-PENDING"] = { id: "REFUND-PENDING", payment_id: "PAY-1", status: "PENDING" };

@@ -3,6 +3,8 @@ import { formatCurrency, formatDateTime, formatHours, formatJobTime, isPastToron
 import { StatusPill } from "./StatusPill";
 import { emailHref, phoneHref } from "../lib/contactLinks";
 import { BillingPanel } from "./BillingPanel";
+import { CommunicationPanel } from "./CommunicationPanel";
+import { TerminalPanel } from "./TerminalPanel";
 
 function Field({ label, value, className = "" }) {
   return (
@@ -20,6 +22,8 @@ export function JobDetail({
   onSendDeposit,
   onVerifyDeposit,
   onBillingAction,
+  onCommunicationAction,
+  onTerminalAction,
   onSave,
   onConfirm,
   onComplete,
@@ -90,7 +94,7 @@ export function JobDetail({
           />
           <Field label="Quote" value={formatCurrency(job.quoteTotal)} className="detail-field--card" />
           <Field
-            label="Balance"
+            label={["LOST", "CANCELLED"].includes(job.status) ? "Recorded balance" : "Balance"}
             value={formatCurrency(job.balanceDue)}
             className="detail-field--card"
           />
@@ -264,7 +268,7 @@ export function JobDetail({
               <input type="text" value={savedPaymentId || paymentId} onChange={(event) => setPaymentId(event.target.value)} maxLength={128} disabled={isSaving || isDemoMode || Boolean(savedPaymentId) || Boolean(job.squareBilling?.intent)} />
             </label>
             <div className="quote-actions">
-              <button className="button button--secondary" type="button" onClick={() => onVerifyDeposit((savedPaymentId || paymentId).trim())} disabled={isSaving || isDemoMode || Boolean(job.squareBilling?.intent) || !["DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status) || !(job.depositAmount > 0) || !/^[A-Za-z0-9_-]{1,128}$/.test((savedPaymentId || paymentId).trim())}>
+              <button className="button button--secondary" type="button" onClick={() => onVerifyDeposit((savedPaymentId || paymentId).trim())} disabled={isSaving || isDemoMode || Boolean(job.squareBilling?.intent) || (!["DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status) && !(["LOST", "CANCELLED"].includes(job.status) && Boolean(savedPaymentId))) || !(job.depositAmount > 0) || !/^[A-Za-z0-9_-]{1,128}$/.test((savedPaymentId || paymentId).trim())}>
                 Check Square Sandbox deposit
               </button>
             </div>
@@ -295,6 +299,8 @@ export function JobDetail({
             </div>
           </article>
           <BillingPanel key={job.requestId} job={job} isSaving={isSaving} isDemoMode={isDemoMode} onAction={onBillingAction} />
+          <CommunicationPanel key={`communication-${job.requestId}`} job={job} isSaving={isSaving} isDemoMode={isDemoMode} onAction={onCommunicationAction} />
+          <TerminalPanel key={`terminal-${job.requestId}`} job={job} isSaving={isSaving} isDemoMode={isDemoMode} onAction={onTerminalAction} />
         </div>
       </div>
     </section>

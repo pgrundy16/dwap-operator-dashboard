@@ -81,8 +81,9 @@ function billingJob_(requestId) {
   return normalizeJobRecord_(mergeObjects_(intake[0], matches[0]));
 }
 
-function billingAmounts_(job) {
-  if (["DEPOSIT_SENT", "CONFIRMED", "DONE"].indexOf(job.status) === -1 || !isValidMoneyAmount_(job.quoteTotal) || job.quoteTotal <= 0 || !isValidMoneyAmount_(job.depositAmount) || job.depositAmount > job.quoteTotal) {
+function billingAmounts_(job, allowTerminal) {
+  if ((["DEPOSIT_SENT", "CONFIRMED", "DONE"].indexOf(job.status) === -1 && !(allowTerminal && ["LOST", "CANCELLED"].indexOf(job.status) !== -1)) ||
+      !isValidMoneyAmount_(job.quoteTotal) || job.quoteTotal <= 0 || !isValidMoneyAmount_(job.depositAmount) || job.depositAmount > job.quoteTotal) {
     throw new Error("Square billing requires a recorded quote and supported status.");
   }
   var quote = Math.round(job.quoteTotal * 100), deposit = Math.round(job.depositAmount * 100);
@@ -145,7 +146,9 @@ function billingState_(job, config, amounts) {
 function handleBilling_(payload) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    var config = squareConfig_(), job = billingJob_(payload.requestId), amounts = billingAmounts_(job);
+    var config = squareConfig_(), job = billingJob_(payload.requestId), amounts = billingAmounts_(job, payload.action === "reconcileBilling");
+    if (payload.action !== "reconcileBilling") assertNoPendingTerminal_(job);
+    if (["LOST", "CANCELLED"].indexOf(job.status) !== -1 && (!job.squareBilling || !job.squareBilling.invoiceId)) throw new Error("Square billing requires an associated invoice.");
     var state = billingState_(job, config, amounts);
     try {
       if (payload.action === "createBilling") {
@@ -410,7 +413,7 @@ function handleSquareWebhook_(payload) {
     });
     if (!rows.length) return { ok: true, processed: false };
     if (rows.length !== 1) throw new Error("Square billing requires one intake and Jobs identity.");
-    var job = billingJob_(rows[0].requestId), amounts = billingAmounts_(job), state = billingState_(job, config, amounts);
+    var job = billingJob_(rows[0].requestId), amounts = billingAmounts_(job, true), state = billingState_(job, config, amounts);
     if ((state.eventIds || []).indexOf(payload.eventId) !== -1) return { ok: true, processed: true, duplicate: true };
     if (refundId) {
       state.refundIds = (state.refundIds || []).concat([refundId]).filter(function(id, index, ids) { return ids.indexOf(id) === index; });

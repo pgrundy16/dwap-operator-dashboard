@@ -11,6 +11,10 @@ var CONFIG = {
     confirmBooking: "confirmBooking",
     completeJob: "completeJob",
     updateBooking: "updateBooking",
+    communication: "communication",
+    markLost: "markLost",
+    cancelBooking: "cancelBooking",
+    correctTerminalReason: "correctTerminalReason",
   },
 };
 
@@ -71,6 +75,8 @@ var CANONICAL_HEADERS = [
   "balanceCollected",
   "squareDepositEvidence",
   "squareBilling",
+  "communications",
+  "terminalState",
 ];
 
 var HEADER_ALIASES = {
@@ -101,6 +107,8 @@ var HEADER_ALIASES = {
   depositPaid: ["depositPaid", "deposit_paid", "Deposit Paid"],
   squareDepositEvidence: ["squareDepositEvidence"],
   squareBilling: ["squareBilling"],
+  communications: ["communications"],
+  terminalState: ["terminalState"],
   confirmedAt: ["confirmedAt", "confirmed_at", "Confirmed At"],
   completedAt: ["completedAt", "completed_at", "Completed At"],
   actualDurationHours: ["actualDurationHours", "actual_duration_hours", "Actual Duration Hours", "Actual Hours"],
@@ -152,6 +160,14 @@ function handleRequest_(request) {
 
     if (action === CONFIG.actions.verifyDeposit) {
       return jsonResponse_({ ok: true, job: verifySquareDeposit_(request.payload) });
+    }
+
+    if (action === CONFIG.actions.communication) {
+      return jsonResponse_({ ok: true, job: updateCommunication_(request.payload) });
+    }
+
+    if ([CONFIG.actions.markLost, CONFIG.actions.cancelBooking, CONFIG.actions.correctTerminalReason].indexOf(action) !== -1) {
+      return jsonResponse_({ ok: true, job: updateTerminalState_(request.payload) });
     }
 
     if (action === CONFIG.actions.listJobs) {
@@ -235,11 +251,16 @@ function assertStatus_(job, statuses, action) {
   }
 }
 
+function assertNoPendingTerminal_(job) {
+  if (job.terminalState && job.terminalState.pending) throw new Error("Terminal transition is pending; retry it before other changes.");
+}
+
 function updateBooking_(payload) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var job = getExistingJobRecord_(payload);
+    assertNoPendingTerminal_(job);
     assertStatus_(job, ["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"], "edit booking");
     var patch = {};
     ["preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"].forEach(function(field) {
@@ -372,6 +393,7 @@ function updateJobForDeposit_(payload) {
   lock.waitLock(20000);
   try {
   var job = getExistingJobRecord_(payload);
+  assertNoPendingTerminal_(job);
   assertStatus_(job, ["NEW"], "record deposit");
   var quoteTotal = parseNumber_(payload.quoteTotal);
   var depositAmount = parseNumber_(payload.depositAmount);
@@ -421,14 +443,15 @@ function verifySquareDeposit_(payload) {
     if (rows.some(function(row) { return row.jobId === job.jobId && row.requestId !== job.requestId; })) {
       throw new Error("Square deposit identity is missing or duplicated.");
     }
-    if (["DEPOSIT_SENT", "CONFIRMED", "DONE"].indexOf(job.status) === -1) {
+    var previous = job.squareDepositEvidence || {};
+    if (["DEPOSIT_SENT", "CONFIRMED", "DONE"].indexOf(job.status) === -1 &&
+        !(["LOST", "CANCELLED"].indexOf(job.status) !== -1 && previous.paymentId === payload.paymentId)) {
       throw new Error("Square deposit requires a supported booking status.");
     }
     var expected = Math.round(job.depositAmount * 100);
     if (typeof job.depositAmount !== "number" || !isFinite(job.depositAmount) || expected <= 0 || expected > 10000000000 || Math.abs(job.depositAmount * 100 - expected) > 0.000001) {
       throw new Error("Square deposit requires a recorded positive deposit.");
     }
-    var previous = job.squareDepositEvidence || {};
     if (previous.paymentId && previous.paymentId !== payload.paymentId) {
       throw new Error("Square deposit payment cannot be replaced.");
     }
@@ -503,6 +526,7 @@ function confirmBooking_(payload) {
   lock.waitLock(20000);
   try {
     var job = getExistingJobRecord_(payload);
+    assertNoPendingTerminal_(job);
     assertStatus_(job, ["DEPOSIT_SENT", "CONFIRMED"], "confirm booking");
     if (!job.leadCalendarEventId) throw new Error("Calendar transfer requires the intake lead event ID.");
     var calendar = getJobsCalendar_();
@@ -602,11 +626,29 @@ function leadEventStatus_(icalId) {
   throw new Error("Lead calendar status is ambiguous. Reconcile manually before confirming.");
 }
 
+function jobsEventStatus_(icalId) {
+  var config = getConfig_();
+  if (!config.jobsCalendarId) throw new Error("Calendar synchronization is not configured.");
+  var result;
+  try { result = Calendar.Events.list(config.jobsCalendarId, { iCalUID: icalId, showDeleted: true, maxResults: 2 }); }
+  catch (error) { throw new Error("Jobs calendar status could not be verified. Retry cancellation."); }
+  if (!result || (result.items !== undefined && !Array.isArray(result.items)) || result.nextPageToken ||
+      (result.items === undefined && result.kind !== "calendar#events")) throw new Error("Jobs calendar status is ambiguous. Reconcile manually.");
+  var items = result.items || [];
+  if (items.length > 1) throw new Error("Jobs calendar status is ambiguous. Reconcile manually.");
+  if (!items.length) return "missing";
+  if (!items[0] || items[0].recurringEventId || (items[0].recurrence && items[0].recurrence.length)) throw new Error("Jobs calendar status is ambiguous. Reconcile manually.");
+  if (items[0].status === "cancelled") return "cancelled";
+  if (items[0].status === "confirmed" || items[0].status === "tentative") return "active";
+  throw new Error("Jobs calendar status is ambiguous. Reconcile manually.");
+}
+
 function completeJob_(payload) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
   var job = getExistingJobRecord_(payload);
+  assertNoPendingTerminal_(job);
   assertStatus_(job, ["CONFIRMED"], "complete job");
   var completedAt = payload.completedAt || nowIso_();
   var archiveOn = payload.archiveOn || addDaysIso_(completedAt, CONFIG.doneRetentionDays);
@@ -637,6 +679,115 @@ function completeJob_(payload) {
   }
 }
 
+function terminalFinancialReview_(job, target) {
+  var billing = job.squareBilling || {};
+  var standalone = job.squareDepositEvidence || {};
+  var cardFunds = typeof billing.cardPaidCents === "number" ? billing.cardPaidCents :
+    standalone.status === "COMPLETED" ? Math.max(Math.round((standalone.amountCents || 0) - (standalone.refundedCents || 0)), 0) : 0;
+  return { invoiceReviewRequired: Boolean(billing.invoiceId || billing.intent),
+    refundReviewRequired: cardFunds > 0 || (billing.refundedCents || 0) > 0 || (standalone.refundedCents || 0) > 0,
+    balanceReviewRequired: target === "CANCELLED" && Boolean(job.balanceDue > 0 || job.balanceCollected),
+    cardFundsCentsAtTransition: cardFunds, evidenceCheckedAt: billing.checkedAt || standalone.checkedAt || "" };
+}
+
+function removeTerminalEvent_(job, type) {
+  var id = type === "lead" ? job.leadCalendarEventId : job.calendarEventId;
+  if (!id) {
+    if (type === "jobs") throw new Error("Cancellation requires the saved Jobs calendar event ID.");
+    throw new Error("Lost lead requires the saved lead calendar event ID.");
+  }
+  var status = type === "lead" ? leadEventStatus_(id) : jobsEventStatus_(id);
+  if (status !== "active") return;
+  var calendar = type === "lead" ? getLeadCalendar_() : getJobsCalendar_();
+  var event = calendar.getEventById(id);
+  if (!event || !(type === "lead" ? leadEventHasRequestId_(event, job.requestId) : eventHasRequestIdMarker_(event, job.requestId))) {
+    throw new Error("Terminal calendar event does not match this Request ID. Reconcile manually.");
+  }
+  event.deleteEvent();
+  if ((type === "lead" ? leadEventStatus_(id) : jobsEventStatus_(id)) === "active") {
+    throw new Error("Terminal calendar event is still active. Retry the transition.");
+  }
+}
+
+function updateTerminalState_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var job = getExistingJobRecord_(payload);
+    if (!payload.requestId || payload.requestId !== job.requestId) throw new Error("Terminal change requires an exact Request ID.");
+    var state = job.terminalState && typeof job.terminalState === "object" ? job.terminalState : {};
+    var history = Array.isArray(state.history) ? state.history : [];
+    if (history.length > 20) throw new Error("Terminal history needs manual review.");
+    if (payload.action === CONFIG.actions.correctTerminalReason) {
+      assertStatus_(job, ["LOST", "CANCELLED"], "correct terminal reason");
+      var correctionReasons = job.status === "LOST" ? ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "OTHER"] :
+        ["CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"];
+      if (correctionReasons.indexOf(payload.reasonCode) === -1) throw new Error("Invalid terminal reason for this status.");
+      if (state.pending) throw new Error("Terminal transition is pending; retry it before correction.");
+      var last = history[history.length - 1];
+      if (!last || last.target !== job.status) throw new Error("Terminal history is missing; reconcile manually.");
+      if (last.reasonCode === payload.reasonCode && last.reasonNote === payload.reasonNote.trim()) return job;
+      history.push({ target: job.status, reasonCode: payload.reasonCode, reasonNote: payload.reasonNote.trim(),
+        at: nowIso_(), actor: "authenticated_dashboard_session", correction: true });
+      job.terminalState = { history: history, financialReview: state.financialReview || terminalFinancialReview_(job, job.status) };
+      saveJobRecord_(job);
+      var corrected = getExistingJobRecord_(payload);
+      if (!corrected.terminalState || !corrected.terminalState.history || corrected.terminalState.history.length !== history.length) throw new Error("Terminal reason save is uncertain; reload before retrying.");
+      return corrected;
+    }
+    var target = payload.action === CONFIG.actions.markLost ? "LOST" : "CANCELLED";
+    if (!state.pending && job.status === target) {
+      var completed = history[history.length - 1];
+      if (completed && completed.target === target && !completed.correction && completed.reasonCode === payload.reasonCode && completed.reasonNote === payload.reasonNote.trim()) return job;
+      throw new Error("Terminal status already recorded; use reason correction.");
+    }
+    if (state.pending) {
+      if (state.pending.source !== job.status ||
+          (target === "LOST" ? ["NEW", "DEPOSIT_SENT"].indexOf(state.pending.source) === -1 : state.pending.source !== "CONFIRMED") ||
+          !state.pending.startedAt || isNaN(Date.parse(state.pending.startedAt)) ||
+          state.pending.actor !== "authenticated_dashboard_session") throw new Error("Terminal intent is invalid; reconcile manually.");
+      if (state.pending.target !== target || state.pending.reasonCode !== payload.reasonCode || state.pending.reasonNote !== payload.reasonNote.trim()) {
+        throw new Error("Terminal transition is pending with another reason; retry the saved transition.");
+      }
+    } else {
+      assertStatus_(job, target === "LOST" ? ["NEW", "DEPOSIT_SENT"] : ["CONFIRMED"], target === "LOST" ? "mark lost" : "cancel booking");
+      if (!job.leadCalendarEventId || (target === "CANCELLED" && !job.calendarEventId)) throw new Error("Terminal calendar identity is missing; reconcile manually.");
+      if (target === "LOST") {
+        var stagedJobsEvent = findJobsEvent_(getJobsCalendar_(), job);
+        if (stagedJobsEvent) job.calendarEventId = stagedJobsEvent.getId();
+      }
+      state.pending = { target: target, source: job.status, reasonCode: payload.reasonCode,
+        reasonNote: payload.reasonNote.trim(), startedAt: nowIso_(), actor: "authenticated_dashboard_session" };
+      state.history = history;
+      state.financialReview = terminalFinancialReview_(job, target);
+      job.terminalState = state;
+      saveJobRecord_(job);
+      job = getExistingJobRecord_(payload);
+      if (!job.terminalState || !job.terminalState.pending || job.terminalState.pending.startedAt !== state.pending.startedAt) {
+        throw new Error("Terminal intent save is uncertain; reload before retrying.");
+      }
+    }
+    // Event deletion is monotonic. A partial failure leaves the saved intent
+    // for a repeat call; never restore an occupied event after a terminal decision.
+    if (target === "CANCELLED" || job.calendarEventId) removeTerminalEvent_(job, "jobs");
+    if (job.leadCalendarEventId) removeTerminalEvent_(job, "lead");
+    var terminal = job.terminalState;
+    var finished = { target: target, source: terminal.pending.source, reasonCode: terminal.pending.reasonCode,
+      reasonNote: terminal.pending.reasonNote, at: nowIso_(), actor: terminal.pending.actor, correction: false };
+    var updated = mergeObjects_(job, { status: target, terminalState: {
+      history: (terminal.history || []).concat([finished]), financialReview: terminal.financialReview
+    } });
+    writeBookingStatus_(updated);
+    saveJobRecord_(updated);
+    var persisted = getExistingJobRecord_(payload);
+    if (persisted.status !== target || !persisted.terminalState || persisted.terminalState.pending ||
+        !persisted.terminalState.history || persisted.terminalState.history.length !== updated.terminalState.history.length) {
+      throw new Error("Terminal status save is uncertain; reload and retry.");
+    }
+    return persisted;
+  } finally { lock.releaseLock(); }
+}
+
 function getExistingJobRecord_(payload) {
   var mergedJobs = listJobs_();
   var target = mergedJobs.filter(function(job) {
@@ -648,6 +799,55 @@ function getExistingJobRecord_(payload) {
   }
 
   return target;
+}
+
+function updateCommunication_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var job = getExistingJobRecord_(payload);
+    assertNoPendingTerminal_(job);
+    if (!job.requestId || !payload.requestId || job.requestId !== payload.requestId) throw new Error("Communication requires an exact Request ID.");
+    var state = job.communications && typeof job.communications === "object" ? job.communications : {};
+    var history = Array.isArray(state.history) ? state.history : [];
+    if (history.length > 100) throw new Error("Communication history needs review.");
+    if (payload.operation === "approve") {
+      if (payload.policyConfirmed !== true) throw new Error("Communication policy check is required.");
+      var permitted = {
+        QUOTE_DEPOSIT: ["DEPOSIT_SENT", "CONFIRMED"], CONFIRMATION: ["CONFIRMED"],
+        RESCHEDULE: ["CONFIRMED"], COMPLETION_BALANCE: ["DONE"], CANCELLATION: ["CANCELLED"], LOST_CLOSURE: ["LOST"]
+      };
+      if (permitted[payload.kind].indexOf(job.status) === -1) throw new Error("Communication is unavailable for this booking status.");
+      var contact = payload.channel === "EMAIL" ? job.email : job.phone;
+      if (payload.channel === "EMAIL" ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(contact || "")) : !/^\+?[0-9() .-]{7,25}$/.test(String(contact || ""))) {
+        throw new Error("Communication requires valid saved contact information.");
+      }
+      var snapshot = [payload.kind, payload.channel, payload.language, String(contact).trim().toLowerCase(),
+        job.status, job.preferredDate, job.preferredTime, job.quoteTotal, job.depositAmount, job.balanceDue,
+        job.squareBilling && job.squareBilling.publicUrl || job.depositLink || ""].join("|");
+      var fingerprint = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, snapshot));
+      var duplicate = history.some(function(item) { return item.fingerprint === fingerprint && item.status !== "FAILED"; });
+      if (duplicate) throw new Error("Communication already approved or recorded; inspect history before retrying.");
+      history.push({ id: Utilities.getUuid(), kind: payload.kind, channel: payload.channel,
+        language: payload.language, fingerprint: fingerprint, status: "PENDING_EXTERNAL",
+        approvedAt: new Date().toISOString(), resolvedAt: "" });
+    } else {
+      var entry = history.filter(function(item) { return item.id === payload.messageId; })[0];
+      if (!entry || entry.status !== "PENDING_EXTERNAL") throw new Error("Communication outcome already recorded or missing.");
+      entry.status = payload.deliveryStatus;
+      entry.resolvedAt = new Date().toISOString();
+    }
+    job.communications = { history: history };
+    saveJobRecord_(job);
+    var saved = getExistingJobRecord_(payload);
+    var expectedEntry = payload.operation === "approve" ? history[history.length - 1] : history.filter(function(item) { return item.id === payload.messageId; })[0];
+    var savedEntry = saved.communications && saved.communications.history && saved.communications.history.filter(function(item) { return item.id === expectedEntry.id; })[0];
+    if (!saved.communications || !Array.isArray(saved.communications.history) || saved.communications.history.length !== history.length ||
+        !savedEntry || savedEntry.status !== expectedEntry.status) {
+      throw new Error("Communication save is uncertain; reload before retrying.");
+    }
+    return saved;
+  } finally { lock.releaseLock(); }
 }
 
 function matchesPayload_(job, payload) {
@@ -938,7 +1138,7 @@ function normalizeField_(field, value) {
     return normalizeDateTimeField_(value);
   }
 
-  if (field === "serviceDetails" || field === "squareDepositEvidence" || field === "squareBilling") {
+  if (field === "serviceDetails" || field === "squareDepositEvidence" || field === "squareBilling" || field === "communications" || field === "terminalState") {
     return normalizeObjectField_(value);
   }
 
@@ -1436,7 +1636,7 @@ function serializeForSheet_(job, headers) {
     var field = findCanonicalField_(header);
     var value = field ? job[field] : "";
 
-    if (field === "serviceDetails" || field === "riskFlags" || field === "squareDepositEvidence" || field === "squareBilling") {
+    if (field === "serviceDetails" || field === "riskFlags" || field === "squareDepositEvidence" || field === "squareBilling" || field === "communications" || field === "terminalState") {
       return value && (Object.keys(value).length || value.length) ? JSON.stringify(value) : "";
     }
 
@@ -1555,6 +1755,10 @@ function validateDashboardPayload_(action, payload) {
     CONFIG.actions.confirmBooking,
     CONFIG.actions.completeJob,
     CONFIG.actions.updateBooking,
+    CONFIG.actions.communication,
+    CONFIG.actions.markLost,
+    CONFIG.actions.cancelBooking,
+    CONFIG.actions.correctTerminalReason,
   ];
   if (allowedActions.indexOf(action) === -1) {
     throw new Error("Unsupported action.");
@@ -1568,6 +1772,14 @@ function validateDashboardPayload_(action, payload) {
       allowedFields.push("invoiceId");
       if (typeof payload.invoiceId !== "string" || !/^[A-Za-z0-9_:-]{1,192}$/.test(payload.invoiceId)) throw new Error("Invalid invoice ID.");
     }
+  } else if ([CONFIG.actions.markLost, CONFIG.actions.cancelBooking, CONFIG.actions.correctTerminalReason].indexOf(action) !== -1) {
+    allowedFields.push("requestId", "reasonCode", "reasonNote");
+    if (!isValidDashboardId_(payload.requestId) || payload.jobId !== undefined) throw new Error("A valid Request ID is required.");
+    var reasons = action === CONFIG.actions.markLost ? ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "OTHER"] :
+      action === CONFIG.actions.cancelBooking ? ["CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"] :
+      ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"];
+    if (reasons.indexOf(payload.reasonCode) === -1 || typeof payload.reasonNote !== "string" ||
+        payload.reasonNote.trim().length < 5 || payload.reasonNote.length > 500 || /[\u0000-\u001f\u007f]/.test(payload.reasonNote)) throw new Error("Invalid terminal reason.");
   } else if (action === CONFIG.actions.verifyDeposit) {
     allowedFields.push("requestId", "paymentId");
     if (!isValidDashboardId_(payload.requestId) || typeof payload.paymentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(payload.paymentId)) {
@@ -1583,6 +1795,17 @@ function validateDashboardPayload_(action, payload) {
     }
     if (action === CONFIG.actions.completeJob) {
       allowedFields.push("actualDurationHours");
+    }
+    if (action === CONFIG.actions.communication) {
+      allowedFields.push("operation", "kind", "channel", "language", "messageId", "deliveryStatus", "policyConfirmed");
+      if (["approve", "resolve"].indexOf(payload.operation) === -1) throw new Error("Invalid communication operation.");
+      if (payload.operation === "approve") {
+        if (["QUOTE_DEPOSIT", "CONFIRMATION", "RESCHEDULE", "COMPLETION_BALANCE", "CANCELLATION", "LOST_CLOSURE"].indexOf(payload.kind) === -1 ||
+            ["EMAIL", "QUO"].indexOf(payload.channel) === -1 || ["en", "fr"].indexOf(payload.language) === -1 ||
+            payload.messageId !== undefined || payload.deliveryStatus !== undefined || payload.policyConfirmed !== true) throw new Error("Invalid communication approval.");
+      } else if (typeof payload.messageId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(payload.messageId) ||
+                 ["SENT", "FAILED"].indexOf(payload.deliveryStatus) === -1 ||
+                 payload.kind !== undefined || payload.channel !== undefined || payload.language !== undefined || payload.policyConfirmed !== undefined) throw new Error("Invalid communication outcome.");
     }
     if (!isValidDashboardId_(payload.jobId) && !isValidDashboardId_(payload.requestId)) {
       throw new Error("A valid job ID or request ID is required.");

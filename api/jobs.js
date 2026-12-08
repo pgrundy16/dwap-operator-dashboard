@@ -1,7 +1,7 @@
 import { validAppsScriptUrl } from "../server/appsScript.js";
 import { isAuthenticated, noStore, sameOrigin } from "../server/auth.js";
 
-const ACTIONS = new Set(["sendDeposit", "confirmBooking", "completeJob", "updateBooking", "verifyDeposit", "createBilling", "linkBilling", "reconcileBilling"]);
+const ACTIONS = new Set(["sendDeposit", "confirmBooking", "completeJob", "updateBooking", "verifyDeposit", "createBilling", "linkBilling", "reconcileBilling", "communication", "markLost", "cancelBooking", "correctTerminalReason"]);
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_IDENTIFIER_LENGTH = 128;
 const MAX_PAYMENT_LINK_LENGTH = 2048;
@@ -40,7 +40,11 @@ function validateActionPayload(body) {
   if (!ACTIONS.has(action)) return { error: "Unsupported action." };
 
   const billingAction = ["createBilling", "linkBilling", "reconcileBilling"].includes(action);
-  const allowed = billingAction
+  const allowed = action === "communication"
+    ? new Set(["action", "requestId", "operation", "kind", "channel", "language", "messageId", "deliveryStatus", "policyConfirmed"])
+    : ["markLost", "cancelBooking", "correctTerminalReason"].includes(action)
+    ? new Set(["action", "requestId", "reasonCode", "reasonNote"])
+    : billingAction
     ? new Set(action === "linkBilling" ? ["action", "requestId", "invoiceId"] : ["action", "requestId"])
     : action === "verifyDeposit"
     ? new Set(["action", "requestId", "paymentId"])
@@ -71,6 +75,30 @@ function validateActionPayload(body) {
       if (typeof body.invoiceId !== "string" || !/^[A-Za-z0-9_:-]{1,192}$/.test(body.invoiceId)) return { error: "Invalid invoice ID." };
       normalized.invoiceId = body.invoiceId;
     }
+  }
+
+  if (action === "communication") {
+    if (!isIdentifier(body.requestId)) return { error: "A valid Request ID is required." };
+    if (body.operation === "approve") {
+      if (!["QUOTE_DEPOSIT", "CONFIRMATION", "RESCHEDULE", "COMPLETION_BALANCE", "CANCELLATION", "LOST_CLOSURE"].includes(body.kind) ||
+          !["EMAIL", "QUO"].includes(body.channel) || !["en", "fr"].includes(body.language) ||
+          body.messageId !== undefined || body.deliveryStatus !== undefined || body.policyConfirmed !== true) return { error: "Invalid communication approval." };
+      Object.assign(normalized, { operation: body.operation, kind: body.kind, channel: body.channel, language: body.language, policyConfirmed: true });
+    } else if (body.operation === "resolve" && typeof body.messageId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(body.messageId) &&
+               ["SENT", "FAILED"].includes(body.deliveryStatus) && body.kind === undefined && body.channel === undefined && body.language === undefined && body.policyConfirmed === undefined) {
+      Object.assign(normalized, { operation: body.operation, messageId: body.messageId, deliveryStatus: body.deliveryStatus });
+    } else return { error: "Invalid communication outcome." };
+  }
+
+  if (["markLost", "cancelBooking", "correctTerminalReason"].includes(action)) {
+    const reasons = action === "markLost" ? ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "OTHER"] :
+      action === "cancelBooking" ? ["CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"] :
+      ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"];
+    if (!isIdentifier(body.requestId) || body.jobId !== undefined || !reasons.includes(body.reasonCode) ||
+        typeof body.reasonNote !== "string" || body.reasonNote.trim().length < 5 || body.reasonNote.length > 500 ||
+        /[\u0000-\u001f\u007f]/.test(body.reasonNote)) return { error: "Invalid terminal reason or Request ID." };
+    normalized.reasonCode = body.reasonCode;
+    normalized.reasonNote = body.reasonNote.trim();
   }
 
   if (action === "verifyDeposit") {
@@ -220,14 +248,16 @@ export default async function handler(req, res) {
       // upstream exceptions that might reveal spreadsheet or customer details.
       const calendarError = /^(?:Calendar (?:conflict:|requires |time is |event |has |synchronization )|Calendar for Jobs |Lead calendar |Lead event |Jobs event is saved|Jobs calendar event |Scheduled event |No calendar event |Cannot reschedule |Calendar updated but |Calendar or Sheet update failed|Booking edit failed and data rollback failed|Booking lifecycle update failed and rollback failed|Booking intake status rollback failed|Booking intake Request ID is missing or duplicated|Booking intake row was not found|Booking intake Sheet is missing|Duplicate Request ID in booking intake Sheet|The booking Sheet did not preserve|Booking Sheet schedule save failed)/.test(message)
         && message.length <= 450 ? message : null;
-      const lifecycleError = /^Cannot (?:record deposit|confirm booking|complete job|edit booking) from status [A-Z_]+\.$/.test(message) ? message : null;
+      const lifecycleError = /^Cannot (?:record deposit|confirm booking|complete job|edit booking|mark lost|cancel booking|correct terminal reason) from status [A-Z_]+\.$/.test(message) ? message : null;
       const notFoundError = message === "Job not found for request." ? message : null;
       const paymentError = /^Square deposit (?:is not configured for Sandbox|requires a recorded positive deposit|requires invoice reconciliation|requires a supported booking status|identity is missing or duplicated|payment cannot be replaced|lookup failed; retry verification|response was invalid|payment does not match this request|save could not be verified; reload and recheck)\.$/.test(message) ? message : null;
       const validationError = /^(Deposit cannot exceed quote\.|A quote is required before recording a deposit\.|Quote and deposit amounts are required\.|Balance due must equal quote total minus deposit amount\.|Explicit actual duration required\.|Record actual job duration before completion\.|Cannot reschedule a completed job\.|Balance may only be marked collected when the job is complete\.|Saved booking values could not be verified(?: after reloading the Sheet)?\.)$/.test(message) ? message : null;
       const billingError = /^Square billing (?:is not configured for Sandbox|requires one intake and Jobs identity|requires a recorded quote and supported status|requires a saved customer name and email|amounts are locked; reconcile the existing invoice|identity or amounts do not match|provider request failed; reload and retry|response is invalid|save is uncertain; reload and reconcile|creation needs manual recovery|invoice cannot be replaced|requires an associated invoice|has too many payments for automatic reconciliation|(?:standalone deposit|existing payment) needs invoice recovery)\.$/.test(message) ? message : null;
       const billingDiagnostic = /^Square billing provider request failed: (?:CREATE_CUSTOMER|CREATE_ORDER|CREATE_INVOICE|PUBLISH_INVOICE|GET_INVOICE|GET_ORDER|GET_PAYMENT|GET_REFUND|LIST_LOCATIONS|LIST_INVOICES|PROVIDER_REQUEST) \/ HTTP (?:[1-5]\d{2}|UNAVAILABLE) \/ (?:UNAUTHORIZED|ACCESS_TOKEN_EXPIRED|ACCESS_TOKEN_REVOKED|INSUFFICIENT_SCOPES|FORBIDDEN|NOT_FOUND|BAD_REQUEST|INVALID_VALUE|MISSING_REQUIRED_PARAMETER|INVALID_EMAIL_ADDRESS|INVALID_LOCATION|INVALID_LOCATION_ID|IDEMPOTENCY_KEY_REUSED|VERSION_MISMATCH|RATE_LIMITED|INTERNAL_SERVER_ERROR|SERVICE_UNAVAILABLE|PROVIDER_REJECTED|MALFORMED_RESPONSE|TRANSPORT_ERROR|SCRIPT_AUTHORIZATION_REQUIRED)\.$/.test(message) ? message : null;
-      const safeError = calendarError || lifecycleError || notFoundError || validationError || paymentError || billingError || billingDiagnostic;
-      const status = billingDiagnostic ? 502 : calendarError || lifecycleError || paymentError || billingError ? 409 : notFoundError ? 404 : validationError ? 400 : 502;
+      const communicationError = /^(?:Communication (?:requires an exact Request ID|policy check is required|is unavailable for this booking status|requires valid saved contact information|already approved or recorded; inspect history before retrying|outcome already recorded or missing|history needs review|save is uncertain; reload before retrying)\.|Invalid communication (?:operation|approval|outcome)\.)$/.test(message) ? message : null;
+      const terminalError = /^(?:Terminal (?:change requires an exact Request ID|history needs manual review|transition is pending; retry it before correction|transition is pending; retry it before other changes|history is missing; reconcile manually|reason save is uncertain; reload before retrying|calendar identity is missing; reconcile manually|intent save is uncertain; reload before retrying|intent is invalid; reconcile manually|transition is pending with another reason; retry the saved transition|status save is uncertain; reload and retry|status already recorded; use reason correction|calendar event does not match this Request ID; reconcile manually|calendar event is still active; retry the transition)\.|(?:Cancellation requires the saved Jobs calendar event ID|Lost lead requires the saved lead calendar event ID|Jobs calendar status could not be verified; retry cancellation|Jobs calendar status is ambiguous; reconcile manually)\.|Invalid terminal reason(?: for this status)?\.)$/.test(message) ? message : null;
+      const safeError = calendarError || lifecycleError || notFoundError || validationError || paymentError || billingError || billingDiagnostic || communicationError || terminalError;
+      const status = billingDiagnostic ? 502 : calendarError || lifecycleError || paymentError || billingError || terminalError || communicationError ? 409 : notFoundError ? 404 : validationError ? 400 : 502;
       return res.status(status).json({
         ok: false,
         error: safeError || "The job service rejected the request.",

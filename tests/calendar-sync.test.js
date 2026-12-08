@@ -47,6 +47,7 @@ function harness(options = {}) {
   let failCalendarLookup = false;
   let failCreateCount = 0;
   let failLeadDeleteCount = 0;
+  let failJobsDeleteCount = 0;
   let leadCancelled = false;
   let setTimeFailureCount = 0;
   let failRollbackMetadata = false;
@@ -80,6 +81,11 @@ function harness(options = {}) {
           state.description = value;
         },
         setLocation(value) { state.location = value; },
+        deleteEvent() {
+          if (failJobsDeleteCount > 0) { failJobsDeleteCount -= 1; throw new Error("jobs event deletion unavailable"); }
+          const index = events.findIndex(item => item.getId() === state.id);
+          if (index !== -1) events.splice(index, 1);
+        },
       };
       events.push(event);
       return event;
@@ -130,6 +136,7 @@ function harness(options = {}) {
     jobsCalendarId: options.missingCalendarId ? "" : "test-calendar",
   });
   context.leadEventStatus_ = () => !leadEvents.length ? "missing" : leadCancelled ? "cancelled" : "active";
+  context.jobsEventStatus_ = id => events.some(event => event.getId() === id) ? "active" : "cancelled";
   context.getExistingJobRecord_ = (payload = {}) => {
     readCalls += 1;
     if (readCalls === failReadbackAt) throw new Error("Simulated Sheet readback failure");
@@ -172,6 +179,7 @@ function harness(options = {}) {
     failCalendarLookup: () => { failCalendarLookup = true; },
     failNextCreate: () => { failCreateCount += 1; },
     failNextLeadDelete: () => { failLeadDeleteCount += 1; },
+    failNextJobsDelete: () => { failJobsDeleteCount += 1; },
     markLeadCancelled: () => { leadCancelled = true; },
     failSetTimeCalls: (count) => { setTimeFailureCount = count; },
     failRollbackMetadata: () => { failRollbackMetadata = true; },
@@ -180,6 +188,73 @@ function harness(options = {}) {
 }
 
 const key = { jobId: "JOB-100", requestId: "REQ-100" };
+
+test("lost lead releases lead event, preserves history and rejects reactivation", () => {
+  const h = harness({ status: "NEW" });
+  const payload = { action: "markLost", requestId: "REQ-100", reasonCode: "PRICE", reasonNote: "Quote declined" };
+  const first = h.context.updateTerminalState_(payload);
+  assert.equal(first.status, "LOST");
+  assert.equal(h.getIntakeStatus(), "LOST");
+  assert.equal(h.leadEvents.length, 0);
+  assert.equal(first.leadCalendarEventId, "lead-event-1");
+  assert.equal(first.terminalState.history.length, 1);
+  assert.equal(h.context.updateTerminalState_(payload).terminalState.history.length, 1);
+  assert.throws(() => h.context.confirmBooking_(key), /Cannot confirm booking/);
+  assert.throws(() => h.context.updateBooking_({ ...key, preferredTime: "12:00" }), /Cannot edit booking/);
+  assert.throws(() => h.context.updateTerminalState_({ action: "correctTerminalReason", requestId: "REQ-100", reasonCode: "WEATHER", reasonNote: "Wrong category" }), /Invalid terminal reason/);
+  const corrected = h.context.updateTerminalState_({ action: "correctTerminalReason", requestId: "REQ-100", reasonCode: "SCHEDULE", reasonNote: "Requested date unavailable" });
+  assert.equal(corrected.terminalState.history.length, 2);
+  assert.equal(corrected.status, "LOST");
+});
+
+test("lost transition retries after lead deletion or final Sheet failure", () => {
+  const payload = { action: "markLost", requestId: "REQ-100", reasonCode: "NO_RESPONSE", reasonNote: "Three follow-ups unanswered" };
+  const deletion = harness({ status: "NEW" });
+  deletion.failNextLeadDelete();
+  assert.throws(() => deletion.context.updateTerminalState_(payload), /lead event deletion unavailable/);
+  assert.equal(deletion.getRecord().terminalState.pending.target, "LOST");
+  assert.equal(deletion.getRecord().status, "NEW");
+  assert.equal(deletion.context.updateTerminalState_(payload).status, "LOST");
+  const saved = harness({ status: "NEW" });
+  saved.failSaveAtCall(2);
+  assert.throws(() => saved.context.updateTerminalState_(payload), /Simulated final Sheet failure/);
+  assert.equal(saved.leadEvents.length, 0);
+  assert.equal(saved.getRecord().terminalState.pending.target, "LOST");
+  assert.equal(saved.context.updateTerminalState_(payload).status, "LOST");
+});
+
+test("lost lead removes a staged Jobs event from a failed confirmation", () => {
+  const h = harness();
+  h.failNextLeadDelete();
+  assert.throws(() => h.context.confirmBooking_(key), /lead calendar event could not be removed/);
+  assert.equal(h.events.length, 1);
+  assert.equal(h.getRecord().status, "DEPOSIT_SENT");
+  const result = h.context.updateTerminalState_({ action: "markLost", requestId: "REQ-100", reasonCode: "SCHEDULE", reasonNote: "No available date" });
+  assert.equal(result.status, "LOST");
+  assert.equal(h.events.length, 0);
+  assert.equal(h.leadEvents.length, 0);
+  assert.equal(result.calendarEventId, "event-1");
+});
+
+test("cancelled confirmed booking releases Jobs capacity and retains financial review", () => {
+  const h = harness();
+  h.context.confirmBooking_(key);
+  const before = h.getRecord();
+  h.setRecord({ ...before, squareBilling: { invoiceId: "INV-1", cardPaidCents: 10000, checkedAt: "2026-11-05T15:00:00Z" } });
+  h.failNextJobsDelete();
+  const payload = { action: "cancelBooking", requestId: "REQ-100", reasonCode: "CUSTOMER_REQUEST", reasonNote: "Customer requested cancellation" };
+  assert.throws(() => h.context.updateTerminalState_(payload), /jobs event deletion unavailable/);
+  assert.equal(h.getRecord().terminalState.pending.target, "CANCELLED");
+  assert.equal(h.events.length, 1);
+  const result = h.context.updateTerminalState_(payload);
+  assert.equal(result.status, "CANCELLED");
+  assert.equal(h.events.length, 0);
+  assert.equal(h.getIntakeStatus(), "CANCELLED");
+  assert.equal(result.calendarEventId, before.calendarEventId);
+  assert.equal(result.terminalState.financialReview.invoiceReviewRequired, true);
+  assert.equal(result.terminalState.financialReview.refundReviewRequired, true);
+  assert.throws(() => h.context.confirmBooking_(key), /Cannot confirm booking/);
+});
 
 test("confirmation creates a Toronto-timed Jobs event, persists its ID, and is idempotent", () => {
   const h = harness();
