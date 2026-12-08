@@ -11,16 +11,55 @@ function squareId_(value) {
 }
 
 function squareRead_(config, path, body) {
+  var operation = "PROVIDER_REQUEST";
+  if (body !== undefined) {
+    operation = path === "customers" ? "CREATE_CUSTOMER" : path === "orders" ? "CREATE_ORDER" : path === "invoices" ? "CREATE_INVOICE" : /\/publish$/.test(path) ? "PUBLISH_INVOICE" : operation;
+  } else {
+    operation = path === "locations" ? "LIST_LOCATIONS" : path.indexOf("invoices/") === 0 ? "GET_INVOICE" : path.indexOf("orders/") === 0 ? "GET_ORDER" : path.indexOf("payments/") === 0 ? "GET_PAYMENT" : path.indexOf("refunds/") === 0 ? "GET_REFUND" : operation;
+  }
+  var status = "UNAVAILABLE", code = "TRANSPORT_ERROR";
   try {
     var options = { method: body === undefined ? "get" : "post", muteHttpExceptions: true, followRedirects: false,
       headers: { Authorization: "Bearer " + config.token, "Square-Version": "2026-11-18", Accept: "application/json" } };
     if (body !== undefined) { options.contentType = "application/json"; options.payload = JSON.stringify(body); }
     var response = UrlFetchApp.fetch("https://connect.squareupsandbox.com/v2/" + path, options);
-    if (response.getResponseCode() < 200 || response.getResponseCode() >= 300) throw new Error("provider");
-    var data = JSON.parse(response.getContentText());
-    if (!data || typeof data !== "object" || data.errors) throw new Error("provider");
+    var responseStatus = response.getResponseCode();
+    if (Number.isInteger(responseStatus) && responseStatus >= 100 && responseStatus <= 599) status = responseStatus;
+    var data;
+    try { data = JSON.parse(response.getContentText()); }
+    catch (error) { code = "MALFORMED_RESPONSE"; throw new Error("provider"); }
+    if (status === "UNAVAILABLE" || status < 200 || status >= 300 || (data && data.errors)) {
+      // Never echo Square detail/field values, raw bodies, URLs or exceptions.
+      var providerCode = data && Array.isArray(data.errors) && data.errors[0] && data.errors[0].code;
+      var safeCodes = ["UNAUTHORIZED", "ACCESS_TOKEN_EXPIRED", "ACCESS_TOKEN_REVOKED", "INSUFFICIENT_SCOPES", "FORBIDDEN", "NOT_FOUND", "BAD_REQUEST", "INVALID_VALUE", "MISSING_REQUIRED_PARAMETER", "INVALID_EMAIL_ADDRESS", "INVALID_LOCATION", "INVALID_LOCATION_ID", "IDEMPOTENCY_KEY_REUSED", "VERSION_MISMATCH", "RATE_LIMITED", "INTERNAL_SERVER_ERROR", "SERVICE_UNAVAILABLE"];
+      code = safeCodes.indexOf(providerCode) !== -1 ? providerCode : "PROVIDER_REJECTED";
+      throw new Error("provider");
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) { code = "MALFORMED_RESPONSE"; throw new Error("provider"); }
     return data;
-  } catch (error) { throw new Error("Square billing provider request failed; reload and retry."); }
+  } catch (error) {
+    if (status === "UNAVAILABLE" && /(?:required permissions|authorization is required|permission to call.*(?:UrlFetchApp|fetch))/i.test(String(error.message || ""))) code = "SCRIPT_AUTHORIZATION_REQUIRED";
+    throw new Error("Square billing provider request failed: " + operation + " / HTTP " + status + " / " + code + ".");
+  }
+}
+
+// Run manually from the Apps Script editor. No customer/invoice/payment writes.
+function diagnoseSquareSandboxConnection() {
+  var result;
+  try {
+    var config = squareConfig_();
+    var data = squareRead_(config, "locations");
+    if (!Array.isArray(data.locations)) throw new Error("Square billing response is invalid.");
+    var location = data.locations.filter(function(item) { return item.id === config.locationId; })[0];
+    result = { ok: Boolean(location && location.currency === "CAD" && location.country === "CA"),
+      squareReached: true, configuredLocationFound: Boolean(location),
+      canadianCadLocation: Boolean(location && location.currency === "CAD" && location.country === "CA") };
+  } catch (error) {
+    result = { ok: false, error: /^Square billing (?:provider request failed:|is not configured for Sandbox\.|response is invalid\.)/.test(error.message) ? error.message : "Square connection check failed." };
+  }
+  // Deliberately omit all tokens, IDs, contacts, paths and raw provider responses.
+  Logger.log(JSON.stringify(result));
+  return result;
 }
 
 function billingJob_(requestId) {

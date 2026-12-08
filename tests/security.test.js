@@ -423,3 +423,17 @@ test("CAD display keeps cents when present", () => {
   assert.match(formatCurrency(1234.56), /1,234\.56/);
   assert.match(formatCurrency(1200), /1,200/);
 });
+
+test("gateway exposes allowlisted billing diagnostics while hiding arbitrary provider details", async () => {
+  const login = response();
+  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  const cookie = login.headers["set-cookie"].split(";")[0];
+  const safe = "Square billing provider request failed: CREATE_INVOICE / HTTP 400 / BAD_REQUEST.";
+  for (const error of [safe, safe.replace("BAD_REQUEST", "PRIVATE_SECRET"), safe + " private customer details", safe.replace("CREATE_INVOICE", "GET_PRIVATE_CUSTOMER")]) {
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: false, error }) });
+    const res = response();
+    await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body: { action: "createBilling", requestId: "REQ-1" } }, res);
+    assert.equal(res.code, 502);
+    assert.equal(res.body.error, error === safe ? safe : "The job service rejected the request.");
+  }
+});

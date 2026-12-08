@@ -348,3 +348,59 @@ test("independently appended billing columns survive later booking saves without
   assert.equal(h.context.billingJob_("REQ-1").squareBilling.invoiceId, "inv:INVOICE-1");
   assert.equal(h.context.billingJob_("REQ-1").operatorNotes, "Synthetic note after billing");
 });
+
+test("provider rejection reports the creation stage, HTTP status and safe code without leaking provider details", () => {
+  for (const [path, operation] of [["customers", "CREATE_CUSTOMER"], ["orders", "CREATE_ORDER"], ["invoices", "CREATE_INVOICE"], ["invoices/inv:INVOICE-1/publish", "PUBLISH_INVOICE"]]) {
+    const h = billingHarness(), respond = h.state.respond;
+    h.state.respond = (url, options) => decodeURIComponent(url.split("/v2/")[1]) === path
+      ? { getResponseCode: () => 403, getContentText: () => JSON.stringify({ errors: [{ code: "INSUFFICIENT_SCOPES", detail: "private-token-and-customer@example.invalid", field: "private-field" }] }) }
+      : respond(url, options);
+    const result = h.action();
+    assert.equal(result.error, `Square billing provider request failed: ${operation} / HTTP 403 / INSUFFICIENT_SCOPES.`);
+    assert.equal(h.context.billingJob_("REQ-1").squareBilling.lastError, result.error);
+    assert.equal(JSON.stringify(result).includes("private"), false);
+    assert.equal(h.state.acquired, h.state.released);
+  }
+});
+
+test("unknown provider errors, malformed bodies and script/network exceptions yield only bounded diagnostics", () => {
+  for (const [respond, expected] of [
+    [() => ({ getResponseCode: () => 400, getContentText: () => JSON.stringify({ errors: [{ code: "PRIVATE_SECRET", detail: "private customer" }] }) }), "HTTP 400 / PROVIDER_REJECTED"],
+    [() => ({ getResponseCode: () => 500, getContentText: () => "private html response" }), "HTTP 500 / MALFORMED_RESPONSE"],
+    [() => { throw Error("private authorization exception and credential"); }, "HTTP UNAVAILABLE / TRANSPORT_ERROR"],
+  ]) {
+    const h = billingHarness(); h.state.respond = respond;
+    const result = h.action();
+    assert.equal(result.error, `Square billing provider request failed: CREATE_CUSTOMER / ${expected}.`);
+    assert.equal(JSON.stringify(result).includes("private"), false);
+    assert.equal(JSON.stringify(result).includes("PRIVATE_SECRET"), false);
+  }
+});
+
+test("read-only connection diagnostic checks the configured Canadian location and never logs tokens or provider IDs", () => {
+  for (const locationFound of [true, false]) {
+    const h = billingHarness(), logs = [];
+    h.context.Logger = { log: message => logs.push(message) };
+    h.context.UrlFetchApp.fetch = (url, options) => {
+      assert.equal(url, "https://connect.squareupsandbox.com/v2/locations");
+      assert.equal(options.method, "get");
+      return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ locations: [{ id: locationFound ? "LOCATION-1" : "OTHER", merchant_id: "PRIVATE-MERCHANT", currency: "CAD", country: "CA" }] }) };
+    };
+    const before = JSON.stringify(h.sheets);
+    const result = h.context.diagnoseSquareSandboxConnection();
+    assert.equal(result.ok, locationFound);
+    assert.equal(result.squareReached, true);
+    assert.equal(result.configuredLocationFound, locationFound);
+    assert.equal(JSON.stringify(h.sheets), before);
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].includes("PRIVATE-MERCHANT"), false);
+    assert.equal(logs[0].includes("LOCATION-1"), false);
+    assert.equal(logs[0].includes(h.properties.SQUARE_SANDBOX_ACCESS_TOKEN), false);
+  }
+  const h = billingHarness(), logs = [];
+  h.context.Logger = { log: value => logs.push(value) };
+  h.context.UrlFetchApp.fetch = () => { throw Error("You do not have permission to call UrlFetchApp.fetch. Required permissions: private diagnostic information"); };
+  const result = h.context.diagnoseSquareSandboxConnection();
+  assert.equal(result.error, "Square billing provider request failed: LIST_LOCATIONS / HTTP UNAVAILABLE / SCRIPT_AUTHORIZATION_REQUIRED.");
+  assert.equal(logs[0].includes("private diagnostic"), false);
+});
