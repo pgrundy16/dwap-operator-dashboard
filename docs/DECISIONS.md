@@ -1,5 +1,7 @@
 # Architectural decisions
 
+**Proposed multi-operator architecture, pending approval.** Use provider-hosted individual login, a private same-origin session and current scoped grants at each protected action. Auth0 is the conditional recommendation. The operator must approve provider, visibility and operating policy before migration. [Alternatives, gates and rollout](m6.5/IDENTITY.md)
+
 These records capture decisions reflected in source or documented plans. Proposed implementations belong in the [roadmap](ROADMAP.md) until chosen.
 
 | Decision and status | Rationale and trade-offs | Affected systems and reference |

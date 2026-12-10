@@ -1,5 +1,11 @@
 # DWAP Dashboard handoff
 
+## Subsection 4.3 multi-operator planning — December 10, 2026
+
+The [identity plan](m6.5/IDENTITY.md) covers the requested M6.5.6 subsection. The branch tracks identity under .7. Source reviewed at ff9c9d8, application baseline 80cdb7d. Hosted Auth0 is the conditional recommendation. No identity implementation, deployment or acceptance has occurred.
+
+**Next action.** Operator records provider, workbook visibility, role, recovery, revocation and operating decisions in gate 0. Historical credential review and M6 release remediation below remain urgent. After accepted M6 reconciliation and harness/record-identity dependencies, Sol High starts with the authorization matrix fixtures and private schema constraints. [Tracker](m6.5/PROGRESS.md)
+
 ## M6.5.7 security assessment — December 10, 2026
 
 Application revision `80cdb7d` and local history reviewed at hardening revision `33c856f`. [Security assessment and package specifications](m6.5/SECURITY.md) complete. Local tests passed 129/129, the dashboard bundle excluded the synthetic server-secret markers, and both dependency checks reported zero known advisories. External configuration, historical revocation and deployed controls await operator evidence.
