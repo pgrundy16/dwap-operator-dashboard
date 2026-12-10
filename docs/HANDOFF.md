@@ -1,5 +1,11 @@
 # DWAP Dashboard handoff
 
+## M6.5.7 security assessment — December 10, 2026
+
+Application revision `80cdb7d` and local history reviewed at hardening revision `33c856f`. [Security assessment and package specifications](m6.5/SECURITY.md) complete. Local tests passed 129/129, the dashboard bundle excluded the synthetic server-secret markers, and both dependency checks reported zero known advisories. External configuration, historical revocation and deployed controls await operator evidence.
+
+**Next action:** The operator checks the historical dashboard and intake credentials immediately and rotates any exposed material without retirement evidence. The M6 owner addresses the four integrity findings in the [separate release report](m6.5/M6-SECURITY.md) and records matched isolated acceptance before merge. Continue M6.5 with the .2 harness after the M6 gate, using the [tracker](m6.5/PROGRESS.md).
+
 ## M6.5.1 assessment — December 10, 2026
 
 The [architecture inventory](m6.5/INVENTORY.md) and work specifications cover M6.5.2–11. The [M6 release finding](m6.5/M6-IDENTITY.md) requires owner disposition before M6 release. Next, address the Request ID collision on the M6 release path and verify it alongside the remaining isolated acceptance. Resume M6.5 implementation with the .2 test harness. The assessment changed documentation only.
