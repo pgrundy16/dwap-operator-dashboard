@@ -26,3 +26,6 @@ dist/
 
 # Generated review files (copy approved, sanitized fixtures into test-fixtures/)
 outputs/
+
+# Local Square webhook payloads can contain customer and account data
+private/square-webhooks/

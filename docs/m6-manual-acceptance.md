@@ -1,4 +1,52 @@
-# Outstanding manual acceptance: M0–M6
+# M0–M6 execution runbook
+
+
+## Environment acceptance — operator confirmed
+
+On December 8, 2026, the operator confirmed PASS for all environment checks below. Unrestricted public-link access is explicitly accepted for this synthetic-only workbook. No sharing change is required.
+
+Verified candidate Previews:
+- Booking form: https://dwap-operator-dashboard-h1qsjj9vs-p-hlo.vercel.app
+- Dashboard: https://dwap-operator-dashboard-mgxp-inuq6ddyc-p-hlo.vercel.app
+- Test Apps Script: https://script.google.com/home/projects/1CvWW1rT3Ak_Vc3wPQHr2OvgbbgjlDFe7h-o7PDAUcbY8pRPMVw4XskCK/settings
+- Test workbook: https://docs.google.com/spreadsheets/d/1pgFbZDT0StJYN0jz87NY3Pzh5nUTSN9C/edit
+
+Confirmed: both Previews' deployed commit; active isolated Apps Script Version 13 and endpoint; isolated workbook, lead/Jobs calendars and permissions; synthetic-only workbook contents and accepted sharing; Toronto timezone; Square Sandbox merchant/location and isolated webhook with paired credentials; controlled email/Quo destinations, approved sender/contact, communication preferences and required wording; and baseline synthetic rows/events/provider resources/communication history. Workbook UI's Excel-format label is not by itself a failure. Existing authenticated deployed Jobs read succeeded. No resource conversion or repointing is required absent a demonstrated runtime failure.
+
+Independent source-equivalence gap: Vercel API confirms the two Preview deployments are READY at candidate `c69a75d27f9212f534cc4e46fdb7d2921f76e59d`. Version 13 and its endpoint are operator-confirmed, but available direct tools do not expose the active Apps Script source or the masked Vercel endpoint value. Compare deployed `Code.gs`, `Billing.gs`, `appsscript.json` and endpoint to the candidate when a source export/API is available. Do not share token or URL credential values.
+
+## Evidence reuse decision
+
+Keep M4–M5 historical user-reported passes; no need to repeat their normal quote, identity, reschedule, completion or sign-in scenarios independently. Include them once in the new full lifecycle because the backend deployment and workbook correspondence have not been certified. Failure/DST/default-colour/permission tests never had deployed passes and remain outstanding. Comparing `9f0515a` to `c69a75d` shows unchanged Square webhook gateway but changed billing eligibility for terminal status and pending-terminal guards. Preserve reported normal billing/refund/remittance/NOT_REQUIRED results as historical revision-unmatched evidence; newly test terminal reconciliation and pending-terminal exclusion. Exact historical Square deployment identity is still unknown; do not label those current-candidate passes. Communication and terminal workflows have no prior live acceptance.
+
+The following coverage inventory remains pending. It is not an instruction to execute all items manually: agent verifies available state after each batch, and prepares subsequent exact clicks only after the environment gate passes. No production resources may be accessed.
+
+## Batch 1 supported lifecycle sequence and message inventory
+
+Use separate fresh synthetic Request IDs for each branch. The normal path is `NEW` → `DEPOSIT_SENT` → `CONFIRMED` → `DONE`. From `NEW` or `DEPOSIT_SENT`, the supported terminal branch is `LOST`; from `CONFIRMED`, the supported terminal branch is `CANCELLED`. `LOST` and `CANCELLED` are terminal; only a reason correction is allowed at the same terminal status. A returning customer must enter through intake with a new Request ID. Square reconciliation can continue for an associated invoice after terminal status; it does not reopen the job. Payments/refunds remain manual Sandbox actions, and neither terminal action automatically refunds, cancels an invoice, or messages a customer.
+
+The confirmation path transfers the booking from its lead-calendar event to one Jobs-calendar event; retain distinct event identities. Completion changes the existing Jobs event. LOST releases lead-calendar capacity; CANCELLED releases Jobs-calendar capacity. At each transition, refresh and compare dashboard, intake row, Jobs row, Calendar and Square by Request ID.
+
+The six supported manual message types and status gates are:
+
+| Message type | Allowed status | Preview fields to inspect |
+| --- | --- | --- |
+| `QUOTE_DEPOSIT` | `DEPOSIT_SENT`, `CONFIRMED` | Quote, deposit, expected balance, payment link |
+| `CONFIRMATION` | `CONFIRMED` | Toronto appointment date/time, Request ID |
+| `RESCHEDULE` | `CONFIRMED` | Updated Toronto appointment date/time, Request ID |
+| `COMPLETION_BALANCE` | `DONE` | Recorded balance and payment link if present |
+| `CANCELLATION` | `CANCELLED` | Request ID and separate refund follow-up wording |
+| `LOST_CLOSURE` | `LOST` | Request ID and recontact wording |
+
+Each type supports English and French, via controlled test email or Quo manual copy. Check recipient, facts, contact preference/permission, approved business contact details and required unsubscribe/footer wording before external send. Approval persists as `PENDING_EXTERNAL`; no message is sent automatically. `SENT` records operator attestation, not provider-verified delivery. Check and record actual external delivery separately where available.
+
+## Batch 1 results — operator reported
+
+The operator reports the M6-TEST-A lifecycle through DONE passed, including intake row/lead event creation, permitted edit persistence, $200 quote/$50 deposit, one durable invoice and payment link, $50/$150 invoice schedule, actual $50 deposit and $150 balance evidence, one approved and manually sent email, confirmation/calendar transfer, reschedule/duration update, completion, and refreshed cross-system comparison. The Request ID is retained privately. Detailed criterion mapping and limits are in the [acceptance ledger](m6-acceptance-ledger.md).
+
+The two-tab operations were manual close-together attempts; they do not prove simultaneous server execution. Reported errors occurred after state persisted. One communication error explicitly says the outcome was already recorded or missing, consistent with the Apps Script duplicate outcome guard. The job-cycle error was reported with a blank message, so its specific server response and exact action are unknown. Local UI recovery now reloads persisted state after errors and clears the error only when the requested outcome is verified; it otherwise keeps a readable error and refreshed state. No deployed behavior is claimed for this local fix.
+
+Batch 1 does not supply observations for declined/partial payments, webhook replay/recovery, quote locking after invoice intent, terminal LOST/CANCELLED paths and their messages, Quo handoff, failed-message retry, invalid/denied boundary requests, or responsive/accessibility checks. Two-tab technical contention remains Batch 5.
 
 Use isolated Vercel Preview, Apps Script, workbook, lead/Jobs calendars, Square Sandbox and test-controlled email/Quo destinations. Use synthetic customer data only. Record PASS, FAIL or BLOCKED, test date, Request ID privately, and deployed Vercel/Apps Script revisions. Never put credentials, real contact/payment details or raw provider payloads into shared evidence. **Do not repeat checks marked already reported below** unless the deployed revision changed or the original result is contradicted.
 
@@ -9,29 +57,29 @@ Use isolated Vercel Preview, Apps Script, workbook, lead/Jobs calendars, Square 
 
 ## Setup and revision record
 
-- [ ] Identify isolated Preview URL, Apps Script deployment and test workbook/calendar IDs privately. Confirm no production integration is connected.
-- [ ] Deploy one matching reviewed source revision (`api`, `Code.gs`, `Billing.gs`, manifest and frontend); record Vercel deployment and Apps Script version IDs.
-- [ ] Confirm Sandbox merchant/location and webhook URL/token pairing. Confirm test-controlled email and Quo destinations, consent/preference source, approved sender/contact and any required unsubscribe wording before a test send.
-- [ ] Capture baseline synthetic row/status, lead and Jobs event IDs, Square resource counts, communication history and both calendars before exercising writes.
+- [x] Identify isolated Preview URL, Apps Script deployment and test workbook/calendar IDs privately. Confirm no production integration is connected. — operator confirmed in environment acceptance.
+- [ ] Deploy one matching reviewed source revision (`api`, `Code.gs`, `Billing.gs`, manifest and frontend); record Vercel deployment and Apps Script version IDs. — Vercel candidate SHA is confirmed; active Apps Script Version 13 source equivalence is still blocked at E06.
+- [x] Confirm Sandbox merchant/location and webhook URL/token pairing. Confirm test-controlled email and Quo destinations, consent/preference source, approved sender/contact and any required unsubscribe wording before a test send. — operator confirmed in environment acceptance.
+- [x] Capture baseline synthetic row/status, lead and Jobs event IDs, Square resource counts, communication history and both calendars before exercising writes. — operator confirmed in environment acceptance.
 
 ## M0–M3 intake and protection — outstanding only
 
-- [ ] From the isolated synthetic booking form, submit one booking. Compare returned Request ID, one intake row, one lead event and dashboard `NEW` state. Verify the complete deployed form → configured intake service → Sheet → dashboard path. Prior observed lead-intake evidence alone does not certify the current deployed chain.
+- [x] From the isolated synthetic booking form, submit one booking. Compare returned Request ID, one intake row, one lead event and dashboard `NEW` state. Verify the complete deployed form → configured intake service → Sheet → dashboard path. — Batch 1 operator report; Request ID is retained privately.
 - [ ] Confirm the demo route makes no jobs/session calls and all mutation controls remain disabled. No real customer/employee data or secrets appear in repository changes, shared logs or screenshots. Historical credential rotation/revocation and deployment retirement remain an M0 owner check only if still applicable.
 
 ## M6 3.1 billing and payment verification — reported subset excluded
 
-- [ ] On a fresh synthetic `DEPOSIT_SENT` request, approve invoice creation; repeat from two tabs. Verify one Square customer/order/invoice/link per Request ID, durable IDs after refresh and no lifecycle/Calendar/operator-flag changes.
-- [ ] Verify invoice schedule and card evidence through deposit-only then balance paid. Attempt a declined card and partial payment if supported; neither may overstate verified funds. Any supported state lacking prior evidence stays untested.
+- [x] On a fresh synthetic `DEPOSIT_SENT` request, approve invoice creation; repeat from two tabs. Verify one Square customer/order/invoice/link per Request ID, durable IDs after refresh and no lifecycle/Calendar/operator-flag changes. — Batch 1 observed one durable resource set; manual tab attempts do not prove server concurrency.
+- [ ] Verify invoice schedule and card evidence through deposit-only then balance paid. Attempt a declined card and partial payment if supported; neither may overstate verified funds. Any supported state lacking prior evidence stays untested. — deposit and balance path PASS in Batch 1; only declined/partial cases remain if supported.
 - [ ] Deliver a genuine Sandbox webhook, replay the same event, then deliver an older event after newer state. Confirm dedupe and current-state reconciliation. Exercise a retryable webhook failure and recovery using the same event ID. Do not repeat reported cancellation/refund/remittance outcomes if the same deployed revision is confirmed.
 - [ ] With a frozen invoice intent, try quote/deposit edits through the dashboard and authenticated server boundary. Confirm both reject changes. Verify permitted nonfinancial edits. Reconcile a late refund on an archived DONE request if not covered by the reported refund run.
-- [ ] Compare Square, Jobs evidence, intake row, dashboard and Calendar after refresh. Confirm provider failures, uncertain saves and invalid/denied requests show no false success or unintended side effects.
+- [ ] Compare Square, Jobs evidence, intake row, dashboard and Calendar after refresh. Confirm provider failures, uncertain saves and invalid/denied requests show no false success or unintended side effects. — normal path comparison PASS in Batch 1; failure/denied cases remain.
 
 ## M6 3.2 manually approved communication — no live result reported
 
-- [ ] For each supported status-appropriate message type, preview English and French content. Check recipient/destination, date/time, amounts and payment link. Check approved sender/contact and any legally required content under the owner-approved policy.
-- [ ] Approve one test-controlled email and one Quo message; verify approval persists as pending before opening/copying, and neither sends automatically. Send manually and mark the outcome. Compare external conversation/delivery evidence to dashboard history without recording private content in shared notes.
-- [ ] Repeat approval in two tabs; confirm duplicate is blocked. Reload a pending item and inspect external account before resolving. Exercise a confirmed failed delivery, record FAILED, retry once, and record the final outcome. Confirm sent or pending entries cannot be resent as duplicates.
+- [ ] For each supported status-appropriate message type, preview English and French content. Check recipient/destination, date/time, amounts and payment link. Check approved sender/contact and any legally required content under the owner-approved policy. — Batch 1 PASS for types eligible on the DONE path; cancellation and lost closure remain for their terminal paths.
+- [ ] Approve one test-controlled email and one Quo message; verify approval persists as pending before opening/copying, and neither sends automatically. Send manually and mark the outcome. Compare external conversation/delivery evidence to dashboard history without recording private content in shared notes. — email PASS; one Quo observation remains.
+- [ ] Repeat approval in two tabs; confirm duplicate is blocked. Reload a pending item and inspect external account before resolving. Exercise a confirmed failed delivery, record FAILED, retry once, and record the final outcome. Confirm sent or pending entries cannot be resent as duplicates. — Batch 1 observed duplicate outcome rejection, not duplicate approval; reload/pending and FAILED retry observations remain. Server contention is Batch 5.
 - [ ] Check cancellation and lost-lead closure messages only after their respective terminal state. Confirm `SENT` is an operator attestation; record actual provider delivery separately if the provider exposes it.
 
 ## M6 3.3 LOST/CANCELLED terminal workflow — no live result reported
@@ -44,10 +92,10 @@ Use isolated Vercel Preview, Apps Script, workbook, lead/Jobs calendars, Square 
 
 ## M6 3.4 full-path regression and recovery
 
-- [ ] Trace one new synthetic Request ID through intake, editing, quote/deposit, manual message approval, Square verification, confirmation, calendar transfer, reschedule/duration change, completion, balance reconciliation and communication history. Refresh between stages and compare all systems by Request ID.
+- [x] Trace one new synthetic Request ID through intake, editing, quote/deposit, manual message approval, Square verification, confirmation, calendar transfer, reschedule/duration change, completion, balance reconciliation and communication history. Refresh between stages and compare all systems by Request ID. — Batch 1 operator report; separate terminal paths remain below.
 - [ ] Trace separate synthetic requests through LOST and CANCELLED, including applicable provider refund/payment reconciliation and optional manual customer communication.
 - [ ] Exercise unauthenticated, expired-session, foreign-origin, malformed and extra-field requests at the Vercel boundary; exercise invalid token/fields directly at Apps Script. Confirm no provider, Sheet, Calendar or messaging side effects.
-- [ ] Exercise repeated actions and two-tab contention for confirmation, billing, reconciliation, communication approval and terminal transition. Verify one external action per idempotency boundary and clear recovery after ambiguous responses.
+- [ ] Exercise repeated actions and two-tab contention for confirmation, billing, reconciliation, communication approval and terminal transition. Verify one external action per idempotency boundary and clear recovery after ambiguous responses. — Batch 1 captured manual close-together tab attempts only; true server contention and ambiguous-response coverage remain Batch 5.
 - [ ] Check desktop, approximately 375px mobile, keyboard/focus/dialog behavior, loading/error/retry, reload persistence, filter/metrics, and no false success on failed operation. Demo remains synthetic/read-only.
 
 ## Previous milestones still open

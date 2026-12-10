@@ -24,6 +24,11 @@ import { JobDetail } from "./components/JobDetail";
 import { formatCurrency } from "./lib/formatters";
 import { demoJobs } from "./lib/demoJobs";
 import { calculateJobMetrics } from "./lib/jobMetrics";
+import {
+  hasCommunicationOutcome,
+  hasConfirmedCalendarEvent,
+  matchesExpectedFields,
+} from "./lib/actionRecovery";
 
 const isDemoMode = new URLSearchParams(window.location.search).get("demo") === "1";
 
@@ -179,19 +184,27 @@ export default function App() {
     }
   }
 
-  async function reloadAndVerifyJob(requestId, expectedFields) {
+  async function reloadJob(requestId) {
     const result = await fetchJobs();
     const persisted = result.jobs.find((job) => job.requestId === requestId);
     if (!persisted) throw new Error("The update was sent, but the booking could not be found after reloading. Refresh and check its saved state.");
-    for (const [field, expected] of Object.entries(expectedFields)) {
-      if ((persisted[field] ?? null) !== (expected ?? null)) {
-        throw new Error(`The update was sent, but the saved ${field} could not be verified. Refresh and reconcile before retrying.`);
-      }
-    }
     setJobs(result.jobs);
     setMalformedCount(result.rejectedCount);
     setSelectedJobId(persisted.jobId);
     return persisted;
+  }
+
+  async function reloadAndVerifyJob(requestId, expectedFields) {
+    const persisted = await reloadJob(requestId);
+    if (!matchesExpectedFields(persisted, expectedFields)) {
+      const field = Object.keys(expectedFields).find((key) => (persisted[key] ?? null) !== (expectedFields[key] ?? null));
+      throw new Error(`The update was sent, but the saved ${field || "state"} could not be verified. Refresh and reconcile before retrying.`);
+    }
+    return persisted;
+  }
+
+  function actionErrorMessage(error, fallback = "The result could not be verified. Refresh and inspect the saved booking before retrying.") {
+    return typeof error?.message === "string" && error.message.trim() ? error.message : fallback;
   }
 
   function handleQuoteChange(key, value) {
@@ -255,7 +268,18 @@ export default function App() {
         balanceCollected: payload.balanceCollected,
       });
     } catch (error) {
-      setActionError(error.message);
+      try { return await reloadAndVerifyJob(selectedJob.requestId, {
+        preferredDate: payload.preferredDate,
+        preferredTime: payload.preferredTime,
+        ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
+        quoteTotal: payload.quoteTotal,
+        depositAmount: payload.depositAmount,
+        balanceDue: quoteTotal === null ? null : Math.max(quoteTotal - (depositAmount || 0), 0),
+        operatorNotes: payload.operatorNotes,
+        actualDurationHours: payload.actualDurationHours,
+        balanceCollected: payload.balanceCollected,
+      }); } catch { /* Keep the failure when readback does not prove this save completed. */ }
+      setActionError(actionErrorMessage(error));
       if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
     } finally { if (confirmSave) setIsSaving(false); }
   }
@@ -316,11 +340,19 @@ export default function App() {
         depositLink: quoteDraft.depositLink.trim(),
       });
     } catch (error) {
+      try {
+        await reloadAndVerifyJob(selectedJob.requestId, {
+          status: "DEPOSIT_SENT", quoteTotal, depositAmount, balanceDue,
+          depositLink: quoteDraft.depositLink.trim(),
+        });
+        setActionError("");
+        return;
+      } catch { /* Keep the failure unless readback proves the requested transition persisted. */ }
       const message = quoteRequestCompleted
-        ? `The quote/deposit request completed, but the saved state could not be verified. Refresh and reconcile before retrying: ${error.message}`
+        ? `The quote/deposit request completed, but the saved state could not be verified. Refresh and reconcile before retrying: ${actionErrorMessage(error)}`
         : scheduleAndNotesSaved
-          ? `Schedule and notes saved, but the quote/deposit was not recorded: ${error.message}`
-          : error.message;
+          ? `Schedule and notes saved, but the quote/deposit was not recorded: ${actionErrorMessage(error)}`
+          : actionErrorMessage(error);
       setActionError(message);
       if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
     } finally {
@@ -378,7 +410,16 @@ export default function App() {
       await recordCommunication({ requestId: selectedJob.requestId, ...payload });
       return await reloadAndVerifyJob(selectedJob.requestId, {});
     } catch (error) {
-      setActionError(`${error.message} Reload and inspect communication history before retrying.`);
+      try {
+        const persisted = await reloadJob(selectedJob.requestId);
+        const recovered = payload.operation === "resolve" &&
+          hasCommunicationOutcome(persisted, payload.messageId, payload.deliveryStatus);
+        if (recovered) {
+          setActionError("");
+          return persisted;
+        }
+      } catch { /* Keep the original action failure if readback is unavailable. */ }
+      setActionError(`${actionErrorMessage(error)} Reload and inspect communication history before retrying.`);
       if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
       return null;
     } finally { setIsSaving(false); }
@@ -420,7 +461,14 @@ export default function App() {
         status: "CONFIRMED", calendarEventId: updatedJob.calendarEventId,
       });
     } catch (error) {
-      setActionError(error.message);
+      try {
+        const persisted = await reloadJob(selectedJob.requestId);
+        if (hasConfirmedCalendarEvent(persisted)) {
+          setActionError("");
+          return;
+        }
+      } catch { /* Keep the original action failure if readback is unavailable. */ }
+      setActionError(actionErrorMessage(error));
       if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
     } finally {
       setIsSaving(false);
@@ -445,7 +493,16 @@ export default function App() {
         status: "DONE", actualDurationHours: updatedJob.actualDurationHours,
       });
     } catch (error) {
-      setActionError(error.message);
+      try {
+        const persisted = await reloadAndVerifyJob(selectedJob.requestId, {
+          status: "DONE", actualDurationHours: Number(quoteDraft.actualDurationHours),
+        });
+        if (persisted.status === "DONE") {
+          setActionError("");
+          return;
+        }
+      } catch { /* Keep the original action failure if readback does not prove completion. */ }
+      setActionError(actionErrorMessage(error));
       if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
     } finally {
       setIsSaving(false);
