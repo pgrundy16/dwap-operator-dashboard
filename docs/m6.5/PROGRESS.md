@@ -1,12 +1,12 @@
 # M6.5 progress tracker
 
-**December 10, 2026 checkpoint** All 11 packages are defined. Package-level design, implementation and verification are pending. The [local baseline](BASELINE.md) is complete and M6 deployed acceptance remains open.
+**December 10, 2026 checkpoint** M6.5.1 assessment and execution specifications are complete. M6.5.2–11 implementation and acceptance are pending. See the [inventory and sequence](INVENTORY.md) and [open M6 release finding](M6-IDENTITY.md). The [local baseline](BASELINE.md) is complete and M6 deployed acceptance remains open.
 
 The package numbers organize the December 7 continuation memo into reviewable units. This is a planning breakdown. Implementation order depends on verified prerequisites and findings.
 
 | Package | Scope and evidence required for completion | Planning | Implementation | Verification |
 | --- | --- | --- | --- | --- |
-| M6.5.1 — Architecture inventory and technical debt | Map source ownership and coupling. Prioritize duplication, oversized code, stale docs, legacy mappings, display Job ID collisions, status precedence, rounding, Sheet scale and dependency compatibility. Document selected work, deferrals and affected contracts. | Scoped | Pending | Pending |
+| M6.5.1 — Architecture inventory and technical debt | Map source ownership and coupling. Prioritize duplication, oversized code, stale docs, legacy mappings, display Job ID collisions, status precedence, rounding, Sheet scale and dependency compatibility. Document selected work, deferrals and affected contracts. | Complete | Assessment delivered | Source reviewed, local suite passed |
 | M6.5.2 — Test infrastructure and CI | Add lint and formatting checks, wire type checking from M6.5.3, locked installs, tests, builds and dependency/secret scanning into CI. Build out Node, component/hook, browser, API, security and provider-contract coverage by risk. Evaluate coverage reporting and document required merge checks. | Scoped | Pending | Pending |
 | M6.5.3 — Type safety | Plan and introduce incremental strict TypeScript. Type bookings, lifecycles, API, billing, messaging, Calendar and identity boundaries. Evaluate Apps Script tooling and demonstrate automated type checks with runtime validation retained. | Scoped | Pending | Pending |
 | M6.5.4 — Validation and data integrity | Verify independent browser, gateway, Apps Script, Sheet and provider/webhook validation. Evaluate shared schemas, enforce identity, lifecycle and financial rules, and cover malformed data, formula injection, time, duration and CAD edge cases. | Scoped | Pending | Pending |
@@ -18,6 +18,6 @@ The package numbers organize the December 7 continuation memo into reviewable un
 | M6.5.10 — Observability and release operations | Verify redacted logs and correlation, health and latency signals, alerts, retention and incident procedures. Document isolated configuration, branch protection, deployment approvals, versioning, changelog and rollback. Evaluate Apps Script deployment tooling with the operator. | Scoped | Pending | Pending |
 | M6.5.11 — Reconciliation and final acceptance | Incorporate accepted M6 via main, then record full automated regression, CI, isolated deployed integration, browser and accessibility acceptance, resilience and recovery evidence, and final security review. Update architecture, contracts, verification and handoff with remaining limits and accepted risks. | Scoped | Pending | Pending |
 
-**Dependencies** Start the inventory once the M6 gate clears. Establish regression coverage before replacing major paths. Pair runtime validation and type checks across boundaries. Coordinate sensitive-action auditing with verified identities, and retry behavior with observability. Finish M6.5.11 after the other packages and post-M6 integration are complete.
+**Dependencies** The operator authorized the documentation-only inventory while deployed M6 acceptance remains open. Establish regression coverage before replacing major paths. Pair runtime validation and type checks across boundaries. Coordinate sensitive-action auditing with verified identities, and retry behavior with observability. Finish M6.5.11 after the other packages and post-M6 integration are complete.
 
 **Status updates** Advance planning when a package has a recorded design and acceptance criteria. Link implementation commits separately. Record verification per environment with results and remaining manual checks. A local pass establishes only local coverage. See the [implementation guide](README.md#package-records).

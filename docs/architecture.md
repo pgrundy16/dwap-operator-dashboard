@@ -21,6 +21,10 @@ Operator → Square (payments)
 - [Manual customer communication](m6-customer-communication.md) uses the same authenticated gateway and Apps Script validation. A locked, read-back Jobs JSON ledger stores approval/outcome metadata under Request ID. The browser previews English/French text and only exposes copy/email draft controls after approval. The operator sends through existing email or Quo; neither provider is called by the dashboard. `SENT` is an operator attestation, not delivery evidence.
 - [Lost/cancelled transitions](m6-terminal-workflow.md) stage a read-back Jobs intent under the script lock, remove matching Calendar events and verify tombstones, then persist terminal status in intake and Jobs. Retries finish partial transitions; historical IDs, reasons and financial evidence remain. Square reconciliation continues for existing payments/invoices while new billing creation is blocked.
 
+## Planned M6.5 boundaries
+
+The [source assessment](m6.5/INVENTORY.md#architecture-and-preservation-rules) defines the proposed React, gateway, Apps Script and provider responsibilities, migration sequence and regression gates. The deployed topology remains separately versioned.
+
 ## Entry points
 
 | Path | Responsibility and symbols |

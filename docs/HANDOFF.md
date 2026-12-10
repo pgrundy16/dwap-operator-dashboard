@@ -1,5 +1,9 @@
 # DWAP Dashboard handoff
 
+## M6.5.1 assessment — December 10, 2026
+
+The [architecture inventory](m6.5/INVENTORY.md) and work specifications cover M6.5.2–11. The [M6 release finding](m6.5/M6-IDENTITY.md) requires owner disposition before M6 release. Next, address the Request ID collision on the M6 release path and verify it alongside the remaining isolated acceptance. Resume M6.5 implementation with the .2 test harness. The assessment changed documentation only.
+
 ## M6.5 initialization — December 10, 2026
 
 `codex/m6.5-hardening` starts from `80cdb7d8142019113d407b40fb6f35fc2972863a` in an isolated worktree. The full local suite passed 129/129 and the production build passed. The [baseline](m6.5/BASELINE.md) records exact sources, checks and acceptance limits. All 11 [work packages](m6.5/PROGRESS.md) are scoped and implementation is pending.

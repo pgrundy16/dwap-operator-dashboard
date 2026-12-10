@@ -2,7 +2,7 @@
 
 ## Model and evidence
 
-The dashboard currently displays `NEW`, `DEPOSIT_SENT`, `CONFIRMED`, and `DONE`. Its Apps Script accepts `sendDeposit`, `confirmBooking`, and `completeJob`; the UI exposes all three buttons on a selected job. The supplied booking export has `Status` in both X and AB. Dashboard updates now target the first `Status` column (X in the supplied schema), leaving the second automation column alone. Historical AB labels have not been reconciled with the dashboard's canonical states. The operator reported that isolated confirmation, handoff and lifecycle status synchronization passed. See the [M4–M5 evidence](milestones-4-5-final-verification.md).
+The dashboard currently displays `NEW`, `DEPOSIT_SENT`, `CONFIRMED`, `DONE`, `LOST`, and `CANCELLED`. Its Apps Script accepts `sendDeposit`, `confirmBooking`, and `completeJob`; the UI exposes all three buttons on a selected job. The supplied booking export has `Status` in both X and AB. Dashboard updates now target the first `Status` column (X in the supplied schema), leaving the second automation column alone. Historical AB labels have not been reconciled with the dashboard's canonical states. The operator reported that isolated confirmation, handoff and lifecycle status synchronization passed. See the [M4–M5 evidence](milestones-4-5-final-verification.md).
 
 ## Target canonical states
 
@@ -12,7 +12,7 @@ The dashboard currently displays `NEW`, `DEPOSIT_SENT`, `CONFIRMED`, and `DONE`.
 | `QUOTED` | Quote prepared/approved internally; no customer delivery implied | Operator-approved quote and amounts | Not a dashboard state; quote/deposit action goes directly to `DEPOSIT_SENT` |
 | `DEPOSIT_SENT` | Quote and deposit request recorded as sent | Operator records amounts, Square link, and send time; actual delivery is manual | Current code sets this when details are recorded, **without sending anything**; label is currently stronger than evidence |
 | `CONFIRMED` | Operator has checked acceptance/payment and scheduling | Manual Square check and operator confirmation, or future verified Square event | Backend transition is restricted to `DEPOSIT_SENT`; the operator confirmation dialog attests manual checks, then a Jobs event is created and persisted. `depositPaid` is an operator attestation, not Square verification. |
-| `DONE` | Work completed and operator has closed job | Manual completion and actual duration/payment reconciliation | Implemented as a manual action that updates the existing Jobs event title and colour. Square balance verification is planned. |
+| `DONE` | Work completed and operator has closed job | Manual completion and actual duration/payment reconciliation | Implemented as a manual action that updates the existing Jobs event title and colour. Square Sandbox balance reconciliation is implemented separately from completion. |
 | `LOST` | Unconfirmed lead closed | Operator reason/date and financial review | Implemented locally; isolated acceptance pending |
 | `CANCELLED` | Confirmed booking called off | Operator reason/date, payment/calendar follow-up | Implemented locally; isolated acceptance pending |
 
