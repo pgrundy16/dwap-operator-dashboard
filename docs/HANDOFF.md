@@ -1,5 +1,11 @@
 # DWAP Dashboard handoff
 
+## Subsection 4.7 backend planning — December 10, 2026
+
+[Backend migration plan](m6.5/BACKEND.md) complete on the hardening branch, reviewed at `356de4b` against application revision `80cdb7d`. The request calls this M6.5.4. The [tracker](m6.5/PROGRESS.md) retains .5 for modularity and .4 for validation. Documentation only. Local Node regressions passed 129/129 and the dashboard production build passed. The package has no lint/type script. Isolated deployment, M6 acceptance and backend implementation remain pending.
+
+**Next action.** Operator and M6 owner close the [release and credential gates](m6.5/M6-SECURITY.md) and reconcile accepted M6 via main as described in the [implementation guide](m6.5/README.md). Then assign the shared .gs loader and failure-path characterization to Sol High under .2. Require .3 boundary typing and the .4 repository integrity contracts before module moves. The identity gate 0 operator decisions below can proceed independently.
+
 ## Subsection 4.3 multi-operator planning — December 10, 2026
 
 The [identity plan](m6.5/IDENTITY.md) covers the requested M6.5.6 subsection. The branch tracks identity under .7. Source reviewed at ff9c9d8, application baseline 80cdb7d. Hosted Auth0 is the conditional recommendation. No identity implementation, deployment or acceptance has occurred.
