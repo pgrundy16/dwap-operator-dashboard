@@ -1,10 +1,10 @@
 # M6.5 hardening and security audit remediation
 
-**Planned after M6 acceptance, before M7–M11.** Preserve the verified lifecycle while improving the system in tested increments. This consolidates the engineering and security checklist from the [December 7 continuation memo and inventory](https://chatgpt.com/c/6b16d53c-3d6c-83ea-a7e1-b205967db899). The original audit recorded source controls and outstanding work. This document tracks remediation and verification. Confirmed active exposure is an immediate operational issue.
+**Branch and baseline initialized.** Substantive hardening follows M6 acceptance and precedes M7–M11. Preserve the verified lifecycle while improving the system in tested increments. This consolidates the engineering and security checklist from the [December 7 continuation memo and inventory](https://chatgpt.com/c/6b16d53c-3d6c-83ea-a7e1-b205967db899). The original audit recorded source controls and outstanding work. This document tracks remediation and verification. Confirmed active exposure is an immediate operational issue.
 
-## Suggested work packages
+## Work packages
 
-Start with technical debt inventory and architecture planning, then improve test infrastructure and CI. Use reviewable slices for typing and validation, backend modules, frontend hooks, identity and authorization, audit remediation, reliability, observability and deployment automation. Finish with full regression and deployed acceptance. Address confirmed release-blocking security issues promptly.
+The [M6.5 tracker](m6.5/PROGRESS.md) assigns M6.5.1–M6.5.11. Use the [implementation guide](m6.5/README.md) for branch rules, package records and reconciliation with the final M6 revision.
 
 ## Engineering work
 

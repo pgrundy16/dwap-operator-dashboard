@@ -1,5 +1,13 @@
 # DWAP Dashboard handoff
 
+## M6.5 initialization — December 10, 2026
+
+`codex/m6.5-hardening` starts from `80cdb7d8142019113d407b40fb6f35fc2972863a` in an isolated worktree. The full local suite passed 129/129 and the production build passed. The [baseline](m6.5/BASELINE.md) records exact sources, checks and acceptance limits. All 11 [work packages](m6.5/PROGRESS.md) are scoped and implementation is pending.
+
+Next, the operator matches active Apps Script Version 13 source to the deployed M6 candidate, then completes the [M6 acceptance runbook](m6-manual-acceptance.md) and records revision-matched results, including the recovery fix. After M6 acceptance and its merge to main, incorporate the final M6 changes here and verify the reconciled baseline. See the [M6.5 implementation guide](m6.5/README.md) for branch rules and exit gates.
+
+## Inherited M6 checkpoint
+
 **Checkpoint:** M6 3.1–3.4 implemented locally on `codex/m6-square-billing`, December 8, 2026. The M4–M5 accepted baseline and operator-reported subset of 3.1 are carried forward; remaining combined isolated checks are consolidated in the [single manual acceptance checklist](m6-manual-acceptance.md). Main merge and M6.5 remain gated on applicable checks. The operator owns all external account edits/deployments under [AGENTS.md](../AGENTS.md).
 
 ## Verified local state

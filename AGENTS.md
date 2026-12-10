@@ -16,6 +16,10 @@ React/Vite operator UI → same-origin Vercel API → Google Apps Script → Goo
 - Run targeted checks during implementation and relevant regression, security, build, and configured lint/type checks at completion boundaries. Record automated, deployed, and pending manual checks distinctly. Report changes, evidence, risks, blockers, and required manual actions concisely.
 - Update the affected authority when behavior or plans change. Replace the handoff at meaningful checkpoints with the verified state, open criteria, relevant revision, and exact next step.
 
+## M6.5 workstream
+
+- On `codex/m6.5-hardening`, follow the [M6.5 implementation guide](docs/m6.5/README.md), [progress tracker](docs/m6.5/PROGRESS.md), and [baseline](docs/m6.5/BASELINE.md). Keep the work isolated from M6 and main and report any confirmed M6 release-blocking security finding separately and immediately.
+
 ## Read on demand
 
 - [Handoff](docs/HANDOFF.md) for resuming work. [Roadmap](docs/ROADMAP.md) for scope and gates.
