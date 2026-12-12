@@ -1,10 +1,12 @@
 # DWAP Dashboard handoff
 
-## M6.5 consolidated planning • December 11, 2026
+## M6.5 planning complete · December 11, 2026
 
-Application baseline `80cdb7d`. The [tracker](m6.5/PROGRESS.md) owns numbering. Use the [planning index](m6.5/README.md) for all seven sessions. The [type and validation plan](m6.5/VALIDATION.md) and [recovery plan](m6.5/RELIABILITY.md) now share the identity, backend and security rules. The [acceptance strategy](m6.5/ACCEPTANCE.md) references both directly. No runtime changes or new deployed results.
+Reviewed hardening revision `fcc2db9` and application baseline `80cdb7d`. The [scope map](m6.5/README.md) covers original §§4.1–4.9, 5.1–5.6 and 6.1–6.4. The last four topics occupy three [packages](m6.5/PROGRESS.md). See [.2 test infrastructure](m6.5/TEST-INFRA.md), [.6 frontend](m6.5/FRONTEND.md), [.10 observability](m6.5/OBSERVABILITY.md) and [.10 deployment](m6.5/DEPLOYMENT.md). [.11](m6.5/ACCEPTANCE.md) already owns integration, browser and resilience verification.
 
-**Next action** · The operator verifies historical credential retirement immediately and rotates any unaccounted material. The M6 owner addresses R1–R4 and records matched isolated evidence in the [ledger](m6-acceptance-ledger.md). All [five release gates](m6.5/M6-SECURITY.md) remain open. Keep main blocked. For further planning use the hardening worktree and normalize incoming numbers by subject. After M6 acceptance and its separate merge, compare every correction against accepted main before implementing .2.
+Documentation only. No new runtime, CI or deployed test evidence. The .1 assessment stands. Implementation of .2–.11 remains pending. Proposed tools, thresholds, retention and release procedures still require validation.
+
+**Next action** · Operator verifies historical credential retirement immediately and rotates anything unaccounted for. M6 owner resolves R1–R4 and records matched isolated evidence in the [ledger](m6-acceptance-ledger.md). Keep [all five gates](m6.5/M6-SECURITY.md) open until proved. After accepted M6 merges separately, reconcile each correction from main, capture the clean baseline and start .2 with the booking fixture lockfile and Script loader. Keep M7 blocked until .11 sign-off.
 
 ## Prior planning evidence
 

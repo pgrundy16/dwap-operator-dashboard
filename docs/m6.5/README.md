@@ -8,7 +8,20 @@ This branch checkpoint authorizes setup and baseline documentation before M6 dep
 
 ## Planning index
 
-Use [canonical package numbers](PROGRESS.md) by subject. Start with [architecture](INVENTORY.md), [types and validation](VALIDATION.md), [backend](BACKEND.md), [authorization](IDENTITY.md), [security](SECURITY.md), [recovery](RELIABILITY.md) and [acceptance](ACCEPTANCE.md). Keep [M6 release findings](M6-SECURITY.md) open until verified.
+The original scope maps to the [canonical packages](PROGRESS.md) below. All designs are recorded. Implementation and release evidence remain separate.
+
+| Original scope | Package and authority |
+| --- | --- |
+| 4.9 Technical debt | .1 [Inventory](INVENTORY.md) |
+| 6.1 Automated testing and 4.6 CI | .2 [Test infrastructure](TEST-INFRA.md) |
+| 4.4 Type safety and 4.2 input integrity | .3/.4 [Types and validation](VALIDATION.md) |
+| 4.7 Modular backend | .5 [Backend](BACKEND.md) |
+| 4.8 React and custom hooks | .6 [Frontend](FRONTEND.md) |
+| 4.3 Multi-operator authorization | .7 [Identity](IDENTITY.md) |
+| 5.1–5.6 Security and privacy | .8 [Security](SECURITY.md) and separate [M6 release gates](M6-SECURITY.md) |
+| 4.1 Errors and recovery | .9 [Reliability](RELIABILITY.md) |
+| 4.5 Monitoring and 4.6 release operations | .10 [Observability](OBSERVABILITY.md) and [Deployment](DEPLOYMENT.md) |
+| 6.2–6.4 Integration, browser and resilience verification | .11 [Acceptance](ACCEPTANCE.md) |
 
 ## Branch and implementation rules
 

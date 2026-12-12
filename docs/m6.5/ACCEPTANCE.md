@@ -8,6 +8,8 @@ The [baseline](BASELINE.md) identifies application revision `80cdb7d`, 129 Node 
 
 Use the [requirements](../hardening-plan.md), [architecture inventory](INVENTORY.md), [identity suite A1–A12](IDENTITY.md), [security findings and controls](SECURITY.md), [backend extraction contracts](BACKEND.md), [Request ID report](M6-IDENTITY.md) and [M6 release findings](M6-SECURITY.md) as test oracles. Apply the [typed validation corpus](VALIDATION.md) under .3/.4 and the [per-stage recovery matrix](RELIABILITY.md) under .9. Test fresh authorization on resume, unchanged business operation IDs, identical missing/inaccessible responses and no duplicate effects. [Testing guide](../TESTING.md) and [lifecycle](../job-lifecycle.md) describe existing entry points.
 
+Use the [.2 harness](TEST-INFRA.md) for local jobs, [.6 interaction cases](FRONTEND.md) for UI evidence and both .10 records for [alert drills](OBSERVABILITY.md) and [release rehearsal](DEPLOYMENT.md). Reuse one result across applicable IDs with the same revision, environment and expected outcome.
+
 ## Incorporating accepted M6
 
 1. M6 owner completes applicable open ledger cases, resolves R1–R4 and the historical credential gate, records fixes, exact tested tip, Script sources, CI and operator evidence, and separately completes the authorized M6 merge to main. Until then the hardening branch retains its baseline.
