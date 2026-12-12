@@ -1,5 +1,11 @@
 # DWAP Dashboard handoff
 
+## M6.5.11 verification planning — December 11, 2026
+
+The [acceptance strategy](m6.5/ACCEPTANCE.md) and [tracker](m6.5/PROGRESS.md) record the four verification layers, M6 correction comparison and merge blockers. Reviewed hardening revision `498e2b0`, application baseline `80cdb7d` and the M6-side typed-validation and reliability specifications through `98fe8ed`. Planning only. Implementation and operator acceptance are pending.
+
+**Next action.** The M6 owner resolves R1–R4 and verifies historical credential retirement, matches deployed Script sources to the candidate and closes outstanding [M6 ledger](m6-acceptance-ledger.md) cases. After M6 acceptance and its separate main merge, record the accepted SHAs and execute the correction inventory and baseline comparison before hardening implementation. Start .2 with the existing Node suites and shared Script loader.
+
 ## Subsection 4.7 backend planning — December 10, 2026
 
 [Backend migration plan](m6.5/BACKEND.md) complete on the hardening branch, reviewed at `356de4b` against application revision `80cdb7d`. The request calls this M6.5.4. The [tracker](m6.5/PROGRESS.md) retains .5 for modularity and .4 for validation. Documentation only. Local Node regressions passed 129/129 and the dashboard production build passed. The package has no lint/type script. Isolated deployment, M6 acceptance and backend implementation remain pending.
