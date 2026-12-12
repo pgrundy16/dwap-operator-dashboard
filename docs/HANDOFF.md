@@ -1,24 +1,12 @@
 # DWAP Dashboard handoff
 
-## M6.5.11 verification planning — December 11, 2026
+## M6.5 consolidated planning • December 11, 2026
 
-The [acceptance strategy](m6.5/ACCEPTANCE.md) and [tracker](m6.5/PROGRESS.md) record the four verification layers, M6 correction comparison and merge blockers. Reviewed hardening revision `498e2b0`, application baseline `80cdb7d` and the M6-side typed-validation and reliability specifications through `98fe8ed`. Planning only. Implementation and operator acceptance are pending.
+Application baseline `80cdb7d`. The [tracker](m6.5/PROGRESS.md) owns numbering. Use the [planning index](m6.5/README.md) for all seven sessions. The [type and validation plan](m6.5/VALIDATION.md) and [recovery plan](m6.5/RELIABILITY.md) now share the identity, backend and security rules. The [acceptance strategy](m6.5/ACCEPTANCE.md) references both directly. No runtime changes or new deployed results.
 
-**Next action.** The M6 owner resolves R1–R4 and verifies historical credential retirement, matches deployed Script sources to the candidate and closes outstanding [M6 ledger](m6-acceptance-ledger.md) cases. After M6 acceptance and its separate main merge, record the accepted SHAs and execute the correction inventory and baseline comparison before hardening implementation. Start .2 with the existing Node suites and shared Script loader.
+**Next action** · The operator verifies historical credential retirement immediately and rotates any unaccounted material. The M6 owner addresses R1–R4 and records matched isolated evidence in the [ledger](m6-acceptance-ledger.md). All [five release gates](m6.5/M6-SECURITY.md) remain open. Keep main blocked. For further planning use the hardening worktree and normalize incoming numbers by subject. After M6 acceptance and its separate merge, compare every correction against accepted main before implementing .2.
 
-## Subsection 4.7 backend planning — December 10, 2026
-
-[Backend migration plan](m6.5/BACKEND.md) complete on the hardening branch, reviewed at `356de4b` against application revision `80cdb7d`. The request calls this M6.5.4. The [tracker](m6.5/PROGRESS.md) retains .5 for modularity and .4 for validation. Documentation only. Local Node regressions passed 129/129 and the dashboard production build passed. The package has no lint/type script. Isolated deployment, M6 acceptance and backend implementation remain pending.
-
-**Next action.** Operator and M6 owner close the [release and credential gates](m6.5/M6-SECURITY.md) and reconcile accepted M6 via main as described in the [implementation guide](m6.5/README.md). Then assign the shared .gs loader and failure-path characterization to Sol High under .2. Require .3 boundary typing and the .4 repository integrity contracts before module moves. The identity gate 0 operator decisions below can proceed independently.
-
-## Subsection 4.3 multi-operator planning — December 10, 2026
-
-The [identity plan](m6.5/IDENTITY.md) covers the requested M6.5.6 subsection. The branch tracks identity under .7. Source reviewed at ff9c9d8, application baseline 80cdb7d. Hosted Auth0 is the conditional recommendation. No identity implementation, deployment or acceptance has occurred.
-
-**Next action.** Operator records provider, workbook visibility, role, recovery, revocation and operating decisions in gate 0. Historical credential review and M6 release remediation below remain urgent. After accepted M6 reconciliation and harness/record-identity dependencies, Sol High starts with the authorization matrix fixtures and private schema constraints. [Tracker](m6.5/PROGRESS.md)
-
-## M6.5.7 security assessment — December 10, 2026
+## Prior planning evidence
 
 Application revision `80cdb7d` and local history reviewed at hardening revision `33c856f`. [Security assessment and package specifications](m6.5/SECURITY.md) complete. Local tests passed 129/129, the dashboard bundle excluded the synthetic server-secret markers, and both dependency checks reported zero known advisories. External configuration, historical revocation and deployed controls await operator evidence.
 

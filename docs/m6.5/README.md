@@ -6,6 +6,10 @@ This branch checkpoint authorizes setup and baseline documentation before M6 dep
 - [Progress tracker](PROGRESS.md) defines M6.5.1–M6.5.11 and their exit evidence.
 - [Hardening plan](../hardening-plan.md) holds the detailed engineering, security and verification requirements. [Roadmap](../ROADMAP.md) holds milestone order and follow-on scope.
 
+## Planning index
+
+Use [canonical package numbers](PROGRESS.md) by subject. Start with [architecture](INVENTORY.md), [types and validation](VALIDATION.md), [backend](BACKEND.md), [authorization](IDENTITY.md), [security](SECURITY.md), [recovery](RELIABILITY.md) and [acceptance](ACCEPTANCE.md). Keep [M6 release findings](M6-SECURITY.md) open until verified.
+
 ## Branch and implementation rules
 
 - Keep work on `codex/m6.5-hardening`, based on the latest committed `codex/m6-square-billing` revision at initialization. Preserve existing work. Do not modify, merge, delete, or rewrite the M6 branch or main from this workstream.

@@ -1,6 +1,6 @@
-# Individual operator identity and authorization
+# M6.5.7 Individual operator identity and authorization
 
-**Architecture and implementation plan · December 10, 2026 · decision pending operator approval.** This is subsection 4.3, requested as M6.5.6. The [branch tracker](PROGRESS.md) assigns identity to .7 and React to .6. Keep both references when handing off. Application baseline is 80cdb7d, planning baseline ff9c9d8. [Technical debt and target architecture](INVENTORY.md), [threat model and crypto inventory](SECURITY.md), [current systems](../architecture.md) and [M6 release findings](M6-SECURITY.md) govern this plan. No implementation or deployed evidence yet.
+**Architecture and implementation plan · December 10, 2026 · decision pending operator approval.** Subsection 4.3 maps to [package .7](PROGRESS.md). Application baseline is 80cdb7d, planning baseline ff9c9d8. [Technical debt and target architecture](INVENTORY.md), [threat model and crypto inventory](SECURITY.md), [current systems](../architecture.md) and [M6 release findings](M6-SECURITY.md) govern this plan. No implementation or deployed evidence yet.
 
 ## Provider decision
 

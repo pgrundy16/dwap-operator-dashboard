@@ -1,4 +1,4 @@
-# M6.5.7 security assessment and implementation specification
+# M6.5.8 security assessment and implementation specification
 
 **Decision, December 10, 2026.** Hold M6 for the [separate release findings](M6-SECURITY.md). This assessment covers the application at `80cdb7d`, reviewed in the hardening checkout at `33c856f`. The [architecture inventory](INVENTORY.md) owns package order. The [security audit requirements](../hardening-plan.md#security-audit-remediation) span .7 identity and .8 remediation. This checkpoint delivers their assessment and specifications. Implementation, deployed verification and risk acceptance remain open.
 

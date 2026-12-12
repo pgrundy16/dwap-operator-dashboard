@@ -1,6 +1,6 @@
-# 4.7 Modular backend architecture
+# M6.5.5 Modular backend architecture
 
-**Planning complete • implementation pending.** The request calls this M6.5.4. The [branch tracker](PROGRESS.md) assigns modularity to .5 and validation/data integrity to .4. Keep both package IDs. Source reviewed at hardening revision `356de4b`, application baseline `80cdb7d`. Recheck this map against accepted M6 before moving code.
+**Planning complete • implementation pending.** Subsection 4.7 maps to [package .5](PROGRESS.md). Source reviewed at hardening revision `356de4b`, application baseline `80cdb7d`. Recheck this map against accepted M6 before moving code.
 
 ## Dependency map and ownership
 

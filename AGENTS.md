@@ -18,6 +18,7 @@ React/Vite operator UI → same-origin Vercel API → Google Apps Script → Goo
 
 ## M6.5 workstream
 
+- Before M6.5 edits, verify the worktree and branch with `git status -sb` and `git worktree list`. Use only `codex/m6.5-hardening` for this work. Match future requests by subject to the [canonical package numbers](docs/m6.5/PROGRESS.md), briefly note any correction and preserve the requested scope.
 - On `codex/m6.5-hardening`, follow the [M6.5 implementation guide](docs/m6.5/README.md), [progress tracker](docs/m6.5/PROGRESS.md), and [baseline](docs/m6.5/BASELINE.md). Keep the work isolated from M6 and main and report any confirmed M6 release-blocking security finding separately and immediately.
 
 ## Read on demand
