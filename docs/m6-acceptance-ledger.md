@@ -1,5 +1,20 @@
 # M0–M6 acceptance ledger
 
+## December 14, 2026 · Batch 0
+
+Candidate is the Batch 0 bundle commit based on `80cdb7d`. Record the full imported SHA alongside both Preview IDs and both active Apps Script versions after operator verification. Prior evidence below remains scoped to the tested revisions.
+
+| ID | Candidate result | Remaining evidence |
+| --- | --- | --- |
+| L01–L03 | 138/138 local tests, dashboard and booking fixture builds, diff check passed | Synthetic only. No configured lint or type script |
+| A28 | BLOCKED | Private retirement or replacement, session invalidation and deployment retirement attestation |
+| E01 | PENDING | Reconfirm isolated routing and resources after deployment |
+| A02 | PENDING | Matching candidate SHA, both READY Preview IDs and both active script versions |
+| E06 | PENDING | Compare deployed versions with all five source and manifest files and confirm endpoint routing |
+| R1–R4 | PASS locally | [Targeted deployed checks](m6-manual-acceptance.md#batch-0-release-candidate) including actual Sheet formula metadata and browser recovery |
+
+## December 8 historical evidence
+
 Candidate: `c69a75d27f9212f534cc4e46fdb7d2921f76e59d`. December 8, 2026. Local harness: `node scripts/acceptance-local.mjs`. No deployment, external mutation or merge performed.
 
 Environment setup is PASS by operator report on December 8, 2026. Both Preview deployments are independently confirmed READY at candidate `c69a75d27f9212f534cc4e46fdb7d2921f76e59d`. Apps Script Version 13, isolated endpoint/resources and account settings are operator-confirmed. Exact Apps Script source equivalence remains BLOCKED: available direct tools do not expose the active deployment source text or the masked Vercel endpoint value. Preserve M4–M5 operator-reported evidence at `4afbd47` / merged `2e21819`. Preserve reported Square outcomes as valid historical results on their tested revision; they are not blanket acceptance for the current candidate. Only billing eligibility/reconciliation paths changed between `9f0515a` and this candidate, so terminal reconciliation and pending-terminal guards still need current-revision evidence. Current M6 terminal and communication paths require new deployed evidence. No prior result was silently revoked or upgraded.

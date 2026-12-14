@@ -8,19 +8,24 @@ const token = "synthetic-dashboard-token-at-least-32-characters";
 
 function sheet(initial) {
   return {
-    cells: structuredClone(initial), failSave: false, dropSave: false, uncertainSave: false,
+    cells: structuredClone(initial), formulas: {}, failSave: false, dropSave: false, uncertainSave: false,
     getLastRow() { return this.cells.length; },
     getLastColumn() { return Math.max(0, ...this.cells.map(row => row.length)); },
     getDataRange() { return this.getRange(1, 1, this.getLastRow(), this.getLastColumn()); },
     getRange(row, col, height = 1, width = 1) {
       return {
+        getFormula: () => this.formulas[[row, col]] || "",
+        getFormulas: () => Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => this.formulas[[row + r, col + c]] || "")),
         getValues: () => Array.from({ length: height }, (_, r) => Array.from({ length: width }, (_, c) => this.cells[row - 1 + r]?.[col - 1 + c] ?? "")),
         setValues: values => {
           if (row > 1 && this.failSave) throw Error("synthetic failure");
           if (row > 1 && this.dropSave) return;
           values.forEach((valuesRow, r) => valuesRow.forEach((value, c) => {
             this.cells[row - 1 + r] ||= [];
-            this.cells[row - 1 + r][col - 1 + c] = value;
+            const key = [row + r, col + c];
+            delete this.formulas[key];
+            if (typeof value === "string" && value.startsWith("=")) this.formulas[key] = value;
+            this.cells[row - 1 + r][col - 1 + c] = typeof value === "string" ? value.replace(/^'/, "") : value;
           }));
           if (row > 1 && this.uncertainSave) throw Error("response lost after save");
         },

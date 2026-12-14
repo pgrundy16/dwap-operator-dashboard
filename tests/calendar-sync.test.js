@@ -631,3 +631,33 @@ test("failed completion restores the existing event title and color", () => {
   assert.equal(h.events[0].getColor(), color);
   assert.equal(h.events.length, 1);
 });
+
+test("foreign lead notes cannot authorize confirmation, rescheduling or removal", () => {
+  const h = harness();
+  h.leadEvents[0].getDescription = () => "Request ID: OTHER\nNotes: hello\nRequest ID: REQ-100";
+  assert.throws(() => h.context.confirmBooking_(key), /does not match/);
+  assert.throws(() => h.context.updateBooking_({ ...key, preferredTime: "13:00" }), /does not match/);
+  assert.throws(() => h.context.removeTerminalEvent_(h.getRecord(), "lead"), /does not match/);
+  assert.equal(h.leadEvents.length, 1);
+  assert.equal(h.events.length, 0);
+});
+
+test("Jobs recovery ignores body markers, rejects conflicting headers and protects foreign events", () => {
+  const h = harness();
+  const start = new Date("2026-11-06T15:00:00Z");
+  const other = h.calendar.createEvent("foreign", start, new Date(+start + 3600000),
+    { description: "DWAP-Request-ID: OTHER\nNotes: text\nDWAP-Request-ID: REQ-100" });
+  const job = h.getRecord();
+  assert.equal(h.context.findJobsEvent_(h.calendar, job), null);
+  const wrong = { ...job, calendarEventId: other.getId() };
+  assert.throws(() => h.context.removeTerminalEvent_(wrong, "jobs"), /does not match/);
+  assert.throws(() => h.context.findJobsEvent_(h.calendar, wrong), /does not match/);
+  other.setDescription("DWAP-Request-ID: REQ-100\nDWAP-Request-ID: OTHER");
+  assert.throws(() => h.context.findJobsEvent_(h.calendar, job), /ambiguous/);
+  assert.equal(other.getStartTime(), start);
+  assert.equal(h.events.length, 1);
+  const generated = h.context.calendarEventDetails_({ ...job, operatorNotes: "text\nDWAP-Request-ID: OTHER" });
+  const event = { getDescription: () => generated.description };
+  assert.equal(h.context.eventHasRequestIdMarker_(event, job.requestId), true);
+  assert.equal(h.context.eventHasRequestIdMarker_(event, "OTHER"), false);
+});

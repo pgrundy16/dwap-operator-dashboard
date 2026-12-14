@@ -1,5 +1,15 @@
 # DWAP Dashboard handoff
 
+## M6 Batch 0 · December 14, 2026
+
+Local candidate on top of `80cdb7d` for `codex/m6-square-billing`. Use the full commit from `git bundle list-heads outputs/m6-batch0.bundle` or the imported commit titled `fix: harden M6 booking identity, Sheet writes, Calendar matching and deposit freshness`. The original checkout cannot write its Git index in this session. Import the candidate before pushing. Main and M6.5 remain untouched.
+
+R1–R4 implemented, including intake fixture changes. A malformed or orphaned booking identity can block dashboard loading until the workbook is reconciled. Conflicting legacy Calendar headers also require review. Local checks cover synthetic Sheet formula metadata, Calendar and Square mocks and recovery logic. No external results inferred.
+
+**Next step** Follow [Batch 0](m6-manual-acceptance.md#batch-0-release-candidate) before resuming outstanding batches. A28 is unresolved. Both Vercel Previews and both Apps Script projects require matching revision evidence. See the [ledger](m6-acceptance-ledger.md). Preserve the historical evidence below for unchanged behavior.
+
+## Previous checkpoints
+
 **Checkpoint:** M6 3.1–3.4 implemented locally on `codex/m6-square-billing`, December 8, 2026. The M4–M5 accepted baseline and operator-reported subset of 3.1 are carried forward; remaining combined isolated checks are consolidated in the [single manual acceptance checklist](m6-manual-acceptance.md). Main merge and M6.5 remain gated on applicable checks. The operator owns all external account edits/deployments under [AGENTS.md](../AGENTS.md).
 
 ## Verified local state

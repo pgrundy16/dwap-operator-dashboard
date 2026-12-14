@@ -1,3 +1,7 @@
+export function selectBooking(jobs, requestId) {
+  return jobs.find(job => job.requestId === requestId) || jobs[0];
+}
+
 export function matchesExpectedFields(job, expectedFields) {
   if (!job || typeof job !== "object") return false;
   return Object.entries(expectedFields).every(([field, expected]) =>

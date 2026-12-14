@@ -28,6 +28,7 @@ import {
   hasCommunicationOutcome,
   hasConfirmedCalendarEvent,
   matchesExpectedFields,
+  selectBooking,
 } from "./lib/actionRecovery";
 
 const isDemoMode = new URLSearchParams(window.location.search).get("demo") === "1";
@@ -55,7 +56,7 @@ export default function App() {
   const [isCheckingSession, setIsCheckingSession] = useState(!isDemoMode);
   const [loginError, setLoginError] = useState("");
   const [jobs, setJobs] = useState([]);
-  const [selectedJobId, setSelectedJobId] = useState("");
+  const [selectedRequestId, setSelectedRequestId] = useState("");
   const [quoteDraft, setQuoteDraft] = useState(buildQuoteDraft(null));
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -69,7 +70,7 @@ export default function App() {
     setIsUnlocked(false);
     setSessionExpiresAt(null);
     setJobs([]);
-    setSelectedJobId("");
+    setSelectedRequestId("");
     setQuoteDraft(buildQuoteDraft(null));
     setDataError("");
     setActionError("");
@@ -82,6 +83,11 @@ export default function App() {
     getSession()
       .then((session) => {
         if (!active) return;
+        const saved = window.history.state?.dwapSelection;
+        if (session.authenticated && saved && saved.expiresAt === session.expiresAt) {
+          setSelectedRequestId(saved.requestId);
+          setStatusFilter(saved.filter);
+        }
         setIsUnlocked(session.authenticated);
         setSessionExpiresAt(session.expiresAt);
       })
@@ -130,8 +136,8 @@ export default function App() {
         if (!isMounted) return;
         setJobs(result.jobs);
         setMalformedCount(result.rejectedCount);
-        setSelectedJobId((current) =>
-          result.jobs.some((job) => job.jobId === current) ? current : result.jobs[0]?.jobId || "",
+        setSelectedRequestId((current) =>
+          selectBooking(result.jobs, current)?.requestId || "",
         );
       } catch (error) {
         if (!isMounted) return;
@@ -154,13 +160,22 @@ export default function App() {
   const filteredJobs = useMemo(() => jobs.filter(job => statusFilter === "all" ||
     (statusFilter === "closed" ? ["LOST", "CANCELLED", "DONE"].includes(job.status) : !["LOST", "CANCELLED", "DONE"].includes(job.status))), [jobs, statusFilter]);
   const selectedJob = useMemo(
-    () => filteredJobs.find((job) => job.jobId === selectedJobId) || filteredJobs[0],
-    [filteredJobs, selectedJobId],
+    () => selectBooking(filteredJobs, selectedRequestId),
+    [filteredJobs, selectedRequestId],
   );
 
   useEffect(() => {
     setQuoteDraft(buildQuoteDraft(selectedJob));
   }, [selectedJob]);
+
+  // Keep the selection across reloads within this tab and session only.
+  useEffect(() => {
+    if (isDemoMode || isCheckingSession) return;
+    const dwapSelection = isUnlocked && selectedJob
+      ? { requestId: selectedJob.requestId, filter: statusFilter, expiresAt: sessionExpiresAt }
+      : null;
+    window.history.replaceState({ ...window.history.state, dwapSelection }, "");
+  }, [isCheckingSession, isUnlocked, selectedJob, sessionExpiresAt, statusFilter]);
 
   const stats = useMemo(() => calculateJobMetrics(jobs), [jobs]);
 
@@ -190,7 +205,7 @@ export default function App() {
     if (!persisted) throw new Error("The update was sent, but the booking could not be found after reloading. Refresh and check its saved state.");
     setJobs(result.jobs);
     setMalformedCount(result.rejectedCount);
-    setSelectedJobId(persisted.jobId);
+    setSelectedRequestId(persisted.requestId);
     return persisted;
   }
 
@@ -614,10 +629,10 @@ export default function App() {
             ) : null}
             {!isLoading && !dataError ? filteredJobs.map((job) => (
               <JobCard
-                key={job.jobId}
+                key={job.requestId}
                 job={job}
-                isActive={job.jobId === selectedJob?.jobId}
-                onSelect={setSelectedJobId}
+                isActive={job.requestId === selectedJob?.requestId}
+                onSelect={setSelectedRequestId}
               />
             )) : null}
           </div>
@@ -625,6 +640,7 @@ export default function App() {
 
         {selectedJob && !isLoading && !dataError ? (
           <JobDetail
+            key={selectedJob.requestId}
             job={selectedJob}
             quoteDraft={quoteDraft}
             onQuoteChange={handleQuoteChange}

@@ -74,7 +74,7 @@ function billingJob_(requestId) {
   var intake = readSheetRows_(spreadsheet, CONFIG.bookingsSheetName).filter(function(row) { return row.requestId === requestId; });
   var jobs = readSheetRows_(spreadsheet, CONFIG.jobsSheetName);
   var matches = jobs.filter(function(row) { return row.requestId === requestId; });
-  if (intake.length !== 1 || matches.length !== 1 || jobs.some(function(row) { return row.jobId === matches[0].jobId && row.requestId !== requestId; })) {
+  if (intake.length !== 1 || matches.length !== 1) {
     throw new Error("Square billing requires one intake and Jobs identity.");
   }
   // Use raw rows so late refunds can reconcile archived DONE jobs.
@@ -104,7 +104,7 @@ function saveBilling_(job, state) {
     if (idColumn < 0 || matches.length !== 1) throw new Error("identity");
     var column = headers.indexOf("squareBilling");
     if (column < 0) { column = headers.length; sheet.getRange(1, column + 1, 1, 1).setValues([["squareBilling"]]); }
-    sheet.getRange(matches[0], column + 1, 1, 1).setValues([[JSON.stringify(state)]]);
+    writableCell_(sheet.getRange(matches[0], column + 1, 1, 1)).setValues([[JSON.stringify(state)]]);
     var persisted = billingJob_(job.requestId);
     if (JSON.stringify(persisted.squareBilling) !== JSON.stringify(state)) throw new Error("readback");
     return persisted;

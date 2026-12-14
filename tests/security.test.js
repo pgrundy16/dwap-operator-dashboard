@@ -252,13 +252,14 @@ test("job writes reject invalid fields before calling Apps Script", async () => 
   };
 
   const cases = [
-    { action: "confirmBooking", jobId: "TEST-1", extra: "unexpected" },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: "10", depositAmount: 2, balanceDue: 8 },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 8, depositLink: "javascript:alert(1)" },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 100_000_001, depositAmount: 2, balanceDue: 8 },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 8, depositLink: "https://user:password@square.example/pay" },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 5 },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 10, depositAmount: 12, balanceDue: 0 },
+    { action: "confirmBooking", jobId: "TEST-1" },
+    { action: "confirmBooking", requestId: "REQ-1", jobId: "TEST-1", extra: "unexpected" },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: "10", depositAmount: 2, balanceDue: 8 },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 8, depositLink: "javascript:alert(1)" },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 100_000_001, depositAmount: 2, balanceDue: 8 },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 8, depositLink: "https://user:password@square.example/pay" },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 5 },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 10, depositAmount: 12, balanceDue: 0 },
     { action: "completeJob", requestId: "request-1", actualDurationHours: Infinity },
     { action: "confirmBooking", jobId: "\n" },
   ];
@@ -407,6 +408,9 @@ test("gateway exposes actionable calendar rollback errors but masks private upst
   assert.equal(scheduleError.code, 409);
   assert.match(scheduleError.body.error, /did not preserve/);
 
+  const conflict = await invoke("Square deposit observations conflict. Reconcile manually.");
+  assert.equal(conflict.code, 409);
+  assert.match(conflict.body.error, /Reconcile manually/);
   const privateFailure = await invoke("Exception: private customer row and secret token");
   assert.equal(privateFailure.code, 502);
   assert.doesNotMatch(privateFailure.body.error, /customer row|secret token/);
@@ -418,13 +422,15 @@ test("browser job client keeps valid jobs and counts malformed or duplicate reco
     json: async () => ({ ok: true, jobs: [
       { jobId: "JOB-1", requestId: "req-1", status: "new", preferredDate: "2026-11-12", preferredTime: "09:00", serviceDetails: { item: "box" } },
       { jobId: "JOB-2", requestId: "req-1", status: "NEW" },
+      { jobId: "JOB-1", requestId: "req-4", status: "new" },
       { jobId: "JOB-3", requestId: "req-3", preferredDate: "not-a-date" },
       null,
     ] }),
   });
   const result = await fetchJobs();
   assert.equal(result.jobs.length, 1);
-  assert.equal(result.rejectedCount, 3);
+  assert.equal(result.rejectedCount, 4);
+  assert.equal(result.jobs[0].requestId, "req-4");
   assert.equal(result.jobs[0].status, "NEW");
 });
 

@@ -1,7 +1,18 @@
 # M0–M6 execution runbook
 
+## Batch 0 release candidate
 
-## Environment acceptance — operator confirmed
+Use synthetic data only. Keep secret values, script endpoint URLs, customer data and screenshots containing identifiers out of shared evidence.
+
+1. **A28 before external acceptance.** Privately compare historical dashboard passphrase, dashboard API token, session signing secret, intake webhook credentials and applicable Square webhook signing key, relay token and Sandbox access token against rotation records. If retirement is uncertain, replace the affected values at both ends. Change the session signing secret to invalidate old cookies. Disable obsolete Preview URLs, Apps Script web deployments and webhook routes. Confirm superseded credentials and old sessions no longer grant access. Record date, scope and outcome only. Historical exposure alone does not establish unauthorized access.
+2. **A02 and E01.** Push the verified M6 candidate only after the private credential review. Verify both dashboard and booking-site Vercel Previews show READY and the full candidate SHA. Publish new versioned isolated Apps Script deployments for the dashboard and intake. Check the dashboard API points to the dashboard deployment, the test Supabase function to the intake deployment and the Sandbox webhook to the matching Preview. Confirm the synthetic workbook, distinct lead and Jobs calendars, Toronto timezone, Sandbox location, controlled messaging destinations and unauthenticated jobs 401.
+3. **E06.** In Manage deployments identify each active version and match its versioned source in Project History or a private version-specific export. Compare dashboard `apps-script/{Code.gs,Billing.gs,appsscript.json}` and intake `test-fixtures/booking-intake/{Code.gs,appsscript.json}` against that commit. Check the manifest scopes, timezone, runtime and enabled services. Check for extra active source files. An editor draft or version number alone is insufficient.
+4. **Targeted smoke checks.** Use two synthetic intake records with the same display Job ID and distinct Request IDs. Edit one, refresh and verify the selected record, other row, history and financial cells. On disposable copies verify missing and duplicate IDs block writes. Submit and edit benign text such as `=1+2`, `+15550100`, `00123` and a leading apostrophe. Compare `getValues()` and `getFormulas()` on both Sheets. Expect exact text, empty formula metadata for text, unchanged sentinel formulas and unowned columns, numeric amounts and correct date/time types. Confirm Y, Z and AD are Request ID, Booking Calendar Event ID and Lead Source.
+5. **Calendar and recovery.** Include marker-like lines in synthetic notes. Verify lead rescheduling, transfer, retry, Jobs rescheduling and cancellation only affect the intended event. Verify ambiguous headers stop the action. Repeat the prior lost-response UI check for a saved job and communication outcome. Only matching readback should clear errors. Recheck the linked Sandbox payment and refund. Stale and equal-time conflicts are exercised locally without altering provider timestamps.
+6. **Record results.** Return the full SHA, both Preview deployment IDs, both active Apps Script versions, source and manifest match per project, endpoint match, isolation, A28 disposition and individual smoke results. Stop on mismatches. Do not merge main.
+
+## Historical environment acceptance — December 8, 2026
+
 
 On December 8, 2026, the operator confirmed PASS for all environment checks below. Unrestricted public-link access is explicitly accepted for this synthetic-only workbook. No sharing change is required.
 

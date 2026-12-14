@@ -220,27 +220,19 @@ function listJobs_() {
     return row;
   });
   var jobsRows = readSheetRows_(spreadsheet, CONFIG.jobsSheetName);
-  var jobsByKey = {};
-
-  jobsRows.forEach(function(jobRow) {
-    var key = getRowKey_(jobRow);
-    if (key) {
-      jobsByKey[key] = jobRow;
-    }
-  });
+  var jobsByKey = Object.create(null);
+  jobsRows.forEach(function(row) { jobsByKey[row.requestId] = row; });
 
   var merged = bookingsRows.map(function(bookingRow) {
-    var key = getRowKey_(bookingRow);
-    var jobsRow = key ? jobsByKey[key] : null;
+    var key = bookingRow.requestId;
+    var jobsRow = jobsByKey[key];
     if (jobsRow) {
       delete jobsByKey[key];
     }
     return normalizeJobRecord_(mergeObjects_(bookingRow, jobsRow || {}));
   });
 
-  Object.keys(jobsByKey).forEach(function(key) {
-    merged.push(normalizeJobRecord_(jobsByKey[key]));
-  });
+  if (Object.keys(jobsByKey).length) throw new Error("Jobs Request ID has no intake row. Reconcile manually.");
 
   return merged.filter(shouldIncludeJob_).sort(compareJobs_);
 }
@@ -330,7 +322,7 @@ function updateBooking_(payload) {
         var leadCalendar = getLeadCalendar_();
         leadEvent = leadCalendar.getEventById(job.leadCalendarEventId);
         if (!leadEvent) throw new Error("Lead calendar event is missing; booking schedule was not updated.");
-        if (!leadEventHasRequestId_(leadEvent, job.requestId)) {
+        if (leadEventStatus_(job.leadCalendarEventId) !== "active" || !leadEventHasRequestId_(leadEvent, job.requestId)) {
           throw new Error("Lead calendar event does not match this Request ID. Reconcile manually.");
         }
         leadSnapshot = snapshotCalendarEvent_(leadEvent);
@@ -440,10 +432,10 @@ function verifySquareDeposit_(payload) {
     }
     var job = getExistingJobRecord_({ requestId: payload.requestId });
     if (job.squareBilling && job.squareBilling.intent) throw new Error("Square deposit requires invoice reconciliation.");
-    if (rows.some(function(row) { return row.jobId === job.jobId && row.requestId !== job.requestId; })) {
-      throw new Error("Square deposit identity is missing or duplicated.");
-    }
     var previous = job.squareDepositEvidence || {};
+    if (Object.keys(previous).length && !previous.paymentId) {
+      throw new Error("Stored Square deposit evidence is invalid. Reconcile manually.");
+    }
     if (["DEPOSIT_SENT", "CONFIRMED", "DONE"].indexOf(job.status) === -1 &&
         !(["LOST", "CANCELLED"].indexOf(job.status) !== -1 && previous.paymentId === payload.paymentId)) {
       throw new Error("Square deposit requires a supported booking status.");
@@ -488,8 +480,20 @@ function verifySquareDeposit_(payload) {
       status: payment.status, outcome: outcome, currency: "CAD", amountCents: amount, refundedCents: refund,
       expectedDepositCents: expected, squareUpdatedAt: payment.updated_at, checkedAt: nowIso_(),
     };
-    // A lost response or uncertain save is recoverable by re-reading the same payment.
-    // Do not roll back a newer Square observation to older payment evidence.
+    if (previous.paymentId) {
+      var priorTime = Date.parse(previous.squareUpdatedAt);
+      var nextTime = Date.parse(evidence.squareUpdatedAt);
+      if (!isFinite(priorTime) || nextTime < priorTime || previous.requestId !== job.requestId) {
+        throw new Error("Square deposit observation is stale or invalid. Reconcile manually.");
+      }
+      if (nextTime === priorTime) {
+        var identical = Object.keys(evidence).every(function(key) {
+          return key === "checkedAt" || key === "squareUpdatedAt" || previous[key] === evidence[key];
+        });
+        if (!identical) throw new Error("Square deposit observations conflict. Reconcile manually.");
+        return job;
+      }
+    }
     try {
       saveSquareDepositEvidence_(spreadsheet, job.requestId, evidence);
       var persisted = getExistingJobRecord_({ requestId: job.requestId });
@@ -518,7 +522,7 @@ function saveSquareDepositEvidence_(spreadsheet, requestId, evidence) {
     evidenceColumn = headers.length;
     sheet.getRange(1, evidenceColumn + 1, 1, 1).setValues([["squareDepositEvidence"]]);
   }
-  sheet.getRange(matchingRows[0], evidenceColumn + 1, 1, 1).setValues([[JSON.stringify(evidence)]]);
+  writableCell_(sheet.getRange(matchingRows[0], evidenceColumn + 1, 1, 1)).setValues([[JSON.stringify(evidence)]]);
 }
 
 function confirmBooking_(payload) {
@@ -851,15 +855,13 @@ function updateCommunication_(payload) {
 }
 
 function matchesPayload_(job, payload) {
-  return Boolean(
-    (payload.jobId && payload.requestId && job.jobId === payload.jobId && job.requestId === payload.requestId) ||
-    (!payload.requestId && payload.jobId && job.jobId === payload.jobId) ||
-    (!payload.jobId && payload.requestId && job.requestId === payload.requestId)
-  );
+  return isValidDashboardId_(payload.requestId) && job.requestId === payload.requestId &&
+    (payload.jobId === undefined || job.jobId === payload.jobId);
 }
 
 function saveJobRecord_(job) {
   var spreadsheet = getDashboardSpreadsheet_();
+  if (!isValidDashboardId_(job.requestId)) throw new Error("Missing Request ID.");
   var sheet = spreadsheet.getSheetByName(CONFIG.jobsSheetName);
   if (!sheet) {
     sheet = spreadsheet.insertSheet(CONFIG.jobsSheetName);
@@ -874,14 +876,38 @@ function saveJobRecord_(job) {
     ? sheet.getRange(2, 1, dataRowCount, sheet.getLastColumn()).getValues()
     : [];
   var targetIndex = findRowIndex_(rows, headerMap, job);
+  if (targetIndex === -1 && !readSheetRows_(spreadsheet, CONFIG.bookingsSheetName).some(function(row) {
+    return row.requestId === job.requestId;
+  })) throw new Error("Cannot create a Jobs row without a matching intake Request ID.");
   var serialized = serializeForSheet_(job, headerRow);
 
-  if (targetIndex === -1) {
-    sheet.appendRow(serialized);
-    return;
+  var rowNumber = targetIndex === -1 ? sheet.getLastRow() + 1 : targetIndex + 2;
+  var formulas = targetIndex === -1 ? [] : sheet.getRange(rowNumber, 1, 1, headerRow.length).getFormulas()[0];
+  // Only write contiguous owned spans. Reading a formula's value and writing it
+  // back would silently replace the formula with a constant.
+  var start = -1;
+  for (var i = 0; i <= headerRow.length; i++) {
+    var field = findCanonicalField_(headerRow[i]);
+    var owned = field && CANONICAL_HEADERS.indexOf(field) !== -1 &&
+      findHeaderIndex_(headerMap, HEADER_ALIASES[field]) === i;
+    // Payment snapshots belong exclusively to the verified provider writers.
+    if (field === "squareBilling" || field === "squareDepositEvidence") owned = false;
+    if (owned && !formulas[i]) {
+      if (start < 0) start = i;
+    } else if (start >= 0) {
+      sheet.getRange(rowNumber, start + 1, 1, i - start).setValues([serialized.slice(start, i)]);
+      start = -1;
+    }
   }
+}
 
-  sheet.getRange(targetIndex + 2, 1, 1, serialized.length).setValues([serialized]);
+function writableCell_(range) {
+  if (range.getFormula()) throw new Error("Cannot replace a workbook formula. Reconcile manually.");
+  return range;
+}
+
+function sheetLiteral_(value) {
+  return typeof value === "string" && /^[\s\uFEFF]*[=+@'-]/.test(value) ? "'" + value : value;
 }
 
 function normalizeSpreadsheetDateCell_(field, value, timeZone) {
@@ -906,7 +932,7 @@ function writeBookingStatus_(job) {
   rows.forEach(function(row, index) { if (String(row[requestColumn - 1] || "").trim() === job.requestId) matches.push(index + 2); });
   if (matches.length !== 1) throw new Error("Booking intake Request ID is missing or duplicated; status was not updated.");
   var range = sheet.getRange(matches[0], statusColumn);
-  var oldValue = range.getValue();
+  var oldValue = writableCell_(range).getValue();
   var snapshot = { range: range, value: oldValue, eventCells: [] };
   if ((job.status === "CONFIRMED" || job.status === "DONE") && job.calendarEventId) {
     var currentColumn = headers.indexOf("Booking Calendar Event ID") + 1;
@@ -918,16 +944,16 @@ function writeBookingStatus_(job) {
     }
     [leadColumn, currentColumn].forEach(function(column) {
       var cell = sheet.getRange(matches[0], column);
-      snapshot.eventCells.push({ range: cell, value: cell.getValue() });
+      snapshot.eventCells.push({ range: cell, value: writableCell_(cell).getValue() });
     });
   }
   try {
     if (snapshot.eventCells.length) {
-      snapshot.eventCells[0].range.setValue(job.leadCalendarEventId);
-      snapshot.eventCells[1].range.setValue(job.calendarEventId);
+      snapshot.eventCells[0].range.setValue(sheetLiteral_(job.leadCalendarEventId));
+      snapshot.eventCells[1].range.setValue(sheetLiteral_(job.calendarEventId));
       if (snapshot.eventCells[0].range.getValue() !== job.leadCalendarEventId || snapshot.eventCells[1].range.getValue() !== job.calendarEventId) throw new Error("Booking intake calendar identity could not be verified.");
     }
-    range.setValue(job.status);
+    range.setValue(sheetLiteral_(job.status));
     if (String(range.getValue()) !== job.status) throw new Error("Booking intake status could not be verified.");
   } catch (error) {
     try { restoreBookingStatus_(snapshot); } catch (rollbackError) { throw new Error("Booking intake status rollback failed; manual reconciliation required."); }
@@ -938,10 +964,10 @@ function writeBookingStatus_(job) {
 
 function restoreBookingStatus_(snapshot) {
   (snapshot.eventCells || []).forEach(function(cell) {
-    cell.range.setValue(cell.value);
+    cell.range.setValue(sheetLiteral_(cell.value));
     if (cell.range.getValue() !== cell.value) throw new Error("Booking intake event identity rollback failed.");
   });
-  snapshot.range.setValue(snapshot.value);
+  snapshot.range.setValue(sheetLiteral_(snapshot.value));
   if (snapshot.range.getValue() !== snapshot.value) throw new Error("Booking intake status rollback failed.");
 }
 
@@ -998,23 +1024,23 @@ function writeBookingSchedule_(job, includeDuration) {
   var snapshot = {
     dateRange: dateRange,
     timeRange: timeRange,
-    dateValue: dateRange.getValue(),
-    timeValue: timeRange.getValue(),
+    dateValue: writableCell_(dateRange).getValue(),
+    timeValue: writableCell_(timeRange).getValue(),
     dateFormat: dateRange.getNumberFormat(),
     timeFormat: timeRange.getNumberFormat(),
     timeZone: spreadsheet.getSpreadsheetTimeZone ? spreadsheet.getSpreadsheetTimeZone() : getTimezone_(),
   };
   if (includeDuration) {
     snapshot.durationRange = sheet.getRange(rowNumber, durationColumn);
-    snapshot.durationValue = snapshot.durationRange.getValue();
+    snapshot.durationValue = writableCell_(snapshot.durationRange).getValue();
     snapshot.durationFormat = snapshot.durationRange.getNumberFormat();
   }
 
   try {
     dateRange.setNumberFormat("@");
     timeRange.setNumberFormat("@");
-    dateRange.setValue(job.preferredDate);
-    timeRange.setValue(job.preferredTime);
+    dateRange.setValue(sheetLiteral_(job.preferredDate));
+    timeRange.setValue(sheetLiteral_(job.preferredTime));
     if (snapshot.durationRange) {
       snapshot.durationRange.setNumberFormat("@");
       snapshot.durationRange.setValue(String(job.estimatedTimeHours) + "h");
@@ -1041,13 +1067,13 @@ function writeBookingSchedule_(job, includeDuration) {
 function restoreBookingSchedule_(snapshot) {
   snapshot.dateRange.setNumberFormat("@");
   snapshot.timeRange.setNumberFormat("@");
-  snapshot.dateRange.setValue(snapshot.dateValue);
-  snapshot.timeRange.setValue(snapshot.timeValue);
+  snapshot.dateRange.setValue(sheetLiteral_(snapshot.dateValue));
+  snapshot.timeRange.setValue(sheetLiteral_(snapshot.timeValue));
   snapshot.dateRange.setNumberFormat(snapshot.dateFormat);
   snapshot.timeRange.setNumberFormat(snapshot.timeFormat);
   if (snapshot.durationRange) {
     snapshot.durationRange.setNumberFormat("@");
-    snapshot.durationRange.setValue(snapshot.durationValue);
+    snapshot.durationRange.setValue(sheetLiteral_(snapshot.durationValue));
     snapshot.durationRange.setNumberFormat(snapshot.durationFormat);
   }
 }
@@ -1065,6 +1091,10 @@ function readSheetRows_(spreadsheet, sheetName) {
     ? spreadsheet.getSpreadsheetTimeZone()
     : getTimezone_();
 
+  var seen = Object.create(null);
+  if (headers.filter(function(header) { return HEADER_ALIASES.requestId.indexOf(header) !== -1; }).length !== 1) {
+    throw new Error("Missing or ambiguous Request ID column.");
+  }
   return values.slice(1).map(function(row) {
     var record = {};
 
@@ -1081,10 +1111,12 @@ function readSheetRows_(spreadsheet, sheetName) {
 
     return record;
   }).filter(function(record) {
-    return record.jobId || record.requestId || record.customerName;
-  }).filter(function(record) {
     return hasMeaningfulRowData_(record);
   }).map(function(record) {
+    if (!isValidDashboardId_(record.requestId) || seen[record.requestId]) {
+      throw new Error("Missing or duplicate Request ID. Reconcile manually.");
+    }
+    seen[record.requestId] = true;
     return normalizeJobRecord_(record);
   });
 }
@@ -1370,7 +1402,7 @@ function findJobsEvent_(calendar, job) {
   if (job.calendarEventId) {
     var direct = calendar.getEventById(job.calendarEventId);
     if (!direct) throw new Error("Calendar event ID is stored but the event is missing. Reconcile manually.");
-    if (!eventHasRequestIdMarker_(direct, job.requestId)) {
+    if (jobsEventStatus_(job.calendarEventId) !== "active" || !eventHasRequestIdMarker_(direct, job.requestId)) {
       throw new Error("Stored Calendar event does not match this Request ID. Reconcile manually.");
     }
     return direct;
@@ -1381,7 +1413,6 @@ function findJobsEvent_(calendar, job) {
   var period = calendarPeriod_(job);
   var start = new Date(period.start.getTime() - 14 * 86400000);
   var end = new Date(period.end.getTime() + 14 * 86400000);
-  var marker = "DWAP-Request-ID: " + job.requestId;
   var matches = calendar.getEvents(start, end).filter(function(event) {
     return eventHasRequestIdMarker_(event, job.requestId);
   });
@@ -1449,7 +1480,7 @@ function calendarEventDetails_(job) {
     "Balance Due: " + (job.balanceDue === null || job.balanceDue === undefined ? "" : job.balanceDue),
     "Notes: " + (job.additionalNotes || ""),
     "Operator Notes: " + (job.operatorNotes || ""),
-  ].join("\n");
+  ].map(function(line) { return line.replace(/\r\n?|\n/g, "\n  "); }).join("\n");
   return {
     title: [job.serviceType || "Job", "-", job.customerName || job.jobId].join(" "),
     description: description,
@@ -1457,16 +1488,26 @@ function calendarEventDetails_(job) {
   };
 }
 
+// Only the generated header is authoritative. Legacy events use the same
+// first line. Never search customer-controlled body lines for a match.
+function calendarIdentity_(event, requestId, prefix) {
+  if (!isValidDashboardId_(requestId)) return false;
+  var lines = String(event.getDescription() || "").split(/\r\n?|\n/);
+  if (lines[0] !== prefix + requestId) return false;
+  var ambiguous = lines.slice(1).some(function(line, index) {
+    if (prefix === "DWAP-Request-ID: " && index === 1 && line === "Request ID: " + requestId) return false;
+    return /^(DWAP-Request-ID|Request ID):/.test(line);
+  });
+  if (ambiguous) throw new Error("Calendar identity is ambiguous. Reconcile manually.");
+  return true;
+}
+
 function eventHasRequestIdMarker_(event, requestId) {
-  if (!requestId) return false;
-  var marker = "DWAP-Request-ID: " + requestId;
-  return String(event.getDescription() || "").split("\n").indexOf(marker) !== -1;
+  return calendarIdentity_(event, requestId, "DWAP-Request-ID: ");
 }
 
 function leadEventHasRequestId_(event, requestId) {
-  if (!requestId) return false;
-  var marker = "Request ID: " + requestId;
-  return String(event.getDescription() || "").split("\n").indexOf(marker) !== -1;
+  return calendarIdentity_(event, requestId, "Request ID: ");
 }
 
 function snapshotCalendarEvent_(event) {
@@ -1640,7 +1681,12 @@ function serializeForSheet_(job, headers) {
       return value && (Object.keys(value).length || value.length) ? JSON.stringify(value) : "";
     }
 
-    return value === null || value === undefined ? "" : value;
+    // Force numeric-looking phone numbers, names and notes to remain text.
+    if (typeof value === "string" && value && ["customerName", "phone", "email", "serviceType",
+        "pickupAddress", "dropoffAddress", "additionalNotes", "operatorNotes", "requestId", "jobId"].indexOf(field) !== -1) {
+      return "'" + value;
+    }
+    return value === null || value === undefined ? "" : sheetLiteral_(value);
   });
 }
 
@@ -1648,17 +1694,16 @@ function findRowIndex_(rows, headerMap, job) {
   var jobIdIndex = findHeaderIndex_(headerMap, HEADER_ALIASES.jobId);
   var requestIdIndex = findHeaderIndex_(headerMap, HEADER_ALIASES.requestId);
 
-  for (var index = 0; index < rows.length; index += 1) {
-    var row = rows[index];
-    var rowJobId = jobIdIndex === -1 ? "" : row[jobIdIndex];
-    var rowRequestId = requestIdIndex === -1 ? "" : row[requestIdIndex];
-
-    if ((job.jobId && rowJobId === job.jobId) || (job.requestId && rowRequestId === job.requestId)) {
-      return index;
+  if (requestIdIndex < 0 || !isValidDashboardId_(job.requestId)) throw new Error("Missing Request ID.");
+  var match = -1;
+  rows.forEach(function(row, index) {
+    if (row[requestIdIndex] !== job.requestId) return;
+    if (match !== -1 || (row[jobIdIndex] && row[jobIdIndex] !== job.jobId)) {
+      throw new Error("Duplicate or mismatched booking identity.");
     }
-  }
-
-  return -1;
+    match = index;
+  });
+  return match;
 }
 
 function getHeaderMap_(headers) {
@@ -1694,10 +1739,6 @@ function findCanonicalField_(header) {
   }
 
   return null;
-}
-
-function getRowKey_(row) {
-  return row.requestId || row.jobId || "";
 }
 
 function mergeObjects_(base, override) {
@@ -1807,14 +1848,11 @@ function validateDashboardPayload_(action, payload) {
                  ["SENT", "FAILED"].indexOf(payload.deliveryStatus) === -1 ||
                  payload.kind !== undefined || payload.channel !== undefined || payload.language !== undefined || payload.policyConfirmed !== undefined) throw new Error("Invalid communication outcome.");
     }
-    if (!isValidDashboardId_(payload.jobId) && !isValidDashboardId_(payload.requestId)) {
-      throw new Error("A valid job ID or request ID is required.");
+    if (!isValidDashboardId_(payload.requestId)) {
+      throw new Error("A valid Request ID is required.");
     }
     if (payload.jobId !== undefined && !isValidDashboardId_(payload.jobId)) {
       throw new Error("Invalid job ID.");
-    }
-    if (payload.requestId !== undefined && !isValidDashboardId_(payload.requestId)) {
-      throw new Error("Invalid request ID.");
     }
   }
 
@@ -1876,7 +1914,7 @@ function validateDashboardPayload_(action, payload) {
 
 function isValidDashboardId_(value) {
   return typeof value === "string" &&
-    value.trim().length > 0 &&
+    value === value.trim() && value.length > 0 &&
     value.length <= 128 &&
     !/[\u0000-\u001f\u007f]/.test(value);
 }
