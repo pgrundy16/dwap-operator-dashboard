@@ -171,9 +171,12 @@ function handleRequest_(request) {
     }
 
     if (action === CONFIG.actions.listJobs) {
+      var diagnostics = { identityIssueCount: 0 };
+      var jobs = listJobs_(diagnostics);
       return jsonResponse_({
         ok: true,
-        jobs: listJobs_(),
+        jobs: jobs,
+        identityIssueCount: diagnostics.identityIssueCount,
       });
     }
 
@@ -211,15 +214,16 @@ function handleRequest_(request) {
   }
 }
 
-function listJobs_() {
+function listJobs_(diagnostics) {
   var spreadsheet = getDashboardSpreadsheet_();
-  var bookingsRows = readSheetRows_(spreadsheet, CONFIG.bookingsSheetName).map(function(row) {
+  var bookingsRows = readSheetRows_(spreadsheet, CONFIG.bookingsSheetName, diagnostics).map(function(row) {
     // The intake calendar ID is NOT a Jobs calendar event ID.
     row.leadCalendarEventId = row.leadCalendarEventId || "";
     row.calendarEventId = "";
     return row;
   });
-  var jobsRows = readSheetRows_(spreadsheet, CONFIG.jobsSheetName);
+  var orphanedIntakePossible = diagnostics && diagnostics.identityIssueCount > 0;
+  var jobsRows = readSheetRows_(spreadsheet, CONFIG.jobsSheetName, diagnostics);
   var jobsByKey = Object.create(null);
   jobsRows.forEach(function(row) { jobsByKey[row.requestId] = row; });
 
@@ -232,7 +236,9 @@ function listJobs_() {
     return normalizeJobRecord_(mergeObjects_(bookingRow, jobsRow || {}));
   });
 
-  if (Object.keys(jobsByKey).length) throw new Error("Jobs Request ID has no intake row. Reconcile manually.");
+  var orphanCount = Object.keys(jobsByKey).length;
+  if (orphanCount && !orphanedIntakePossible) throw new Error("Jobs Request ID has no intake row. Reconcile manually.");
+  if (diagnostics) diagnostics.identityIssueCount += orphanCount;
 
   return merged.filter(shouldIncludeJob_).sort(compareJobs_);
 }
@@ -433,6 +439,7 @@ function verifySquareDeposit_(payload) {
     var job = getExistingJobRecord_({ requestId: payload.requestId });
     if (job.squareBilling && job.squareBilling.intent) throw new Error("Square deposit requires invoice reconciliation.");
     var previous = job.squareDepositEvidence || {};
+    if (previous.paymentId !== payload.paymentId) assertNoPendingTerminal_(job);
     if (Object.keys(previous).length && !previous.paymentId) {
       throw new Error("Stored Square deposit evidence is invalid. Reconcile manually.");
     }
@@ -1078,7 +1085,7 @@ function restoreBookingSchedule_(snapshot) {
   }
 }
 
-function readSheetRows_(spreadsheet, sheetName) {
+function readSheetRows_(spreadsheet, sheetName, diagnostics) {
   var sheet = spreadsheet.getSheetByName(sheetName);
   if (!sheet || sheet.getLastRow() < 2) {
     return [];
@@ -1111,14 +1118,19 @@ function readSheetRows_(spreadsheet, sheetName) {
 
     return record;
   }).filter(function(record) {
-    return hasMeaningfulRowData_(record);
-  }).map(function(record) {
+    if (!hasMeaningfulRowData_(record)) return false;
+    // Only list requests may skip a row with an unusable identity. All write
+    // callers keep the strict read so they cannot act on incomplete history.
+    if (diagnostics && !isValidDashboardId_(record.requestId)) {
+      diagnostics.identityIssueCount++;
+      return false;
+    }
     if (!isValidDashboardId_(record.requestId) || seen[record.requestId]) {
       throw new Error("Missing or duplicate Request ID. Reconcile manually.");
     }
     seen[record.requestId] = true;
-    return normalizeJobRecord_(record);
-  });
+    return true;
+  }).map(normalizeJobRecord_);
 }
 
 function normalizeJobRecord_(record) {

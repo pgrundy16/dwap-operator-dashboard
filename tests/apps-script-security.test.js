@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { test } from "node:test";
+import { harness } from "./helpers/square-harness.js";
 
 const configuredToken = "synthetic-apps-script-token-for-tests-only";
 const configuredProperties = {
@@ -279,7 +280,11 @@ test("intake writes literal customer fields, typed coordinates and an isolated l
         if (typeof value === "string" && value.startsWith("=")) formulas.push(c + offset);
         row[c - 1 + offset] = typeof value === "string" ? value.replace(/^'/, "") : value;
       };
-      return { getValues: () => [headers], setValues: ([values]) => values.forEach(write), setValue: write };
+      return {
+        getValues: () => [r === 1 ? headers : [row[c - 1]]],
+        getFormulas: () => [[formulas.includes(c) ? row[c - 1] : ""]],
+        setValues: ([values]) => values.forEach(write), setValue: write,
+      };
     },
   };
   const script = vm.createContext({
@@ -302,10 +307,12 @@ test("intake writes literal customer fields, typed coordinates and an isolated l
   assert.equal(submit().ok, true);
   assert.equal(locked, false);
   assert.deepEqual(formulas, []);
-  assert.equal(row[7], "+15550100");
-  assert.equal(row[9], "=1+2");
-  assert.equal(row[12], -73);
-  assert.equal(row[21], payload.additionalNotes);
+  for (const [column, expected] of [[2, "2026-12-15"], [3, "10:00"], [8, "+15550100"],
+    [10, "=1+2"], [13, -73], [22, payload.additionalNotes]]) {
+    const cell = sheet.getRange(2, column);
+    assert.equal(cell.getValues()[0][0], expected);
+    assert.equal(cell.getFormulas()[0][0], "");
+  }
   assert.deepEqual(row.slice(24), ["REQ-A", "lead-A", "unowned", "unowned", "unowned", "Test", "unowned", "unowned"]);
   const dashboard = loadScript();
   assert.equal(dashboard.leadEventHasRequestId_({ getDescription: () => description }, "REQ-A"), true);
@@ -318,4 +325,34 @@ test("intake writes literal customer fields, typed coordinates and an isolated l
 test("dashboard script rejects Job ID alone before any booking write", () => {
   const script = loadScript();
   assert.throws(() => script.validateDashboardPayload_("confirmBooking", { jobId: "JOB-1" }), /Request ID/);
+});
+
+test("Apps Script independently rejects invalid mutations with no service writes", () => {
+  const { context, properties, state, sheets } = harness();
+  const valid = { token: properties.DASHBOARD_API_TOKEN, action: "updateBooking",
+    requestId: "REQ-1", operatorNotes: "Synthetic note" };
+  for (const [overrides, error] of [
+    [{ token: undefined }, /Unauthorized/],
+    [{ token: "incorrect-synthetic-token" }, /Unauthorized/],
+    [{ requestId: undefined }, /valid Request ID/],
+    [{ extra: true }, /Unsupported request field/],
+    [{ quoteTotal: "100" }, /Invalid quoteTotal/],
+    [{ action: "unsupported" }, /Unsupported action/],
+  ]) {
+    const before = JSON.stringify(sheets);
+    const result = readResponse(context.doPost({ postData: { contents: JSON.stringify({ ...valid, ...overrides }) } }));
+    assert.equal(result.ok, false);
+    assert.match(result.error, error);
+    assert.equal(JSON.stringify(sheets), before);
+    assert.equal(state.acquired, 0);
+  }
+
+  sheets.Sheet1.cells.push([...sheets.Sheet1.cells[1]]);
+  const before = JSON.stringify(sheets);
+  const result = readResponse(context.doPost({ postData: { contents: JSON.stringify(valid) } }));
+  assert.equal(result.ok, false);
+  assert.match(result.error, /duplicate Request ID/);
+  assert.equal(JSON.stringify(sheets), before);
+  assert.equal(state.acquired, state.released);
+  assert.equal(state.calls.length, 0);
 });

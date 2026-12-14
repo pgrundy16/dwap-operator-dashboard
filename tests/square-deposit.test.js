@@ -193,17 +193,23 @@ test("Jobs insertion and edits preserve literal text, typed fields, formulas and
   const headers = sheet.cells[0];
   headers.splice(4, 0, "Manual", "Calculated");
   sheet.cells.pop();
-  const job = context.getExistingJobRecord_({ requestId: "REQ-1" });
+  const job = {
+    ...context.getExistingJobRecord_({ requestId: "REQ-1" }),
+    preferredDate: "2026-12-15", preferredTime: "09:30",
+    depositSentAt: "2026-12-07T18:00:00.000Z",
+  };
   const col = field => headers.indexOf(field) + 1;
   for (const value of ["=1+2", "  =1+2", "+15550100", "-123", "@test", "'=literal", "00123"]) {
     context.saveJobRecord_({ ...job, customerName: value, operatorNotes: value, additionalNotes: value });
     for (const field of ["customerName", "operatorNotes", "additionalNotes"]) {
       const cell = sheet.getRange(2, col(field));
       assert.equal(cell.getValues()[0][0], value);
-      assert.equal(cell.getFormula(), "");
+      assert.equal(cell.getFormulas()[0][0], "");
     }
-    assert.equal(sheet.cells[1][col("depositAmount") - 1], 100);
-    assert.equal(sheet.cells[1][col("depositPaid") - 1], false);
+    for (const field of ["quoteTotal", "depositAmount", "balanceDue", "depositPaid",
+      "preferredDate", "preferredTime", "depositSentAt"]) {
+      assert.equal(sheet.getRange(2, col(field)).getValues()[0][0], job[field]);
+    }
     sheet.cells[1][4] = "manual";
     sheet.formulas[[2, 6]] = "=1+1";
     sheet.formulas[[2, col("balanceDue")]] = "=500-100";

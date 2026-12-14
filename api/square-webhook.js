@@ -14,7 +14,11 @@ const EVENTS = new Set([
 function notificationUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password && !url.hash && !url.search && url.pathname === "/api/square-webhook" ? value : null;
+    if (url.protocol !== "https:" || url.username || url.password || url.hash || url.pathname !== "/api/square-webhook") return null;
+    // Protected Vercel Previews can authorize third-party webhooks via this one query parameter.
+    // Keep the original subscription URL byte-for-byte for Square's HMAC.
+    if (url.search && !/^\?x-vercel-protection-bypass=[A-Za-z0-9_-]+$/.test(url.search)) return null;
+    return value;
   } catch { return null; }
 }
 

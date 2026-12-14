@@ -1,5 +1,40 @@
 # M0–M6 acceptance ledger
 
+## December 14, 2026 · Batches 4 and 5
+
+Working tree on `codex/m6-square-billing` above `4f60f4c`. Full suite PASS 156/156 and both Vite builds PASS. This evidence used synthetic in-memory Sheets and provider responses.
+
+| Criteria | Local observation | Deployed disposition |
+| --- | --- | --- |
+| A08 / A10 | Signed-in `/api/jobs` requests through Apps Script rejected quote and deposit changes, including removal, both after intent was persisted before invoice creation and after publication. Rejections preserved both Sheet fixtures and performed no Square requests. Notes persisted at both stages. | Local PASS. Frozen UI and permitted edit remain in the manual checklist. |
+| A08 / A09 | On a $200 quote with a $50 deposit, verified thresholds at $0, $25, $50, $125 and $200. Cash/external balance records left existing completed card funds unchanged and flagged both outcomes for reconciliation. Existing refund cases preserve net funds and show `REFUND_REVIEW`, including late refund on archived DONE. | Local PASS. Sandbox declined and partial payments remain subject to provider support. |
+| A09 / A11 / A24 | Signed fixtures preserved event ID and original timestamp across retry and duplicate delivery. Provider failure returned `503` without persisting the event. Recovery acknowledged the event once, and an older signed event delivered after newer state used current provider facts. Concurrent gateway calls used simulated Apps Script execution. | Local PASS. Deployed concurrency and genuine delivery remain open. Skip live replay if unsupported. |
+| A09 / E01 | Operator reports `401` for Sandbox deliveries from invoice creation through payment. The application webhook emits `403` for invalid signatures and `503` for configuration or relay failures. Exact signed Preview URL with Vercel automation query passed locally. | BLOCKED until the operator confirms the actual delivery layer and records genuine `200` with evidence readback. |
+
+## December 14, 2026 · Batches 2 and 3
+
+The operator reported both manual batches passed on an unrecorded deployed revision, with the M6-D cancellation/refund reconciliation and French email subjects as exceptions. Preserve the manual evidence at that scope. The local corrections are on `codex/m6-square-billing` above base `4f60f4c`.
+
+| Coverage | Evidence | Result |
+| --- | --- | --- |
+| A15–A17, A19 / Batch 2 | Operator reports successful LOST and CANCELLED lifecycles, reason/history, calendar release, Sheet convergence and terminal messaging checks from the batch. | PASS — operator-reported |
+| A20 / pending terminal billing | Six synthetic combinations across LOST and CANCELLED used a persisted intent after interrupted Calendar deletion, covering no invoice, unfinished creation, associated draft and paid deposit invoice. Direct token-authenticated Apps Script and session-authenticated Vercel requests reject ineligible mutations. Eligible checks preserve intent and update only financial evidence. Identical retry converges after Calendar interruption and a failed final Jobs save with one history entry. | PASS locally. Standalone evidence can be rechecked by its saved ID only. |
+| A18 / A22 — M6-D | Operator completed the combined action in Square Sandbox and dashboard reconciliation returned an identity/amounts mismatch. The local fix handles Square's documented completed order rewrite after cancelling a partially paid invoice, with an existing association and matching verified gross completed payments. Mismatched identity and amounts are still rejected. | PASS locally for that provider response shape. Isolated M6-D readback remains open. |
+| A12–A15 / Batch 3 | Operator reports manual batch pass except French subjects. All six French subjects now use French labels. Rendered pending-state tests also verify disabled billing, lifecycle and handoff actions and available reconciliation for linked invoices. | PASS locally. Verify the localized subject in a Preview draft after deployment. |
+
+## December 14, 2026 · Batch 1 security and data integrity
+
+Base revision `4f60f4cc4b3ccca0ab56db4316a40e3e04031c53` on `codex/m6-square-billing`, with local Batch 1 changes. The operator reported completing the manual scenarios except for the checks assigned to Codex and the missing Request ID loading failure. The exact deployed revision for that report is unrecorded here. Preserve those results at their reported scope.
+
+| ID | Evidence | Result |
+| --- | --- | --- |
+| R1 | Synthetic end-to-end read through the browser job client, authenticated Vercel handler and Apps Script. A missing ID in either Sheet leaves valid rows visible on load and refresh. The response flags partial results and the dashboard disables mutations. Apps Script retains strict mutation checks until the original ID is restored. An authenticated mutation using the Request ID from one booking and the display Job ID from another returned 404 and left the workbook unchanged. | PASS locally. Isolated Preview smoke of the fix remains pending. |
+| R2 | Local intake and Jobs range stubs returned exact synthetic literal strings from `getValues()` and blank formula metadata from `getFormulas()`. Checks cover numeric quote, deposit and balance, numeric coordinates, boolean payment flags, Jobs schedule and timestamp strings, intake date/time write inputs, and separate intake Date normalization and schedule-format preservation. | PASS locally. Google Sheets storage types and formula metadata require the [isolated Sheet readback](m6-manual-acceptance.md#batch-1-follow-up-on-the-isolated-candidate). |
+| R3 / A06 | Calendar and demo scenarios reported complete by the operator. Calendar identity regressions in the full local test suite also passed. | Operator-reported and local evidence retained. |
+| R4 | Synthetic Square tests preserve the latest standalone and invoice payment/refund evidence against older observations, equal-time conflicts and a stale invoice version. Late notifications fetch current provider state and retry safely. Manual reconciliation can record failure diagnostics while retaining prior payment evidence. | PASS locally. Provider timestamps and event ordering are deterministic in the harness. |
+| A11 / A23 | Local Vercel checks reject an expired session on protected reads and writes (401), foreign-origin mutations (403), and malformed, extra-field or invalid-identity bodies (400) before forwarding. Direct Apps Script checks reject missing/wrong tokens, missing/extra fields, duplicate Request IDs, invalid types and unsupported actions. Denied requests caused no Sheet changes or Square calls in the test harness. | PASS locally for Batch 1 denial checks. Other provider failure and recovery scenarios retain their existing ledger scope. |
+| L01–L03 | 141/141 tests, dashboard and booking fixture builds, and diff whitespace check. | PASS locally. |
+
 ## December 14, 2026 · Batch 0
 
 Candidate is the Batch 0 bundle commit based on `80cdb7d`. Record the full imported SHA alongside both Preview IDs and both active Apps Script versions after operator verification. Prior evidence below remains scoped to the tested revisions.

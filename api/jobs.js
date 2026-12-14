@@ -273,10 +273,14 @@ export default async function handler(req, res) {
       });
     }
     if (req.method === "GET") {
-      if (!Array.isArray(data.jobs)) {
+      if (!Array.isArray(data.jobs) || (data.identityIssueCount !== undefined &&
+          (!Number.isSafeInteger(data.identityIssueCount) || data.identityIssueCount < 0))) {
         return res.status(502).json({ ok: false, error: "The job service returned an invalid jobs list." });
       }
-      return res.status(200).json({ ok: true, jobs: data.jobs });
+      return res.status(200).json({
+        ok: true, jobs: data.jobs,
+        ...(data.identityIssueCount ? { identityIssueCount: data.identityIssueCount } : {}),
+      });
     }
     if (!isPlainObject(data.job)) {
       return res.status(502).json({ ok: false, error: "The job service returned an invalid response." });

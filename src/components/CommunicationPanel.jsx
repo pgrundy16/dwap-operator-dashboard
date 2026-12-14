@@ -2,14 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { formatCurrency } from "../lib/formatters";
 
 const KINDS = [
-  ["QUOTE_DEPOSIT", "Quote and deposit"], ["CONFIRMATION", "Booking confirmation"],
-  ["RESCHEDULE", "Reschedule"], ["COMPLETION_BALANCE", "Completion and balance"],
-  ["CANCELLATION", "Cancellation"],
-  ["LOST_CLOSURE", "Lead closure"],
+  ["QUOTE_DEPOSIT", "Quote and deposit", "Devis et dépôt"], ["CONFIRMATION", "Booking confirmation", "Confirmation de réservation"],
+  ["RESCHEDULE", "Reschedule", "Modification de la réservation"], ["COMPLETION_BALANCE", "Completion and balance", "Service terminé et solde"],
+  ["CANCELLATION", "Cancellation", "Annulation de la réservation"],
+  ["LOST_CLOSURE", "Lead closure", "Clôture de la demande"],
 ];
 
-function messageFor(job, kind, language) {
-  const date = `${job.preferredDate || "[date]"} ${job.preferredTime || "[time]"} Toronto time`;
+export function messageFor(job, kind, language) {
+  const labels = KINDS.find(([key]) => key === kind);
+  const subject = `DWAP — ${labels[language === "fr" ? 2 : 1]}`;
+  const date = `${job.preferredDate || "[date]"} ${job.preferredTime || "[time]"} ${language === "fr" ? "(heure de Toronto)" : "Toronto time"}`;
   const quote = formatCurrency(job.quoteTotal);
   const deposit = formatCurrency(job.depositAmount);
   const balance = formatCurrency(job.balanceDue);
@@ -25,7 +27,7 @@ function messageFor(job, kind, language) {
       CANCELLATION: `Bonjour ${name},\n\nVotre réservation, référence ${job.requestId}, a été annulée. Nous vous contacterons séparément au sujet de tout remboursement applicable. Merci.`,
       LOST_CLOSURE: `Bonjour ${name},\n\nNous avons clos votre demande, référence ${job.requestId}. Si vous souhaitez reprendre la discussion, veuillez nous contacter. Merci.`,
     };
-    return { subject: `DWAP — ${KINDS.find(([key]) => key === kind)?.[1]}`, body: bodies[kind] };
+    return { subject, body: bodies[kind] };
   }
   const bodies = {
     QUOTE_DEPOSIT: `Hello ${name},\n\nYour quote for ${job.serviceType || "the requested service"} is ${quote}. Requested deposit: ${deposit}. Expected balance: ${balance}.${payment}\n\nPlease reply to confirm if you would like to proceed. Thank you.`,
@@ -35,10 +37,10 @@ function messageFor(job, kind, language) {
     CANCELLATION: `Hello ${name},\n\nYour booking, reference ${job.requestId}, has been cancelled. We will contact you separately about any applicable refund. Thank you.`,
     LOST_CLOSURE: `Hello ${name},\n\nWe have closed your request, reference ${job.requestId}. Please contact us if you would like to discuss it again. Thank you.`,
   };
-  return { subject: `DWAP — ${KINDS.find(([key]) => key === kind)?.[1]}`, body: bodies[kind] };
+  return { subject, body: bodies[kind] };
 }
 
-export function CommunicationPanel({ job, isSaving, isDemoMode, onAction }) {
+export function CommunicationPanel({ job, isSaving, isReadOnly, onAction }) {
   const [kind, setKind] = useState("QUOTE_DEPOSIT");
   const [channel, setChannel] = useState("EMAIL");
   const [language, setLanguage] = useState("en");
@@ -53,7 +55,8 @@ export function CommunicationPanel({ job, isSaving, isDemoMode, onAction }) {
     RESCHEDULE: ["CONFIRMED"], COMPLETION_BALANCE: ["DONE"], CANCELLATION: ["CANCELLED"], LOST_CLOSURE: ["LOST"],
   }[kind].includes(job.status);
   const destination = channel === "EMAIL" ? job.email : job.phone;
-  const canApprove = available && Boolean(destination) && policyConfirmed && !isDemoMode && !isSaving;
+  const pending = job.terminalState?.pending;
+  const canApprove = !pending && available && Boolean(destination) && policyConfirmed && !isReadOnly && !isSaving;
   async function approve() {
     setLocalError("");
     if (!window.confirm(`Approve this ${channel === "EMAIL" ? "email" : "Quo"} message for ${destination}? You must send it yourself and record the outcome here.`)) return;
@@ -83,12 +86,13 @@ export function CommunicationPanel({ job, isSaving, isDemoMode, onAction }) {
     </div>
     <p>To: {destination || "No saved contact"}. {channel === "QUO" ? "Check the number in Quo before sending." : ""}</p>
     <div className="communication-preview"><strong>{preview.subject}</strong><pre>{preview.body}</pre></div>
-    <label><input type="checkbox" checked={policyConfirmed} onChange={e => setPolicyConfirmed(e.target.checked)} disabled={isDemoMode || isSaving} /> I checked the customer's contact preference and permission, and will add required business contact and unsubscribe details before sending.</label>
-    {!available && <p>This message becomes available when the booking reaches the matching status.</p>}
+    <label><input type="checkbox" checked={policyConfirmed} onChange={e => setPolicyConfirmed(e.target.checked)} disabled={isReadOnly || isSaving || Boolean(pending)} /> I checked the customer's contact preference and permission, and will add required business contact and unsubscribe details before sending.</label>
+    {pending && <p>Message handoffs are paused. Retry the pending booking transition first.</p>}
+    {!pending && !available && <p>This message becomes available when the booking reaches the matching status.</p>}
     <div className="quote-actions"><button type="button" className="button button--secondary" disabled={!canApprove} onClick={approve}>Approve manual handoff</button></div>
-    {approved && <div className="communication-approved"><p>Approved for {approved.destination}. Before sending, verify the recipient, message facts, your business contact details, and any required unsubscribe wording in the external account. Approval alone does not prove delivery.</p><pre>{approved.subject}{"\n\n"}{approved.body}</pre><button type="button" className="button button--secondary" onClick={copyMessage}>Copy approved message</button>{approved.channel === "EMAIL" && <a className="button button--ghost" href={`mailto:${encodeURIComponent(approved.destination)}?subject=${encodeURIComponent(approved.subject)}&body=${encodeURIComponent(approved.body)}`}>Open email draft</a>}</div>}
+    {approved && !pending && <div className="communication-approved"><p>Approved for {approved.destination}. Before sending, verify the recipient, message facts, your business contact details, and any required unsubscribe wording in the external account. Approval alone does not prove delivery.</p><pre>{approved.subject}{"\n\n"}{approved.body}</pre><button type="button" className="button button--secondary" onClick={copyMessage}>Copy approved message</button>{approved.channel === "EMAIL" && <a className="button button--ghost" href={`mailto:${encodeURIComponent(approved.destination)}?subject=${encodeURIComponent(approved.subject)}&body=${encodeURIComponent(approved.body)}`}>Open email draft</a>}</div>}
     {localError && <p role="status">{localError}</p>}
     <h4>History</h4>
-    {history.length === 0 ? <p>No communication approvals recorded.</p> : <ol className="communication-history">{[...history].reverse().map(item => <li key={item.id}><strong>{KINDS.find(([value]) => value === item.kind)?.[1] || item.kind}</strong> · {item.channel} · {item.language} · {item.status.replaceAll("_", " ")} · {item.approvedAt}{item.resolvedAt && ` · resolved ${item.resolvedAt}`}{item.status === "PENDING_EXTERNAL" && !isDemoMode && <div className="quote-actions"><button type="button" disabled={isSaving} onClick={() => resolve(item, "SENT")}>Record sent</button><button type="button" disabled={isSaving} onClick={() => resolve(item, "FAILED")}>Record failed</button></div>}</li>)}</ol>}
+    {history.length === 0 ? <p>No communication approvals recorded.</p> : <ol className="communication-history">{[...history].reverse().map(item => <li key={item.id}><strong>{KINDS.find(([value]) => value === item.kind)?.[1] || item.kind}</strong> · {item.channel} · {item.language} · {item.status.replaceAll("_", " ")} · {item.approvedAt}{item.resolvedAt && ` · resolved ${item.resolvedAt}`}{item.status === "PENDING_EXTERNAL" && !isReadOnly && !pending && <div className="quote-actions"><button type="button" disabled={isSaving} onClick={() => resolve(item, "SENT")}>Record sent</button><button type="button" disabled={isSaving} onClick={() => resolve(item, "FAILED")}>Record failed</button></div>}</li>)}</ol>}
   </article>;
 }

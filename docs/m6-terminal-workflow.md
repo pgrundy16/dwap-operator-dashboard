@@ -13,6 +13,8 @@
 
 The terminal snapshot flags saved invoice intent, verified card funds/refunds and recorded balance. It is an **as-of review checklist**, not a decision that a refund is legally due. The operator checks the booking terms and Square, cancels or adjusts any open invoice in Square, handles any refund there, then reconciles provider evidence by Request ID. Existing invoices and signed refund webhooks remain reconcilable after terminal status. Existing standalone deposit evidence can be rechecked only for its already linked payment ID. No payment fact is fabricated by a terminal transition. A pending financial obligation remains visible; completion requires a later reconciliation or documented policy decision, not a booking status change.
 
+While the terminal intent is pending, the same reconciliation eligibility applies to existing invoice and standalone payment IDs. Creation, resumption, invoice association and first-time standalone payment association are blocked. If Square Sandbox offers cancellation and refund as a combined action, reconcile once after it completes. Square may rewrite a partially paid invoice's order when cancelling it. The dashboard checks that rewrite against the original association and gross completed payments, preserves the quoted amount and records refund evidence for review.
+
 The existing manual communication approval now enables the cancellation template after `CANCELLED` and an optional lead-closure template after `LOST`. Review the contact preference and required sender/opt-out details, send from the approved external account, then record the operator-reported outcome. A lead marked `NO_RESPONSE` need not receive a closure message; the operator decides.
 
 ## Combined M6 acceptance scenarios

@@ -146,9 +146,11 @@ function billingState_(job, config, amounts) {
 function handleBilling_(payload) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    var config = squareConfig_(), job = billingJob_(payload.requestId), amounts = billingAmounts_(job, payload.action === "reconcileBilling");
-    if (payload.action !== "reconcileBilling") assertNoPendingTerminal_(job);
-    if (["LOST", "CANCELLED"].indexOf(job.status) !== -1 && (!job.squareBilling || !job.squareBilling.invoiceId)) throw new Error("Square billing requires an associated invoice.");
+    var job = billingJob_(payload.requestId), reconcileOnly = payload.action === "reconcileBilling";
+    if (!reconcileOnly) assertNoPendingTerminal_(job);
+    var amounts = billingAmounts_(job, reconcileOnly);
+    if (reconcileOnly && (!job.squareBilling || !job.squareBilling.invoiceId)) throw new Error("Square billing requires an associated invoice.");
+    var config = squareConfig_();
     var state = billingState_(job, config, amounts);
     try {
       if (payload.action === "createBilling") {
@@ -292,8 +294,8 @@ function squareMoney_(money) {
   return money.amount;
 }
 
-function validateBillingOrder_(order, job, config, amounts) {
-  if (!order || !squareId_(order.id) || order.reference_id !== job.requestId || order.location_id !== config.locationId || squareMoney_(order.total_money) !== amounts.quote) throw new Error("Square billing identity or amounts do not match.");
+function validateBillingOrder_(order, job, config, amounts, expectedOrderId) {
+  if (!order || !squareId_(order.id) || (expectedOrderId && order.id !== expectedOrderId) || order.reference_id !== job.requestId || order.location_id !== config.locationId || squareMoney_(order.total_money) !== amounts.quote) throw new Error("Square billing identity or amounts do not match.");
 }
 
 function validateBillingInvoice_(invoice, state, config, amounts) {
@@ -319,7 +321,15 @@ function reconcileBilling_(job, state, config, amounts, extraPaymentId, eventId)
   validateBillingInvoice_(invoice, state, config, amounts);
   if (Number.isSafeInteger(state.invoiceVersion) && invoice.version < state.invoiceVersion) throw new Error("Square billing response is invalid.");
   var order = squareRead_(config, "orders/" + encodeURIComponent(state.orderId)).order;
-  validateBillingOrder_(order, job, config, amounts);
+  // Square replaces a partially paid order with one custom-amount line on
+  // cancellation. Only honor that shape for an already associated invoice.
+  var orderTotal = order && squareMoney_(order.total_money);
+  var lineItems = order && order.line_items;
+  var rewrittenOrder = invoice.status === "CANCELED" && job.squareBilling && job.squareBilling.invoiceId === invoice.id &&
+    order && order.state === "COMPLETED" && orderTotal > 0 && orderTotal < amounts.quote &&
+    Array.isArray(lineItems) && lineItems.length === 1 && lineItems[0] &&
+    lineItems[0].item_type === "CUSTOM_AMOUNT" && lineItems[0].quantity === "1" && squareMoney_(lineItems[0].total_money) === orderTotal;
+  validateBillingOrder_(order, job, config, rewrittenOrder ? { quote: orderTotal } : amounts, state.orderId);
   var ids = (state.paymentIds || []).slice();
   var tenders = order.tenders || [];
   if (!Array.isArray(tenders)) throw new Error("Square billing response is invalid.");
@@ -340,7 +350,14 @@ function reconcileBilling_(job, state, config, amounts, extraPaymentId, eventId)
     if (!p || p.id !== id || p.order_id !== state.orderId || p.location_id !== config.locationId || (p.reference_id && p.reference_id !== job.requestId) || typeof p.source_type !== "string" || !/^[A-Z_]{1,40}$/.test(p.source_type) || ["APPROVED", "PENDING", "COMPLETED", "CANCELED", "FAILED"].indexOf(p.status) === -1 || typeof p.updated_at !== "string" || p.updated_at.length > 64 || isNaN(Date.parse(p.updated_at))) throw new Error("Square billing identity or amounts do not match.");
     var amount = squareMoney_(p.amount_money), refund = p.refunded_money ? squareMoney_(p.refunded_money) : 0;
     var priorPayment = (state.payments || []).filter(function(previous) { return previous.paymentId === id; })[0];
-    if (priorPayment && Date.parse(p.updated_at) < Date.parse(priorPayment.updatedAt)) throw new Error("Square billing response is invalid.");
+    if (priorPayment) {
+      var observedAt = Date.parse(p.updated_at), priorAt = Date.parse(priorPayment.updatedAt);
+      if (!Number.isFinite(priorAt) || observedAt < priorAt || refund < priorPayment.refundedCents ||
+          (observedAt === priorAt && (p.status !== priorPayment.status || p.source_type !== priorPayment.sourceType ||
+            amount !== priorPayment.amountCents || refund !== priorPayment.refundedCents))) {
+        throw new Error("Square billing response is invalid.");
+      }
+    }
     if (refund > amount || (p.refund_ids !== undefined && (!Array.isArray(p.refund_ids) || p.refund_ids.some(function(id) { return !squareId_(id); })))) throw new Error("Square billing response is invalid.");
     if (refund || (p.refund_ids || []).length) refundReview = true;
     refunded += refund;
@@ -356,6 +373,12 @@ function reconcileBilling_(job, state, config, amounts, extraPaymentId, eventId)
     var amount = squareMoney_(r.total_completed_amount_money); invoicePaid += amount;
     if (r.request_type === "DEPOSIT") depositPaid = amount;
   });
+  if (rewrittenOrder) {
+    var grossCompleted = payments.reduce(function(total, payment) {
+      return total + (payment.status === "COMPLETED" ? payment.amountCents : 0);
+    }, 0);
+    if (grossCompleted !== orderTotal) throw new Error("Square billing identity or amounts do not match.");
+  }
   if (amounts.deposit === amounts.quote) depositPaid = invoicePaid;
   var mismatch = paid > amounts.quote || paid !== invoicePaid || unsupported;
   var terminal = invoice.status === "CANCELED" || invoice.status === "FAILED";

@@ -24,6 +24,8 @@ Deliver a portfolio-quality Operator Dashboard for reviewing intake, scheduling 
 
 M4–M5 isolated acceptance was reported complete and merged at `2e21819`. Current M6 and remaining applicable prior milestone checks are gathered in the [single manual acceptance checklist](m6-manual-acceptance.md). See [testing](TESTING.md) for automated versus deployed evidence.
 
+M9 billing follow-up will add an auditable resolution workflow for cash/external invoice remittances and refund exceptions. Track operator approval, who resolved it and when, and the provider facts supporting the disposition. Keep manual collections and reimbursements distinct from verified Square card funds. Pending refunds, completed refunds and failed or rejected refunds need distinct dispositions. Resolving a review must preserve the original provider evidence and avoid automatic payment, refund or lifecycle changes.
+
 ## Related Time Ticket milestones
 
 Time Ticket follows its own [repository roadmap](https://github.com/pgrundy16/dwap-time-ticket/blob/main/docs/PROJECT_ROADMAP.md). The shared gates below retain the dependency on the booking Request ID and workbook contract.

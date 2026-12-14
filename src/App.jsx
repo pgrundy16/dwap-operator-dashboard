@@ -63,6 +63,7 @@ export default function App() {
   const [dataError, setDataError] = useState("");
   const [actionError, setActionError] = useState("");
   const [malformedCount, setMalformedCount] = useState(0);
+  const [identityIssueCount, setIdentityIssueCount] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState("active");
 
@@ -132,10 +133,11 @@ export default function App() {
       setIsLoading(true);
       setDataError("");
       try {
-        const result = isDemoMode ? { jobs: demoJobs, rejectedCount: 0 } : await fetchJobs();
+        const result = isDemoMode ? { jobs: demoJobs, rejectedCount: 0, identityIssueCount: 0 } : await fetchJobs();
         if (!isMounted) return;
         setJobs(result.jobs);
         setMalformedCount(result.rejectedCount);
+        setIdentityIssueCount(result.identityIssueCount);
         setSelectedRequestId((current) =>
           selectBooking(result.jobs, current)?.requestId || "",
         );
@@ -201,10 +203,11 @@ export default function App() {
 
   async function reloadJob(requestId) {
     const result = await fetchJobs();
-    const persisted = result.jobs.find((job) => job.requestId === requestId);
-    if (!persisted) throw new Error("The update was sent, but the booking could not be found after reloading. Refresh and check its saved state.");
     setJobs(result.jobs);
     setMalformedCount(result.rejectedCount);
+    setIdentityIssueCount(result.identityIssueCount);
+    const persisted = result.jobs.find((job) => job.requestId === requestId);
+    if (!persisted) throw new Error("The update was sent, but the booking could not be found after reloading. Refresh and check its saved state.");
     setSelectedRequestId(persisted.requestId);
     return persisted;
   }
@@ -575,6 +578,7 @@ export default function App() {
         {!isDemoMode ? <button type="button" onClick={handleLogout}>Sign out</button> : null}
         {dataError ? <p role="alert">Could not load jobs: {dataError}</p> : null}
         {malformedCount ? <p role="alert">Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
+        {identityIssueCount ? <p role="alert">Skipped {identityIssueCount} Sheet row{identityIssueCount === 1 ? "" : "s"} with missing or unmatched Request IDs. Saved job details may be incomplete. Restore the original Request IDs in the workbook, then refresh to enable changes.</p> : null}
         {actionError ? <p role="alert">Could not save job: {actionError}</p> : null}
       </div>
 
@@ -653,7 +657,7 @@ export default function App() {
             onConfirm={handleConfirm}
             onComplete={handleComplete}
             isSaving={isSaving}
-            isDemoMode={isDemoMode}
+            isReadOnly={isDemoMode || identityIssueCount > 0}
           />
         ) : null}
       </section>

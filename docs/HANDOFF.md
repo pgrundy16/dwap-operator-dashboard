@@ -1,10 +1,30 @@
 # DWAP Dashboard handoff
 
+## M6 Batches 4 and 5 · December 14, 2026
+
+Local candidate on `codex/m6-square-billing`, base `4f60f4c`, includes the existing Batches 2–3 work and a webhook correction for protected Vercel Previews. The handler can verify Square's HMAC against an exact notification URL containing Vercel's automation credential query parameter. Square's reported delivery `401`s are consistent with a Preview protection or destination issue. The live cause still needs corresponding Square and Vercel logs.
+
+Local results are in the [acceptance ledger](m6-acceptance-ledger.md). Authenticated financial edits were rejected with intent only and after publication, permitted notes edits persisted, the five card thresholds matched, and signed fixtures covered retry, duplicate and older events. `npm test` passed 156/156, both Vite builds passed and `git diff --check` passed. The [roadmap](ROADMAP.md) now includes auditable manual-remittance and refund review resolution.
+
+**Next step** Review credential disposition (A28), prepare the matching isolated revisions and rotate or pair settings privately using the [webhook recovery steps](m6-billing-verification.md#recovering-sandbox-webhook-deliveries-returning-401). Run the read-only Apps Script Square diagnostic if outbound Square requests also fail. Confirm genuine webhook `200` with durable linked evidence before resuming the remaining [manual checks](m6-manual-acceptance.md#m6-31-billing-and-payment-verification--reported-subset-excluded). Skip unsupported live replay and record its disposition. Record the full candidate SHA, Vercel deployments and active Apps Script source/manifest versions (E06). Keep the M6-D and French subject checks below.
+
+## M6 Batches 2 and 3 · December 14, 2026
+
+The operator reported both manual batches passed except M6-D reconciliation after a combined Square Sandbox cancellation/refund and English subjects on French templates. Local changes on `codex/m6-square-billing` above `4f60f4c` close a pending-terminal standalone payment association gap, align the frontend with the pending-state rules, localize all six French subjects, and handle Square's documented order rewrite for an already associated partially paid invoice. Existing invoice and already associated standalone evidence remain eligible for reconciliation. Synthetic rejection, interrupted retry, refund and rendered UI evidence are in the [acceptance ledger](m6-acceptance-ledger.md#december-14-2026--batches-2-and-3).
+
+**Next step** Record matching isolated dashboard Preview and Apps Script revisions. Reconcile the existing M6-D fixture and check refund evidence and the preserved Request ID. Open a French email draft and confirm its subject. Keep prior passing manual results and the open deployment/source correspondence and A28 gates below.
+
+## M6 Batch 1 · December 14, 2026
+
+Base revision `4f60f4c` on `codex/m6-square-billing`, with local changes for Batch 1. An intake or Jobs row missing its Request ID previously blocked the list. The dashboard now loads available rows in read-only mode, flags incomplete job details and resumes writes after the original ID is restored and the list refreshed. Independently verified the authenticated conflicting-ID rejection and both request boundaries with synthetic data. Invoice reconciliation now rejects equal-time contradictions and backwards refund totals. Full suite passed 141/141. Both Vite builds and the diff check passed.
+
+**Next step** Record the new candidate and matching isolated dashboard Preview and Apps Script versions after the operator deploys, then run the two [Batch 1 follow-ups](m6-manual-acceptance.md#batch-1-follow-up-on-the-isolated-candidate). Keep the [ledger](m6-acceptance-ledger.md) current. Exact provider timing is covered locally. The private A28 disposition and deployment/source correspondence remain unrecorded here.
+
 ## M6 Batch 0 · December 14, 2026
 
 Local candidate on top of `80cdb7d` for `codex/m6-square-billing`. Use the full commit from `git bundle list-heads outputs/m6-batch0.bundle` or the imported commit titled `fix: harden M6 booking identity, Sheet writes, Calendar matching and deposit freshness`. The original checkout cannot write its Git index in this session. Import the candidate before pushing. Main and M6.5 remain untouched.
 
-R1–R4 implemented, including intake fixture changes. A malformed or orphaned booking identity can block dashboard loading until the workbook is reconciled. Conflicting legacy Calendar headers also require review. Local checks cover synthetic Sheet formula metadata, Calendar and Square mocks and recovery logic. No external results inferred.
+R1–R4 implemented, including intake fixture changes. The Batch 0 candidate stopped loading on missing, duplicate or orphaned identities. See the Batch 1 checkpoint for the missing-ID recovery. Conflicting legacy Calendar headers also require review. Local checks cover synthetic Sheet formula metadata, Calendar and Square mocks and recovery logic.
 
 **Next step** Follow [Batch 0](m6-manual-acceptance.md#batch-0-release-candidate) before resuming outstanding batches. A28 is unresolved. Both Vercel Previews and both Apps Script projects require matching revision evidence. See the [ledger](m6-acceptance-ledger.md). Preserve the historical evidence below for unchanged behavior.
 

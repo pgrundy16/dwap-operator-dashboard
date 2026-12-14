@@ -53,7 +53,7 @@ export async function fetchJobs() {
     if (!job || counts.get(job.requestId) !== 1) rejectedCount += 1;
     else jobs.push(job);
   }
-  return { jobs, rejectedCount };
+  return { jobs, rejectedCount, identityIssueCount: data.identityIssueCount ?? 0 };
 }
 
 function normalizeJob(record) {
