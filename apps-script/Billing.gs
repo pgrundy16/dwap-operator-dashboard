@@ -421,7 +421,9 @@ function handleSquareWebhook_(payload) {
       paymentId = payload.resourceId;
       if (payload.resourceType === "refund") {
         var refund = squareRead_(config, "refunds/" + encodeURIComponent(payload.resourceId)).refund;
-        if (!refund || refund.id !== payload.resourceId || !squareId_(refund.payment_id)) throw new Error("Square billing response is invalid.");
+        if (!refund || refund.id !== payload.resourceId) throw new Error("Square billing response is invalid.");
+        if (refund.unlinked === true && (refund.payment_id == null || refund.payment_id === "")) return { ok: true, processed: false };
+        if (refund.unlinked === true || !squareId_(refund.payment_id)) throw new Error("Square billing response is invalid.");
         paymentId = refund.payment_id;
         refundId = refund.id;
       }

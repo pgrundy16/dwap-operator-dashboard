@@ -321,9 +321,12 @@ function updateBooking_(payload) {
     } else {
       var leadEvent = null;
       var leadSnapshot = null;
+      var leadWriteAttempted = false;
       var intakeSnapshot = null;
       var intakeStatusSnapshot = null;
       var jobWriteAttempted = false;
+      var start = scheduleChanged || (durationChanged && job.leadCalendarEventId)
+        ? parseTorontoLocalDateTime_(updated.preferredDate, updated.preferredTime) : null;
       if ((scheduleChanged || durationChanged) && job.leadCalendarEventId) {
         var leadCalendar = getLeadCalendar_();
         leadEvent = leadCalendar.getEventById(job.leadCalendarEventId);
@@ -336,11 +339,11 @@ function updateBooking_(payload) {
 
       try {
         if (leadEvent) {
-          var start = parseTorontoLocalDateTime_(updated.preferredDate, updated.preferredTime);
           var durationMs = durationChanged ? updated.estimatedTimeHours * 3600000 : leadSnapshot.end.getTime() - leadSnapshot.start.getTime();
           if (durationMs <= 0 || durationMs > 24 * 3600000) {
             throw new Error("Lead calendar event has an invalid duration; booking schedule was not updated.");
           }
+          leadWriteAttempted = true;
           leadEvent.setTime(start, new Date(start.getTime() + durationMs));
         }
         if (scheduleChanged || durationChanged) intakeSnapshot = writeBookingSchedule_(updated, durationChanged);
@@ -367,7 +370,7 @@ function updateBooking_(payload) {
         if (intakeStatusSnapshot) {
           try { restoreBookingStatus_(intakeStatusSnapshot); } catch (statusRollbackError) { rollbackFailed = true; }
         }
-        if (leadEvent && leadSnapshot) {
+        if (leadWriteAttempted) {
           try { restoreCalendarEvent_(leadEvent, leadSnapshot); } catch (calendarRollbackError) { rollbackFailed = true; }
         }
         if (rollbackFailed) {
@@ -682,7 +685,10 @@ function completeJob_(payload) {
     if (event.getTitle().indexOf("DONE ") !== 0 || event.getColor() !== String(CalendarApp.EventColor.GREEN)) throw new Error("Calendar completion appearance could not be verified.");
     return saveLifecycleRecord_(job, updated, payload, ["status", "actualDurationHours"]);
   } catch (error) {
-    try { restoreCalendarEvent_(event, snapshot); } catch (rollbackError) { throw new Error("Calendar or Sheet update failed and calendar rollback failed; manual reconciliation required."); }
+    try {
+      restoreCalendarEvent_(event, snapshot);
+      restoreJobsEventColor_(event, snapshot.color);
+    } catch (rollbackError) { throw new Error("Calendar or Sheet update failed and calendar rollback failed; manual reconciliation required."); }
     throw error;
   }
   } finally {
@@ -743,7 +749,7 @@ function updateTerminalState_(payload) {
       job.terminalState = { history: history, financialReview: state.financialReview || terminalFinancialReview_(job, job.status) };
       saveJobRecord_(job);
       var corrected = getExistingJobRecord_(payload);
-      if (!corrected.terminalState || !corrected.terminalState.history || corrected.terminalState.history.length !== history.length) throw new Error("Terminal reason save is uncertain; reload before retrying.");
+      if (JSON.stringify(corrected.terminalState) !== JSON.stringify(job.terminalState)) throw new Error("Terminal reason save is uncertain; reload before retrying.");
       return corrected;
     }
     var target = payload.action === CONFIG.actions.markLost ? "LOST" : "CANCELLED";
@@ -772,9 +778,13 @@ function updateTerminalState_(payload) {
       state.history = history;
       state.financialReview = terminalFinancialReview_(job, target);
       job.terminalState = state;
+      var expectedIntent = JSON.stringify(state);
+      var expectedJobsId = job.calendarEventId;
+      var expectedLeadId = job.leadCalendarEventId;
       saveJobRecord_(job);
       job = getExistingJobRecord_(payload);
-      if (!job.terminalState || !job.terminalState.pending || job.terminalState.pending.startedAt !== state.pending.startedAt) {
+      if (JSON.stringify(job.terminalState) !== expectedIntent || job.status !== state.pending.source ||
+          job.calendarEventId !== expectedJobsId || job.leadCalendarEventId !== expectedLeadId) {
         throw new Error("Terminal intent save is uncertain; reload before retrying.");
       }
     }
@@ -791,8 +801,8 @@ function updateTerminalState_(payload) {
     writeBookingStatus_(updated);
     saveJobRecord_(updated);
     var persisted = getExistingJobRecord_(payload);
-    if (persisted.status !== target || !persisted.terminalState || persisted.terminalState.pending ||
-        !persisted.terminalState.history || persisted.terminalState.history.length !== updated.terminalState.history.length) {
+    if (persisted.status !== target || JSON.stringify(persisted.terminalState) !== JSON.stringify(updated.terminalState) ||
+        persisted.calendarEventId !== job.calendarEventId || persisted.leadCalendarEventId !== job.leadCalendarEventId) {
       throw new Error("Terminal status save is uncertain; reload and retry.");
     }
     return persisted;
@@ -1398,10 +1408,6 @@ function getLeadCalendar_() {
 }
 
 function calendarPeriod_(job) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(job.preferredDate || "")) ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(job.preferredTime || ""))) {
-    throw new Error("Calendar requires a valid proposed date and time.");
-  }
   var start = parseTorontoLocalDateTime_(job.preferredDate, job.preferredTime);
   var hours = parseNumber_(job.estimatedTimeHours);
   if (hours === null || hours <= 0 || hours > 24) {
@@ -1546,7 +1552,14 @@ function restoreCalendarEvent_(event, snapshot) {
   event.setTitle(snapshot.title);
   event.setDescription(snapshot.description);
   event.setLocation(snapshot.location);
-  event.setColor(snapshot.color);
+}
+
+function restoreJobsEventColor_(event, color) {
+  // CalendarApp uses color code 0 to clear the event's color override.
+  var expected = color || "0";
+  if ((event.getColor() || "0") === expected) return;
+  event.setColor(expected);
+  if ((event.getColor() || "0") !== expected) throw new Error("Calendar color rollback could not be verified.");
 }
 
 function bookingPatchMatches_(persisted, expected, patch) {
@@ -1560,6 +1573,9 @@ function bookingPatchMatches_(persisted, expected, patch) {
 }
 
 function parseTorontoLocalDateTime_(dateString, timeString) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(timeString)) {
+    throw new Error("Calendar requires a valid proposed date and time.");
+  }
   var dateParts = dateString.split("-").map(Number);
   var timeParts = timeString.split(":").map(Number);
   var year = dateParts[0];
