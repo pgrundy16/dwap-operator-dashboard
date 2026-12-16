@@ -672,20 +672,6 @@ export default function App() {
           <StatCard label="Deposit not paid" value={<AnimatedNumber value={todayStats.depositUnpaid} />} helper="Deposit not yet verified or marked" accent={todayStats.depositUnpaid ? "gold" : ""} />
           <StatCard label="To collect today" value={<AnimatedNumber value={todayStats.collectToday} format={formatCurrency} />} helper="Balance on today's jobs" />
         </div>
-        <dl className="more-figures">
-          {[
-            ["Confirmed today", stats.confirmedToday, String, "Jobs locked for dispatch"],
-            ["Balance to collect", stats.balanceOpen, formatCurrency, "Outstanding on-site total"],
-            ["Completed revenue", stats.revenueCompleted, formatCurrency, "Closed jobs in this view"],
-            ["Lost leads", stats.lost, String, "Unconfirmed requests closed"],
-            ["Cancelled bookings", stats.cancelled, String, "Confirmed jobs closed"],
-          ].map(([label, value, format, helper]) => (
-            <div key={label} title={helper}>
-              <dt>{label}</dt>
-              <dd><AnimatedNumber value={value} format={format} /><span className="visually-hidden">, {helper}</span></dd>
-            </div>
-          ))}
-        </dl>
         <details className="workflow">
           <summary>Current workflow</summary>
           <div>
