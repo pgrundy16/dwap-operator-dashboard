@@ -1,4 +1,4 @@
-# DWAP Dashboard architecture
+# [PLACEHOLDER COMPANY] Dashboard architecture
 
 ## Systems and ownership
 

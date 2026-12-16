@@ -1,4 +1,4 @@
-# Dude With a Pickup Operator Dashboard
+# [PLACEHOLDER COMPANY] Operator Dashboard
 
 React/Vite dashboard for reviewing booking requests and recording job updates. The browser calls same-origin server endpoints in `api/`. Those endpoints check a signed, HTTP-only session cookie and call the Google Apps Script backend. Customer records and server credentials are never embedded in the browser build.
 

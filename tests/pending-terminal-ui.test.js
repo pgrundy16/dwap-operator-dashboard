@@ -45,8 +45,8 @@ test("pending terminal UI disables prohibited controls and keeps linked evidence
     ["LOST_CLOSURE", "Clôture de la demande", "Lead closure"],
   ]) {
     const job = { requestId: "REQ-UI", preferredDate: "2026-12-14", preferredTime: "09:00" };
-    assert.equal(messageFor(job, kind, "fr").subject, `DWAP — ${french}`);
-    assert.equal(messageFor(job, kind, "en").subject, `DWAP — ${english}`);
+    assert.equal(messageFor(job, kind, "fr").subject, `[PLACEHOLDER COMPANY] — ${french}`);
+    assert.equal(messageFor(job, kind, "en").subject, `[PLACEHOLDER COMPANY] — ${english}`);
   }
 });
 

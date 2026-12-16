@@ -1,4 +1,4 @@
-# DWAP test booking website
+# [PLACEHOLDER COMPANY] test booking website
 
 A small Vite/React form for submitting a synthetic booking to the isolated Supabase Edge Function. It calls `https://<project>.supabase.co/functions/v1/booking` directly with the project's **publishable** key in the `apikey` header; it never has the Apps Script token. The backend function and Apps Script enforce the sample-only customer rule too.
 

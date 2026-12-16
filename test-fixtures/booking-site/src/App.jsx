@@ -99,7 +99,7 @@ export default function App() {
   return (
     <main className="page-shell">
       <header className="topbar">
-        <a className="wordmark" href="#top" aria-label="DWAP test booking home"><span>DW</span> / TEST</a>
+        <a className="wordmark" href="#top" aria-label="[PLACEHOLDER COMPANY] test booking home"><span>[PLACEHOLDER COMPANY]</span> / TEST</a>
         <span className="environment-tag"><i /> Isolated test environment</span>
       </header>
 
@@ -165,7 +165,7 @@ export default function App() {
         {result.eventId ? <p><b>Test calendar event:</b> <code>{result.eventId}</code></p> : null}
       </section> : null}
 
-      <footer><span>DWAP / TEST BUILD</span><span>Only synthetic data belongs here.</span></footer>
+      <footer><span>[PLACEHOLDER COMPANY] / TEST BUILD</span><span>Only synthetic data belongs here.</span></footer>
     </main>
   );
 }

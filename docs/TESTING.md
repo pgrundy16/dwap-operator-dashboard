@@ -1,4 +1,4 @@
-# Testing the DWAP Dashboard
+# Testing the [PLACEHOLDER COMPANY] Dashboard
 
 ## Local checks
 

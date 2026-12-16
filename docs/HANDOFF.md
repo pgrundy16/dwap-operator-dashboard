@@ -1,4 +1,4 @@
-# DWAP Dashboard handoff · December 16, 2026
+# [PLACEHOLDER COMPANY] Dashboard handoff · December 16, 2026
 
 **Resume on `codex/m6.5-hardening`.** Verify the worktree and fast-forward a clean stale checkout from origin before editing. [Accepted M6](m6-acceptance-ledger.md) is integrated via main `902b1ae` at `3b4924a5d0a143728fd918bc04ab47dd51478481`. Only documentation differs from main. Earlier handoffs are preserved in Git at `902b1ae` and `c357419`.
 

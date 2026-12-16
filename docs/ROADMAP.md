@@ -1,4 +1,4 @@
-# DWAP Dashboard roadmap
+# [PLACEHOLDER COMPANY] Dashboard roadmap
 
 Deliver a portfolio-quality Operator Dashboard for reviewing intake, scheduling jobs, and managing billing and customer communications. Keep the booking website and Time Ticket independently deployable. Use synthetic data for portfolio and acceptance evidence. Production adoption and any visibility changes have their own release checks.
 

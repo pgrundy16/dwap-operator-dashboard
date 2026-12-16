@@ -13,7 +13,7 @@ The booking workbook was rebuilt from the exported schema to remove customer dat
 
 ## Upload and wire the test copies
 
-1. Upload each `.xlsx` to the DWAP Google Drive and open or convert each as a separate **Google Sheet**. Keep access limited to the test team. Check the imported tabs, formulas, and dropdowns.
+1. Upload each `.xlsx` to the [PLACEHOLDER COMPANY] Google Drive and open or convert each as a separate **Google Sheet**. Keep access limited to the test team. Check the imported tabs, formulas, and dropdowns.
 2. In the booking Sheet, create a new Apps Script project from `booking-intake/Code.gs`. Set its `TEST_SHEET_ID` to the new booking Sheet ID, `TEST_BOOKINGS_CALENDAR_ID` to the dedicated **test service lead** calendar, and `TEST_BOOKING_WEBHOOK_TOKEN` to a fresh random test-only value. The script accepts a `testToken` in POST JSON from a server-side caller. It does not send email or SMS.
 3. Deploy the dashboard's separate `apps-script/Code.gs` as a standalone test script. Set `DASHBOARD_SPREADSHEET_ID` to the synthetic booking workbook ID. Set `LEAD_CALENDAR_ID` to the dedicated **test service lead** calendar, `JOBS_CALENDAR_ID` to the dedicated **test service booking** calendar, and `DASHBOARD_API_TOKEN` to a different fresh random token. Configure the dashboard server endpoint with that token and the test Apps Script deployment URL; never put either value in a browser variable or Git.
 4. In the test labour Sheet, set `Time Ticket Config` → `Booking Spreadsheet ID` to the new test booking Sheet ID. Keep office email fields blank or use test-only addresses. If testing the Time Ticket app, use its separate repository and test deployment; its current employee-ID authorization weakness remains open.

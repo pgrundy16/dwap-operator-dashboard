@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatCurrency } from "../lib/formatters";
+import { COMPANY_NAME } from "../lib/brand";
 
 const KINDS = [
   ["QUOTE_DEPOSIT", "Quote and deposit", "Devis et dépôt"], ["CONFIRMATION", "Booking confirmation", "Confirmation de réservation"],
@@ -10,7 +11,7 @@ const KINDS = [
 
 export function messageFor(job, kind, language) {
   const labels = KINDS.find(([key]) => key === kind);
-  const subject = `DWAP — ${labels[language === "fr" ? 2 : 1]}`;
+  const subject = `${COMPANY_NAME} — ${labels[language === "fr" ? 2 : 1]}`;
   const date = `${job.preferredDate || "[date]"} ${job.preferredTime || "[time]"} ${language === "fr" ? "(heure de Toronto)" : "Toronto time"}`;
   const quote = formatCurrency(job.quoteTotal);
   const deposit = formatCurrency(job.depositAmount);
