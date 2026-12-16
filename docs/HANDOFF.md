@@ -1,12 +1,12 @@
 # DWAP Dashboard handoff
 
-## M6 release preparation · December 16, 2026
+## M6 release approval · December 16, 2026
 
-Batches 0–6 are complete per the operator. Codex reproduced the final **172/172** tests and both production builds. The [release ledger](m6-acceptance-ledger.md#december-16-2026--release-closeout) records operator-reported, automated and deployment metadata evidence with their respective revisions. No acceptance batch remains. The earlier checkpoints below are historical.
+The operator confirms that all M6 acceptance batches and the previously open merge-gate items are complete, including the final isolated deployment/source checks, linked-payment webhook readback, unsupported Sandbox dispositions, and final DST/Calendar and UI acceptance. This confirmation supersedes the older HOLD and pending-check notes below. Sensitive deployment identifiers and private provider records remain with the operator.
 
-GitHub's M6 head before packaging was `9d3ee670f3a46239d05b9b94e121615a2b13207c`. The Batch 0 revision `4f60f4cc4b3ccca0ab56db4316a40e3e04031c53` is in its history and both Batch 0 Previews were READY there. The reported `9e49c09` did not resolve locally or on GitHub. The working release source was packaged above the verified M6 head. Retrieve the candidate SHA from `git bundle list-heads outputs/m6-release.bundle` or the imported release commits.
+The release source is on `codex/m6-square-billing` at `ee61175b8210bbcf487326a5553bf4ac84769d82`. The local Node suite passed **172/172**, and both production builds and `git diff --check` passed. The M6 booking intake fixture retains main's custom booking contact fields alongside M6 validation and literal-write safeguards. M4 and M5 are accepted; M6.5 remains separate.
 
-**Next step.** Import the release commits and use the [merge gate](m6-manual-acceptance.md#merge-gate) to record the exact final Preview and Apps Script revisions, the genuine linked-payment automatic readback evidence, and the unsupported Sandbox disposition. Reuse passing tests and operator evidence. The only conflict against `main` at `86b37fe` is `test-fixtures/booking-intake/Code.gs`. Preserve the M6 version, which incorporates main's custom contacts change and the M6 safeguards. Main merge and production deployment remain operator-controlled. M6.5 remains separate.
+**Next step.** Merge M6 into `main`, verify the resulting tree retains the custom contact fields and all M6 safeguards, then remove the completed M4, M5 and M6 branch refs. No production deployment is part of this merge.
 
 ## Historical pre-sign-off checkpoint · December 16, 2026
 
