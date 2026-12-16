@@ -6,7 +6,7 @@ export function JobCard({ job, isActive, onSelect }) {
     <button
       type="button"
       className={`job-card ${isActive ? "job-card--active" : ""}`}
-      onClick={() => onSelect(job.jobId)}
+      onClick={() => onSelect(job.requestId)}
     >
       <div className="job-card__header">
         <div className="job-card__title">

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { test } from "node:test";
+import { harness } from "./helpers/square-harness.js";
 
 const configuredToken = "synthetic-apps-script-token-for-tests-only";
 const configuredProperties = {
@@ -70,7 +71,7 @@ test("Apps Script rejects malformed JSON and unsupported payload fields", () => 
   assert.equal(malformed.error, "Invalid JSON request.");
 
   const extraField = readResponse(script.doPost({
-    postData: { contents: JSON.stringify({ token: configuredToken, action: "confirmBooking", jobId: "TEST-1", customerEmail: "leak@example.com" }) },
+    postData: { contents: JSON.stringify({ token: configuredToken, action: "confirmBooking", requestId: "REQ-1", jobId: "TEST-1", customerEmail: "leak@example.com" }) },
   }));
   assert.equal(extraField.ok, false);
   assert.equal(extraField.error, "Unsupported request field.");
@@ -177,7 +178,7 @@ test("schedule writeback targets a unique Request ID row and preserves its displ
   const formats = [["yyyy-mm-dd", "h:mm AM/PM", "@"], ["yyyy-mm-dd", "h:mm AM/PM", "@"]];
   const range = (row, col, rowCount = 1, colCount = 1) => ({
     getValues: () => values.slice(row - 1, row - 1 + rowCount).map((line) => line.slice(col - 1, col - 1 + colCount)),
-    getValue: () => values[row - 1][col - 1],
+    getFormula: () => "", getValue: () => values[row - 1][col - 1],
     setValue: (value) => { values[row - 1][col - 1] = value; },
     getNumberFormat: () => formats[row - 1][col - 1],
     setNumberFormat: (value) => { formats[row - 1][col - 1] = value; },
@@ -202,7 +203,7 @@ test("lifecycle writes update the first intake Status column without touching th
     getRange(row, col, rowCount = 1, colCount = 1) {
       return {
         getValues: () => values.slice(row - 1, row - 1 + rowCount).map((line) => line.slice(col - 1, col - 1 + colCount)),
-        getValue: () => values[row - 1][col - 1],
+        getFormula: () => "", getValue: () => values[row - 1][col - 1],
         setValue: (value) => { values[row - 1][col - 1] = value; },
       };
     },
@@ -225,7 +226,7 @@ test("estimated duration is written to intake with the schedule and restored on 
     getRange(row, col, rowCount = 1, colCount = 1) {
       return {
         getValues: () => values.slice(row - 1, row - 1 + rowCount).map((line) => line.slice(col - 1, col - 1 + colCount)),
-        getValue: () => values[row - 1][col - 1],
+        getFormula: () => "", getValue: () => values[row - 1][col - 1],
         setValue: (value) => { values[row - 1][col - 1] = value; },
         getNumberFormat: () => formats[row - 1][col - 1],
         setNumberFormat: (value) => { formats[row - 1][col - 1] = value; },
@@ -247,7 +248,7 @@ test("intake current event becomes the Jobs ID while historical lead ID remains 
     getDataRange: () => ({ getValues: () => values }),
     getRange(row, col, nr = 1, nc = 1) { return {
       getValues: () => values.slice(row - 1, row - 1 + nr).map(line => line.slice(col - 1, col - 1 + nc)),
-      getValue: () => values[row - 1][col - 1],
+      getFormula: () => "", getValue: () => values[row - 1][col - 1],
       setValue: value => { values[row - 1][col - 1] = value; },
     }; },
   };
@@ -261,4 +262,98 @@ test("intake current event becomes the Jobs ID while historical lead ID remains 
   assert.equal(rows[1].leadCalendarEventId, "lead-2");
   script.restoreBookingStatus_(snapshot);
   assert.deepEqual(values[1], ["REQ-1", "DEPOSIT_SENT", "lead-1", ""]);
+});
+
+test("intake writes literal customer fields, typed coordinates and an isolated lead header", () => {
+  const source = readFileSync(new URL("../test-fixtures/booking-intake/Code.gs", import.meta.url), "utf8");
+  const headers = Array(32).fill("");
+  headers[24] = "Request ID"; headers[25] = "Booking Calendar Event ID"; headers[29] = "Lead Source";
+  const row = Array(32).fill("unowned");
+  const formulas = [];
+  let description, locked = false;
+  const sheet = {
+    getLastRow: () => 1, getLastColumn: () => headers.length,
+    getRange(r, c) {
+      const write = (value, offset = 0) => {
+        assert.equal(locked, true);
+        assert.equal(r, 2);
+        if (typeof value === "string" && value.startsWith("=")) formulas.push(c + offset);
+        row[c - 1 + offset] = typeof value === "string" ? value.replace(/^'/, "") : value;
+      };
+      return {
+        getValues: () => [r === 1 ? headers : [row[c - 1]]],
+        getFormulas: () => [[formulas.includes(c) ? row[c - 1] : ""]],
+        setValues: ([values]) => values.forEach(write), setValue: write,
+      };
+    },
+  };
+  const script = vm.createContext({
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => "synthetic" }) },
+    Utilities: { getUuid: () => "REQ-A" },
+    SpreadsheetApp: { openById: () => ({ getSheetByName: () => sheet }), flush() {} },
+    LockService: { getScriptLock: () => ({ waitLock() { locked = true; }, hasLock: () => locked, releaseLock() { locked = false; } }) },
+    CalendarApp: { getCalendarById: () => ({ createEvent(_title, _start, _end, details) {
+      description = details.description;
+      return { getId: () => "lead-A" };
+    } }) },
+    ContentService: { MimeType: { JSON: "json" }, createTextOutput: text => ({ setMimeType: () => JSON.parse(text) }) },
+  });
+  vm.runInContext(source, script);
+  const payload = { testToken: "synthetic", serviceType: "junk", preferred: { date: "2026-12-15", time: "10:00" },
+    contact: { fullName: "Synthetic Intake Contact", email: "intake@example.invalid", phone: "+15145550123" },
+    addresses: { pickup: { formattedAddress: "=1+2", placeId: "sample", lat: 45, lng: -73 } },
+    additionalNotes: "=2+3\nRequest ID: OTHER" };
+  const submit = () => script.doPost({ postData: { contents: JSON.stringify(payload) } });
+  assert.equal(submit().ok, true);
+  assert.equal(locked, false);
+  assert.deepEqual(formulas, []);
+  for (const [column, expected] of [[2, "2026-12-15"], [3, "10:00"], [7, payload.contact.fullName],
+    [8, payload.contact.phone], [9, payload.contact.email],
+    [10, "=1+2"], [13, -73], [22, payload.additionalNotes]]) {
+    const cell = sheet.getRange(2, column);
+    assert.equal(cell.getValues()[0][0], expected);
+    assert.equal(cell.getFormulas()[0][0], "");
+  }
+  assert.deepEqual(row.slice(24), ["REQ-A", "lead-A", "unowned", "unowned", "unowned", "Test", "unowned", "unowned"]);
+  const dashboard = loadScript();
+  assert.equal(dashboard.leadEventHasRequestId_({ getDescription: () => description }, "REQ-A"), true);
+  assert.equal(dashboard.leadEventHasRequestId_({ getDescription: () => description }, "OTHER"), false);
+  payload.preferred.date = "=1+2";
+  assert.equal(submit().ok, false);
+  assert.deepEqual(formulas, []);
+});
+
+test("dashboard script rejects Job ID alone before any booking write", () => {
+  const script = loadScript();
+  assert.throws(() => script.validateDashboardPayload_("confirmBooking", { jobId: "JOB-1" }), /Request ID/);
+});
+
+test("Apps Script independently rejects invalid mutations with no service writes", () => {
+  const { context, properties, state, sheets } = harness();
+  const valid = { token: properties.DASHBOARD_API_TOKEN, action: "updateBooking",
+    requestId: "REQ-1", operatorNotes: "Synthetic note" };
+  for (const [overrides, error] of [
+    [{ token: undefined }, /Unauthorized/],
+    [{ token: "incorrect-synthetic-token" }, /Unauthorized/],
+    [{ requestId: undefined }, /valid Request ID/],
+    [{ extra: true }, /Unsupported request field/],
+    [{ quoteTotal: "100" }, /Invalid quoteTotal/],
+    [{ action: "unsupported" }, /Unsupported action/],
+  ]) {
+    const before = JSON.stringify(sheets);
+    const result = readResponse(context.doPost({ postData: { contents: JSON.stringify({ ...valid, ...overrides }) } }));
+    assert.equal(result.ok, false);
+    assert.match(result.error, error);
+    assert.equal(JSON.stringify(sheets), before);
+    assert.equal(state.acquired, 0);
+  }
+
+  sheets.Sheet1.cells.push([...sheets.Sheet1.cells[1]]);
+  const before = JSON.stringify(sheets);
+  const result = readResponse(context.doPost({ postData: { contents: JSON.stringify(valid) } }));
+  assert.equal(result.ok, false);
+  assert.match(result.error, /duplicate Request ID/);
+  assert.equal(JSON.stringify(sheets), before);
+  assert.equal(state.acquired, state.released);
+  assert.equal(state.calls.length, 0);
 });

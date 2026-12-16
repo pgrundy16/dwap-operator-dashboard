@@ -43,16 +43,17 @@ export async function fetchJobs() {
 
   const jobs = [];
   let rejectedCount = 0;
-  const seenRequestIds = new Set();
+  const counts = new Map();
+  for (const record of data.jobs) {
+    const id = record?.requestId;
+    counts.set(id, (counts.get(id) || 0) + 1);
+  }
   for (const record of data.jobs) {
     const job = normalizeJob(record);
-    if (!job || seenRequestIds.has(job.requestId)) rejectedCount += 1;
-    else {
-      seenRequestIds.add(job.requestId);
-      jobs.push(job);
-    }
+    if (!job || counts.get(job.requestId) !== 1) rejectedCount += 1;
+    else jobs.push(job);
   }
-  return { jobs, rejectedCount };
+  return { jobs, rejectedCount, identityIssueCount: data.identityIssueCount ?? 0 };
 }
 
 function normalizeJob(record) {

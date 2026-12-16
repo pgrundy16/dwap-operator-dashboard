@@ -1,7 +1,56 @@
 # M0–M6 execution runbook
 
+## Current acceptance checklist
 
-## Environment acceptance — operator confirmed
+| Batch | Result | Scope |
+| --- | --- | --- |
+| 0 | **PASS** | Original candidate, R1–R4, UI recovery, tests/builds, credential disposition, isolated deployment and operator source/manifest match. |
+| 1 | **PASS** | Identity, initial saves, Sheet data, Calendar protection, Square freshness, demo and both authorization/validation boundaries. |
+| 2 | **PASS** | Fixtures B/C/D, terminal lifecycle and pending-terminal billing protection. |
+| 3 | **PASS** | Bilingual previews, eligibility, controlled handoff and communication history/retry. |
+| 4 | **PASS for applicable checks** | Square Sandbox and automated coverage. Live scenarios unavailable in Sandbox remain **BLOCKED / unsupported**. |
+| 5 | **PASS for applicable checks** | Recovery and contention. Deterministic tests cover injected failures and simulated locks. |
+| 6 | **PASS** | Desktop/mobile, accessibility, load/empty/error/retry, persistence, filters, operational ownership, demo, sensitive-information review, Time Ticket disposition and financial/partial operations review. Final local suite **172/172** and both production builds passed. |
+
+Evidence, prior observations and limits are in the [release ledger](m6-acceptance-ledger.md#december-16-2026--release-closeout). All acceptance batches have been reported complete.
+
+## Merge gate — closed
+
+The operator's December 16 follow-up confirms the final candidate/deployment/source correspondence, linked-payment automatic readback, DST and Calendar colour checks, and dispositions for unsupported Sandbox cases are complete. This closes the earlier merge-gate items. Private deployment and provider identifiers remain in the operator's records. The M6 release is approved for merge into `main`.
+
+The M6 fixture version includes main's custom contact fields and retains M6's date/time validation, locking and literal-write protections. Verify those behaviors after merge. Keep M6.5 separate. Remove the accepted M4, M5 and M6 branch refs after verifying the merge.
+
+## Historical acceptance procedures
+
+The procedures and unchecked boxes below preserve earlier checkpoint context. The current checklist and merge gate above supersede their status.
+
+## Batch 0 release candidate
+
+Use synthetic data only. Keep secret values, script endpoint URLs, customer data and screenshots containing identifiers out of shared evidence.
+
+1. **A28 before external acceptance.** Privately compare historical dashboard passphrase, dashboard API token, session signing secret, intake webhook credentials and applicable Square webhook signing key, relay token and Sandbox access token against rotation records. If retirement is uncertain, replace the affected values at both ends. Change the session signing secret to invalidate old cookies. Disable obsolete Preview URLs, Apps Script web deployments and webhook routes. Confirm superseded credentials and old sessions no longer grant access. Record date, scope and outcome only. Historical exposure alone does not establish unauthorized access.
+2. **A02 and E01.** Push the verified M6 candidate only after the private credential review. Verify both dashboard and booking-site Vercel Previews show READY and the full candidate SHA. Publish new versioned isolated Apps Script deployments for the dashboard and intake. Check the dashboard API points to the dashboard deployment, the test Supabase function to the intake deployment and the Sandbox webhook to the matching Preview. Confirm the synthetic workbook, distinct lead and Jobs calendars, Toronto timezone, Sandbox location, controlled messaging destinations and unauthenticated jobs 401.
+3. **E06.** In Manage deployments identify each active version and match its versioned source in Project History or a private version-specific export. Compare dashboard `apps-script/{Code.gs,Billing.gs,appsscript.json}` and intake `test-fixtures/booking-intake/{Code.gs,appsscript.json}` against that commit. Check the manifest scopes, timezone, runtime and enabled services. Check for extra active source files. An editor draft or version number alone is insufficient.
+4. **Targeted smoke checks.** Use two synthetic intake records with the same display Job ID and distinct Request IDs. Edit one, refresh and verify the selected record, other row, history and financial cells. On disposable copies verify missing and duplicate IDs block writes. Submit and edit benign text such as `=1+2`, `+15550100`, `00123` and a leading apostrophe. Compare `getValues()` and `getFormulas()` on both Sheets. Expect exact text, empty formula metadata for text, unchanged sentinel formulas and unowned columns, numeric amounts and correct date/time types. Confirm Y, Z and AD are Request ID, Booking Calendar Event ID and Lead Source.
+5. **Calendar and recovery.** Include marker-like lines in synthetic notes. Verify lead rescheduling, transfer, retry, Jobs rescheduling and cancellation only affect the intended event. Verify ambiguous headers stop the action. Repeat the prior lost-response UI check for a saved job and communication outcome. Only matching readback should clear errors. Recheck the linked Sandbox payment and refund. Stale and equal-time conflicts are exercised locally without altering provider timestamps.
+6. **Record results.** Return the full SHA, both Preview deployment IDs, both active Apps Script versions, source and manifest match per project, endpoint match, isolation, A28 disposition and individual smoke results. Stop on mismatches. Do not merge main.
+
+## Batch 1 follow-up on the isolated candidate
+
+1. **Missing Request ID.** After deploying matching dashboard Preview and Apps Script revisions, use two disposable synthetic bookings. Save the original Request ID for one, clear that cell on the intake Sheet, and refresh. The other booking should remain visible and the dashboard should show the skipped-row warning and disable write controls. Restore the exact original ID and refresh. The warning should clear and write controls should return. Repeat for a Jobs row if exercising both paths externally. The automated regression covers both tabs.
+2. **Actual Sheet types.** Use the existing synthetic intake and Jobs rows containing the literal samples from Batch 0. From the isolated Apps Script editor read the relevant ranges with `getValues()` and `getFormulas()`. Compare the values privately with the submitted strings. For each text sample require strict equality and an empty formula string. For quote, deposit and balance cells require `typeof value === "number"` and the expected amounts. Compare preferred date/time with the exact expected wall time using `normalizeSpreadsheetDateCell_` and the workbook timezone. Record the raw type as well. Intake cells formatted for dates and times can return valid Date objects, while dashboard-written schedule values can be date/time strings. For Jobs, compare the saved schedule and timestamp strings to the expected values for the synthetic row. Record pass/fail and types only.
+
+## Batch 6 · Historical targeted sign-off checklist
+
+The [December 16 ledger](m6-acceptance-ledger.md#december-16-2026--release-closeout) records the operator's Batch 6 report and the new local results. Reuse any existing evidence that shows the exact observation. Keep all checks on isolated synthetic resources. Record pass/fail and omit private identifiers, URLs and credentials from shared evidence.
+
+1. **Match the release candidate (A02, E01, E06).** Record the M6 SHA, both READY Preview IDs and both active Apps Script versions. Follow the [Batch 0 source and routing checks](#batch-0-release-candidate) against all five script/manifest files. Reuse byte-equivalent booking-site/intake deployments with the equivalence recorded. Verify a signed-out Jobs request returns 401. The operator completed A28's private review; no need to repeat it.
+2. **Resolve Square evidence (A09, A10, A18, A22, A30).** Use Square's existing delivery log first. For one genuine linked Sandbox payment, confirm successful delivery and one stored event with expected funds and outcomes after reload, before pressing manual Reconcile. Use the stored event to distinguish automatic and manual reconciliation if both happened. If an earlier 504 is available, compare its ID to the successful retry. For M6-D or an equivalent isolated fixture, open Closed → booking → Square Sandbox billing → Reconcile Square payments after the Square refund. Confirm CANCELLED, the same Request ID, refunded amount, net card funds and `REFUND_REVIEW` after reload. A linked non-card payment, if Sandbox exposes one, should leave card funds unchanged and require review. Use the [billing workflow](m6-billing-verification.md#batch-6-refunds-and-cash) for manual exceptions. For a DONE booking beyond the list retention period, inspect its synthetic Jobs billing cell after the signed refund event; Closed does not retrieve archived rows.
+3. **Smoke the changed paths (R1–R2, A10, A12–A15, A20/A24/A26).** Reuse recorded results for unchanged cases. With the matching candidate, open one French mail draft and confirm its localized subject. For the changed readback success path, approve one synthetic draft and reload its pending status, record the manual outcome, then reload again. Verify one terminal result and its reason through the corrected readback. Use the [Batch 1 follow-up](#batch-1-follow-up-on-the-isolated-candidate) for any remaining deployed R1/R2 evidence, and use the same quote-frozen booking to confirm an allowed notes edit. On a disposable isolated booking, check Toronto spring-gap 02:30 and fall-repeat 01:30 return their specific errors before either Sheet or Calendar changes, then save an ordinary time. For inherited-colour rollback, use a disposable copy only. After confirmation, place a temporary status formula `="CONFIRMED"` in the copied intake Status cell, attempt completion, and confirm the original Calendar title/colour and both statuses survive. Restore the literal and confirm a retry reaches DONE on the same event. Local fault evidence covers explicit colour, denied dependencies and lock contention.
+4. **Close the exceptions and approve (A25, A29–A31).** Record whether you accept deterministic evidence for Sandbox-declined/partial checkout, exact replay, older delivery, forced retry or provider permissions where unsupported. Keep unsupported cases labelled accordingly. Confirm owner/disposition for outstanding invoices, refund or cash exceptions, unresolved terminal operations and pending or ambiguous communications. Approve the M6.5 deferral of the known narrow-screen and keyboard limitations if desktop is adequate for this release. Record your final approval after the evidence matches the candidate.
+
+## Historical environment acceptance — December 8, 2026
+
 
 On December 8, 2026, the operator confirmed PASS for all environment checks below. Unrestricted public-link access is explicitly accepted for this synthetic-only workbook. No sharing change is required.
 
@@ -71,8 +120,8 @@ Use isolated Vercel Preview, Apps Script, workbook, lead/Jobs calendars, Square 
 
 - [x] On a fresh synthetic `DEPOSIT_SENT` request, approve invoice creation; repeat from two tabs. Verify one Square customer/order/invoice/link per Request ID, durable IDs after refresh and no lifecycle/Calendar/operator-flag changes. — Batch 1 observed one durable resource set; manual tab attempts do not prove server concurrency.
 - [ ] Verify invoice schedule and card evidence through deposit-only then balance paid. Attempt a declined card and partial payment if supported; neither may overstate verified funds. Any supported state lacking prior evidence stays untested. — deposit and balance path PASS in Batch 1; only declined/partial cases remain if supported.
-- [ ] Deliver a genuine Sandbox webhook, replay the same event, then deliver an older event after newer state. Confirm dedupe and current-state reconciliation. Exercise a retryable webhook failure and recovery using the same event ID. Do not repeat reported cancellation/refund/remittance outcomes if the same deployed revision is confirmed.
-- [ ] With a frozen invoice intent, try quote/deposit edits through the dashboard and authenticated server boundary. Confirm both reject changes. Verify permitted nonfinancial edits. Reconcile a late refund on an archived DONE request if not covered by the reported refund run.
+- [ ] Confirm one genuine Sandbox event for a linked payment returns `200` and reconciles evidence automatically. Invoice delivery `200` is operator-reported. For a payment that returned `504`, look for a `200` on the same event ID and check the saved evidence after reload. If manual reconciliation already ran, verify the saved webhook event ID as evidence of webhook processing. Signed duplicate, older-event and retry recovery cases pass locally. If Square replay is unavailable, skip the live replay and record **BLOCKED / unsupported** with the local result.
+- [ ] On the deployed dashboard verify frozen quote/deposit controls and an allowed notes edit. Authenticated quote/deposit denials and notes persistence pass locally both with intent only and with a published invoice. For an archived DONE request, verify the linked refund webhook against the saved Jobs billing cell if prior evidence is missing.
 - [ ] Compare Square, Jobs evidence, intake row, dashboard and Calendar after refresh. Confirm provider failures, uncertain saves and invalid/denied requests show no false success or unintended side effects. — normal path comparison PASS in Batch 1; failure/denied cases remain.
 
 ## M6 3.2 manually approved communication — no live result reported

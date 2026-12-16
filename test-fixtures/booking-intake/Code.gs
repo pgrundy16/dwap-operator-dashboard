@@ -39,7 +39,12 @@ function getConfig_() {
  *  gclid?: string
  * }
  */
+function literalIntakeCell(value) {
+  return typeof value === "string" && value ? "'" + value : value;
+}
+
 function doPost(e) {
+  const lock = LockService.getScriptLock();
   try {
     const CONFIG = getConfig_();
     const payload = JSON.parse((e && e.postData && e.postData.contents) || "{}");
@@ -58,21 +63,31 @@ function doPost(e) {
     if (!sheet) throw new Error("Sheet tab not found: " + CONFIG.SHEET_TAB_NAME);
 
     const rowValues = buildRowValues(CONFIG, payload, requestId, now);
-    sheet.appendRow(rowValues);
+    lock.waitLock(20000);
+    const lastRow = sheet.getLastRow() + 1;
+    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+    if (headers[24] !== "Request ID" || headers[25] !== "Booking Calendar Event ID" || headers[29] !== "Lead Source") {
+      throw new Error("Check intake columns Y, Z and AD.");
+    }
+    // Leave automation columns AA–AC and AE–AF untouched. Date/time
+    // use the workbook's normal date parsing after strict validation.
+    const owned = rowValues.slice(0, 25).map((value, index) =>
+      index === 1 || index === 2 ? value : literalIntakeCell(value));
+    sheet.getRange(lastRow, 1, 1, owned.length).setValues([owned]);
+    sheet.getRange(lastRow, 30).setValue(rowValues[29]);
 
     // 2) Create booking event in Bookings calendar
     const eventId = createBookingsCalendarEvent(CONFIG, payload, requestId);
 
     // 3) Update the just-appended row with event ID (optional)
-    // appendRow adds to bottom; we can write eventId into the correct column by tracking lastRow
-    const lastRow = sheet.getLastRow();
-    const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
-    const eventCol = headers.indexOf("Booking Calendar Event ID") + 1;
-    if (eventCol > 0) sheet.getRange(lastRow, eventCol).setValue(eventId);
+    sheet.getRange(lastRow, 26).setValue(literalIntakeCell(eventId));
+    SpreadsheetApp.flush();
 
     return jsonResponse({ ok: true, requestId, eventId });
   } catch (err) {
     return jsonResponse({ ok: false, error: String(err && err.message ? err.message : err) });
+  } finally {
+    if (lock.hasLock()) lock.releaseLock();
   }
 }
 
@@ -80,7 +95,12 @@ function validatePayload(p) {
   if (!p) throw new Error("Missing payload.");
   if (!p.serviceType) throw new Error("Missing serviceType.");
   if (!p.contact?.fullName || !p.contact?.phone || !p.contact?.email) throw new Error("Missing contact info.");
-  if (!p.preferred?.date || !p.preferred?.time) throw new Error("Missing preferred date/time.");
+  const date = p.preferred?.date, time = p.preferred?.time;
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      typeof time !== "string" || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ||
+      new Date(date + "T00:00:00Z").toISOString().slice(0, 10) !== date) {
+    throw new Error("Invalid preferred date/time.");
+  }
   if (!p.addresses?.pickup?.placeId) throw new Error("Pickup address must be selected from Google.");
   if ((p.serviceType === "move" || p.serviceType === "delivery") && !p.addresses?.dropoff?.placeId) {
     throw new Error("Dropoff address must be selected from Google.");
@@ -179,7 +199,9 @@ function createBookingsCalendarEvent(CONFIG, p, requestId) {
     `Helpers: ${p.helpersNeeded ?? ""}\n` +
     `Notes: ${p.additionalNotes ?? ""}\n`;
 
-  const event = cal.createEvent(title, start, end, { description });
+  const event = cal.createEvent(title, start, end, {
+    description: description.replace(/(\r\n?|\n)(?=(?:DWAP-Request-ID|Request ID):)/g, "$1  "),
+  });
   return event.getId();
 }
 

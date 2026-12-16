@@ -49,6 +49,26 @@ test("tampered body, wrong URL and malformed signature fail before upstream acce
   assert.equal(forwarded.length, 0);
 });
 
+test("protected Preview uses the exact configured subscription URL in its signature", async () => {
+  const url = `${settings.SQUARE_WEBHOOK_NOTIFICATION_URL}?x-vercel-protection-bypass=synthetic-preview-secret`;
+  process.env.SQUARE_WEBHOOK_NOTIFICATION_URL = url;
+  const raw = JSON.stringify(event);
+  assert.equal((await send(raw)).code, 403);
+  assert.equal(forwarded.length, 0);
+  const res = await send(raw, { headers: { "x-square-hmacsha256-signature": signed(raw, url) } });
+  assert.equal(res.code, 200);
+  assert.equal(forwarded.length, 1);
+  assert.doesNotMatch(JSON.stringify([forwarded, res]), /synthetic-preview-secret/);
+});
+
+test("webhook notification URLs reject unrelated and ambiguous query parameters", async () => {
+  for (const suffix of ["?other=value", "?x-vercel-protection-bypass=", "?x-vercel-protection-bypass=one&x-vercel-protection-bypass=two", "?x-vercel-protection-bypass=one&x-vercel-set-bypass-cookie=true", "?x-vercel-protection-bypass=one#fragment"]) {
+    process.env.SQUARE_WEBHOOK_NOTIFICATION_URL = settings.SQUARE_WEBHOOK_NOTIFICATION_URL + suffix;
+    assert.equal((await send()).code, 503);
+  }
+  assert.equal(forwarded.length, 0);
+});
+
 test("wrong merchant, malformed JSON or resource ID and oversized bodies are rejected", async () => {
   assert.equal((await send(JSON.stringify({ ...event, merchant_id: "OTHER" }))).code, 403);
   assert.equal((await send("{")).code, 400);
@@ -68,7 +88,7 @@ test("unsupported events acknowledge without forwarding and refund events forwar
 test("repeated notifications remain safely retryable and failed durable processing is never acknowledged", async () => {
   assert.equal((await send()).code, 200);
   assert.equal((await send()).code, 200);
-  for (const failure of [async () => { throw Error("secret failure"); }, async () => ({ ok: false }), async () => ({ ok: true, json: async () => ({ ok: false, error: "private" }) })]) {
+  for (const failure of [async () => { throw Error("secret failure"); }, async () => ({ ok: false, status: 401 }), async () => ({ ok: true, json: async () => ({ ok: false, error: "private" }) })]) {
     globalThis.fetch = failure;
     const res = await send();
     assert.equal(res.code, 503);

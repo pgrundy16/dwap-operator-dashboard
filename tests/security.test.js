@@ -6,6 +6,7 @@ import { fetchJobs } from "../src/lib/api.js";
 import { formatCurrency, formatDate, formatDateTime, formatJobTime, isPastTorontoDate } from "../src/lib/formatters.js";
 import { emailHref, phoneHref } from "../src/lib/contactLinks.js";
 import { calculateJobMetrics } from "../src/lib/jobMetrics.js";
+import { harness } from "./helpers/square-harness.js";
 
 const oldEnv = {
   DASHBOARD_PASSPHRASE: process.env.DASHBOARD_PASSPHRASE,
@@ -216,7 +217,7 @@ test("writes require same origin and an allowed action", async () => {
   assert.equal(unsupported.code, 400);
 });
 
-test("sessions expire server-side and the session endpoint reports expiry", () => {
+test("sessions expire server-side and protected jobs access never reaches Apps Script", async () => {
   const originalNow = Date.now;
   let currentTime = 1_800_000_000_000;
   Date.now = () => currentTime;
@@ -236,6 +237,15 @@ test("sessions expire server-side and the session endpoint reports expiry", () =
     sessionHandler({ method: "GET", headers: { cookie } }, expired);
     assert.equal(expired.body.authenticated, false);
     assert.equal(expired.body.expiresAt, null);
+    let upstreamCalls = 0;
+    globalThis.fetch = async () => { upstreamCalls++; };
+    for (const method of ["GET", "POST"]) {
+      const res = response();
+      await jobsHandler({ method, headers: { ...sameOriginHeaders, cookie },
+        body: { action: "updateBooking", requestId: "REQ-1", operatorNotes: "Synthetic note" } }, res);
+      assert.equal(res.code, 401);
+    }
+    assert.equal(upstreamCalls, 0);
   } finally {
     Date.now = originalNow;
   }
@@ -252,13 +262,17 @@ test("job writes reject invalid fields before calling Apps Script", async () => 
   };
 
   const cases = [
-    { action: "confirmBooking", jobId: "TEST-1", extra: "unexpected" },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: "10", depositAmount: 2, balanceDue: 8 },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 8, depositLink: "javascript:alert(1)" },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 100_000_001, depositAmount: 2, balanceDue: 8 },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 8, depositLink: "https://user:password@square.example/pay" },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 5 },
-    { action: "sendDeposit", jobId: "TEST-1", quoteTotal: 10, depositAmount: 12, balanceDue: 0 },
+    "{",
+    [],
+    { action: "confirmBooking", jobId: "TEST-1" },
+    { action: "confirmBooking", requestId: 123 },
+    { action: "confirmBooking", requestId: "REQ-1", jobId: "TEST-1", extra: "unexpected" },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: "10", depositAmount: 2, balanceDue: 8 },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 8, depositLink: "javascript:alert(1)" },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 100_000_001, depositAmount: 2, balanceDue: 8 },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 8, depositLink: "https://user:password@square.example/pay" },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 10, depositAmount: 2, balanceDue: 5 },
+    { action: "sendDeposit", requestId: "REQ-1", jobId: "TEST-1", quoteTotal: 10, depositAmount: 12, balanceDue: 0 },
     { action: "completeJob", requestId: "request-1", actualDurationHours: Infinity },
     { action: "confirmBooking", jobId: "\n" },
   ];
@@ -270,6 +284,74 @@ test("job writes reject invalid fields before calling Apps Script", async () => 
     assert.equal(res.body.ok, false);
   }
   assert.equal(fetchCalls, 0);
+});
+
+test("authenticated jobs requests load and refresh around a missing Sheet identity and reject mismatched IDs", async () => {
+  for (const sheetName of ["Sheet1", "Jobs"]) {
+    const { context, properties, sheets, state } = harness();
+    const intakeHeaders = sheets.Sheet1.cells[0];
+    intakeHeaders[intakeHeaders.indexOf("status")] = "Status";
+    const addedIntake = [...sheets.Sheet1.cells[1]];
+    addedIntake[0] = "JOB-2";
+    addedIntake[1] = "REQ-2";
+    sheets.Sheet1.cells.push(addedIntake);
+    const login = response();
+    sessionHandler({ method: "POST", headers: sameOriginHeaders,
+      body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+    const cookie = login.headers["set-cookie"].split(";")[0];
+    const headers = { ...sameOriginHeaders, cookie };
+    let upstreamCalls = 0;
+    const invoke = async (method, body, requestHeaders = headers) => {
+      const res = response();
+      await jobsHandler({ method, headers: requestHeaders, body }, res);
+      return res;
+    };
+    const appsScriptFetch = async (_url, options) => {
+      upstreamCalls++;
+      const payload = { ...JSON.parse(options.body), token: properties.DASHBOARD_API_TOKEN };
+      const output = context.doPost({ postData: { contents: JSON.stringify(payload) } });
+      return { ok: true, json: async () => JSON.parse(output.text) };
+    };
+    globalThis.fetch = appsScriptFetch;
+    const before = JSON.stringify(sheets);
+    const mutation = { action: "updateBooking", requestId: "REQ-2", jobId: "JOB-1", operatorNotes: "Synthetic note" };
+    const foreign = await invoke("POST", mutation, { ...headers, origin: "https://foreign.example" });
+    assert.equal(foreign.code, 403);
+    assert.equal(upstreamCalls, 0);
+    const mismatch = await invoke("POST", mutation);
+    assert.equal(mismatch.code, 404);
+    assert.equal(mismatch.body.error, "Job not found for request.");
+    assert.equal(JSON.stringify(sheets), before);
+
+    sheets[sheetName].cells[1][1] = "";
+    const broken = JSON.stringify(sheets);
+    globalThis.fetch = async (url, options) => {
+      if (url !== "/api/jobs") return appsScriptFetch(url, options);
+      const res = await invoke("GET");
+      return { ok: res.code === 200, status: res.code, json: async () => res.body };
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = await fetchJobs();
+      assert.ok(result.jobs.some(job => job.requestId === "REQ-2"));
+      assert.ok(result.jobs.every(job => job.requestId));
+      if (sheetName === "Sheet1") assert.deepEqual(result.jobs.map(job => job.requestId), ["REQ-2"]);
+      assert.equal(result.identityIssueCount, sheetName === "Sheet1" ? 2 : 1);
+      assert.equal(result.rejectedCount, 0);
+    }
+    assert.equal((await invoke("POST", { ...mutation, jobId: "JOB-2" })).code, 409);
+    assert.equal(JSON.stringify(sheets), broken);
+    assert.equal(state.calls.length, 0);
+
+    sheets[sheetName].cells[1][1] = "REQ-1";
+    const restored = await fetchJobs();
+    assert.equal(restored.identityIssueCount, 0);
+    assert.deepEqual(restored.jobs.map(job => job.requestId).sort(), ["REQ-1", "REQ-2"]);
+    assert.equal(JSON.stringify(sheets), before);
+    globalThis.fetch = appsScriptFetch;
+    const edit = await invoke("POST", { ...mutation, jobId: "JOB-2" });
+    assert.equal(edit.code, 200, edit.body.error);
+    assert.equal(edit.body.job.operatorNotes, "Synthetic note");
+  }
 });
 
 test("booking updates validate dates, times, amounts, notes and balance state at the gateway", async () => {
@@ -407,6 +489,16 @@ test("gateway exposes actionable calendar rollback errors but masks private upst
   assert.equal(scheduleError.code, 409);
   assert.match(scheduleError.body.error, /did not preserve/);
 
+  const dstGap = await invoke("Calendar time does not exist in Toronto time (DST gap or invalid date).");
+  assert.equal(dstGap.code, 400);
+  assert.match(dstGap.body.error, /DST gap/);
+  const dstOverlap = await invoke("Calendar time is ambiguous in Toronto time (DST repeated hour).");
+  assert.equal(dstOverlap.code, 409);
+  assert.match(dstOverlap.body.error, /DST repeated hour/);
+
+  const conflict = await invoke("Square deposit observations conflict. Reconcile manually.");
+  assert.equal(conflict.code, 409);
+  assert.match(conflict.body.error, /Reconcile manually/);
   const privateFailure = await invoke("Exception: private customer row and secret token");
   assert.equal(privateFailure.code, 502);
   assert.doesNotMatch(privateFailure.body.error, /customer row|secret token/);
@@ -418,13 +510,15 @@ test("browser job client keeps valid jobs and counts malformed or duplicate reco
     json: async () => ({ ok: true, jobs: [
       { jobId: "JOB-1", requestId: "req-1", status: "new", preferredDate: "2026-11-12", preferredTime: "09:00", serviceDetails: { item: "box" } },
       { jobId: "JOB-2", requestId: "req-1", status: "NEW" },
+      { jobId: "JOB-1", requestId: "req-4", status: "new" },
       { jobId: "JOB-3", requestId: "req-3", preferredDate: "not-a-date" },
       null,
     ] }),
   });
   const result = await fetchJobs();
   assert.equal(result.jobs.length, 1);
-  assert.equal(result.rejectedCount, 3);
+  assert.equal(result.rejectedCount, 4);
+  assert.equal(result.jobs[0].requestId, "req-4");
   assert.equal(result.jobs[0].status, "NEW");
 });
 
@@ -454,12 +548,28 @@ test("customer contact actions produce safe mobile tel and mailto links", () => 
   assert.equal(emailHref(""), null);
 });
 
+test("an empty workbook returns a successful empty booking list and zero metrics", async () => {
+  const { sheets, request, state } = harness();
+  sheets.Sheet1.cells.length = 1;
+  sheets.Jobs.cells.length = 1;
+  const result = request({ action: "listJobs", requestId: undefined, paymentId: undefined });
+  assert.deepEqual(result, { ok: true, jobs: [], identityIssueCount: 0 });
+  globalThis.fetch = async () => Response.json(result);
+  const parsed = await fetchJobs();
+  assert.deepEqual(parsed, { jobs: [], rejectedCount: 0, identityIssueCount: 0 });
+  assert.deepEqual(calculateJobMetrics(parsed.jobs), {
+    pending: 0, confirmedToday: 0, balanceOpen: 0, revenueCompleted: 0, lost: 0, cancelled: 0,
+  });
+  assert.equal(state.calls.length, 0);
+});
+
 test("dashboard metrics account for operator-marked balance collection and Toronto date", () => {
   const jobs = [
     { status: "NEW", balanceDue: 20, quoteTotal: 30 },
     { status: "CONFIRMED", preferredDate: "2026-11-02", balanceDue: 100, quoteTotal: 200 },
     { status: "DONE", balanceDue: 50, balanceCollected: true, quoteTotal: 300 },
-    { status: "DONE", balanceDue: 40, balanceCollected: false, quoteTotal: 400 },
+    { status: "DONE", balanceDue: 40, balanceCollected: false, quoteTotal: 400,
+      squareBilling: { cardPaidCents: 35000, refundedCents: 5000, outstandingCents: 5000 } },
     { status: "LOST", balanceDue: 200, quoteTotal: 200 },
     { status: "CANCELLED", balanceDue: 500, quoteTotal: 500 },
   ];

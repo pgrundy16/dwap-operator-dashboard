@@ -1,30 +1,50 @@
 # DWAP Dashboard handoff
 
-## M6.5 planning complete · December 11, 2026
+## M6 release closeout · December 16, 2026
 
-Reviewed hardening revision `fcc2db9` and application baseline `80cdb7d`. The [scope map](m6.5/README.md) covers original §§4.1–4.9, 5.1–5.6 and 6.1–6.4. The last four topics occupy three [packages](m6.5/PROGRESS.md). See [.2 test infrastructure](m6.5/TEST-INFRA.md), [.6 frontend](m6.5/FRONTEND.md), [.10 observability](m6.5/OBSERVABILITY.md) and [.10 deployment](m6.5/DEPLOYMENT.md). [.11](m6.5/ACCEPTANCE.md) already owns integration, browser and resilience verification.
+M6 acceptance batches 0–6 are complete by operator confirmation, and M6 is merged into `main` at `1b47ab26c020f5669634d4d5d04144ccf5c4cf81`. This two-parent merge retains main's custom booking contact fields and the M6 validation and literal-write safeguards. The operator confirms the previously open merge-gate evidence is complete. Sensitive deployment and provider identifiers remain in the operator's private records.
 
-Documentation only. No new runtime, CI or deployed test evidence. The .1 assessment stands. Implementation of .2–.11 remains pending. Proposed tools, thresholds, retention and release procedures still require validation.
+The final local regression passed **172/172**; both production builds and `git diff --check` passed. The accepted M4, M5 and M6 remote branches have been deleted. The M6.5 branch remains separate. No production deployment was performed.
 
-**Next action** · Operator verifies historical credential retirement immediately and rotates anything unaccounted for. M6 owner resolves R1–R4 and records matched isolated evidence in the [ledger](m6-acceptance-ledger.md). Keep [all five gates](m6.5/M6-SECURITY.md) open until proved. After accepted M6 merges separately, reconcile each correction from main, capture the clean baseline and start .2 with the booking fixture lockfile and Script loader. Keep M7 blocked until .11 sign-off.
+**Next step.** Bring M6.5 up to date with `main` and proceed with its approved hardening plan.
 
-## Prior planning evidence
+## Superseded pre-sign-off checkpoint · December 16, 2026
 
-Application revision `80cdb7d` and local history reviewed at hardening revision `33c856f`. [Security assessment and package specifications](m6.5/SECURITY.md) complete. Local tests passed 129/129, the dashboard bundle excluded the synthetic server-secret markers, and both dependency checks reported zero known advisories. External configuration, historical revocation and deployed controls await operator evidence.
+At that checkpoint, the release was held pending operator approval. The M6 working tree on `codex/m6-square-billing` contains the Batch 4–5 recovery changes and the Batch 6 corrections. Node regression **172/172**, both production builds, source and manifest syntax, and whitespace checks passed. Batch 6 rejects stale or mismatched reloads after financial, communication and closure actions, prevents opening a draft when approved contact or content has changed, and safely acknowledges explicitly unlinked Square refunds without associating them. The operator reported completion of the private credential review and approved the manual-send policy. Prior deployed results retain their original scope. Git could not write the repository index, so the verified changes remain unstaged and there is no new candidate commit SHA.
 
-**Next action:** The operator checks the historical dashboard and intake credentials immediately and rotates any exposed material without retirement evidence. The M6 owner addresses the four integrity findings in the [separate release report](m6.5/M6-SECURITY.md) and records matched isolated acceptance before merge. Continue M6.5 with the .2 harness after the M6 gate, using the [tracker](m6.5/PROGRESS.md).
+**Next step** Use the [targeted sign-off](m6-manual-acceptance.md#merge-gate). Record the exact candidate and both isolated deployment pairs, confirm linked Square evidence and the two previously failed observations (M6-D and French subject), and resolve or explicitly accept the remaining limitations in the [ledger](m6-acceptance-ledger.md). M6.5 frontend work includes the Batch 6 responsive and accessibility findings. The cash and unlinked-refund resolution workflow is tracked in M9. Time Ticket integration is out of M6 scope.
 
-## M6.5.1 assessment — December 10, 2026
+`main` has one independent test-fixture commit (`86b37fe`). A dry-run three-way comparison found one conflict in `test-fixtures/booking-intake/Code.gs`. The M6 file already combines custom test contact acceptance with strict date/time and literal-write safeguards, and the regression fixture verifies both. Preserve that version when resolving the conflict. Keep the M6.5 branch outside this release.
 
-The [architecture inventory](m6.5/INVENTORY.md) and work specifications cover M6.5.2–11. The [M6 release finding](m6.5/M6-IDENTITY.md) requires owner disposition before M6 release. Next, address the Request ID collision on the M6 release path and verify it alongside the remaining isolated acceptance. Resume M6.5 implementation with the .2 test harness. The assessment changed documentation only.
+## Historical M6 Batches 4 and 5 · December 14, 2026
 
-## M6.5 initialization — December 10, 2026
+Local candidate on `codex/m6-square-billing`, base `4f60f4c`, includes the existing Batches 2–3 work and a webhook correction for protected Vercel Previews. The handler can verify Square's HMAC against an exact notification URL containing Vercel's automation credential query parameter. Square's reported delivery `401`s are consistent with a Preview protection or destination issue. The live cause still needs corresponding Square and Vercel logs.
 
-`codex/m6.5-hardening` starts from `80cdb7d8142019113d407b40fb6f35fc2972863a` in an isolated worktree. The full local suite passed 129/129 and the production build passed. The [baseline](m6.5/BASELINE.md) records exact sources, checks and acceptance limits. All 11 [work packages](m6.5/PROGRESS.md) are scoped and implementation is pending.
+Local results are in the [acceptance ledger](m6-acceptance-ledger.md). Authenticated financial edits were rejected with intent only and after publication, permitted notes edits persisted, the five card thresholds matched, and signed fixtures covered retry, duplicate and older events. `npm test` passed 156/156, both Vite builds passed and `git diff --check` passed. The [roadmap](ROADMAP.md) now includes auditable manual-remittance and refund review resolution.
 
-Next, the operator matches active Apps Script Version 13 source to the deployed M6 candidate, then completes the [M6 acceptance runbook](m6-manual-acceptance.md) and records revision-matched results, including the recovery fix. After M6 acceptance and its merge to main, incorporate the final M6 changes here and verify the reconciled baseline. See the [M6.5 implementation guide](m6.5/README.md) for branch rules and exit gates.
+**Next step** Resume the remaining [manual checks](m6-manual-acceptance.md#m6-31-billing-and-payment-verification--reported-subset-excluded). On dashboard Preview commit `9d3ee670f3a46239d05b9b94e121615a2b13207c`, the operator reported invoice webhook `200`s and some payment activity succeeding after intermittent `504`s. Before closing A09, confirm automatic reconciliation from one genuine signed event for an existing linked Sandbox payment, including matching saved evidence after reload. Record any same-event retry that recovers. If automatic payment reconciliation fails or the saved evidence disagrees with Square, keep A09 open. Track webhook latency under [M6.5 reliability](hardening-plan.md#square-webhook-latency). Record unsupported live replay, credential disposition (A28), and matching deployed revisions and Apps Script sources (E06). Keep the M6-D and French subject checks below.
 
-## Inherited M6 checkpoint
+## M6 Batches 2 and 3 · December 14, 2026
+
+The operator reported both manual batches passed except M6-D reconciliation after a combined Square Sandbox cancellation/refund and English subjects on French templates. Local changes on `codex/m6-square-billing` above `4f60f4c` close a pending-terminal standalone payment association gap, align the frontend with the pending-state rules, localize all six French subjects, and handle Square's documented order rewrite for an already associated partially paid invoice. Existing invoice and already associated standalone evidence remain eligible for reconciliation. Synthetic rejection, interrupted retry, refund and rendered UI evidence are in the [acceptance ledger](m6-acceptance-ledger.md#december-14-2026--batches-2-and-3).
+
+**Next step** Record matching isolated dashboard Preview and Apps Script revisions. Reconcile the existing M6-D fixture and check refund evidence and the preserved Request ID. Open a French email draft and confirm its subject. Keep prior passing manual results and the open deployment/source correspondence and A28 gates below.
+
+## M6 Batch 1 · December 14, 2026
+
+Base revision `4f60f4c` on `codex/m6-square-billing`, with local changes for Batch 1. An intake or Jobs row missing its Request ID previously blocked the list. The dashboard now loads available rows in read-only mode, flags incomplete job details and resumes writes after the original ID is restored and the list refreshed. Independently verified the authenticated conflicting-ID rejection and both request boundaries with synthetic data. Invoice reconciliation now rejects equal-time contradictions and backwards refund totals. Full suite passed 141/141. Both Vite builds and the diff check passed.
+
+**Next step** Record the new candidate and matching isolated dashboard Preview and Apps Script versions after the operator deploys, then run the two [Batch 1 follow-ups](m6-manual-acceptance.md#batch-1-follow-up-on-the-isolated-candidate). Keep the [ledger](m6-acceptance-ledger.md) current. Exact provider timing is covered locally. The private A28 disposition and deployment/source correspondence remain unrecorded here.
+
+## M6 Batch 0 · December 14, 2026
+
+Local candidate on top of `80cdb7d` for `codex/m6-square-billing`. Use the full commit from `git bundle list-heads outputs/m6-batch0.bundle` or the imported commit titled `fix: harden M6 booking identity, Sheet writes, Calendar matching and deposit freshness`. The original checkout cannot write its Git index in this session. Import the candidate before pushing. Main and M6.5 remain untouched.
+
+R1–R4 implemented, including intake fixture changes. The Batch 0 candidate stopped loading on missing, duplicate or orphaned identities. See the Batch 1 checkpoint for the missing-ID recovery. Conflicting legacy Calendar headers also require review. Local checks cover synthetic Sheet formula metadata, Calendar and Square mocks and recovery logic.
+
+**Next step** Follow [Batch 0](m6-manual-acceptance.md#batch-0-release-candidate) before resuming outstanding batches. A28 is unresolved. Both Vercel Previews and both Apps Script projects require matching revision evidence. See the [ledger](m6-acceptance-ledger.md). Preserve the historical evidence below for unchanged behavior.
+
+## Previous checkpoints
 
 **Checkpoint:** M6 3.1–3.4 implemented locally on `codex/m6-square-billing`, December 8, 2026. The M4–M5 accepted baseline and operator-reported subset of 3.1 are carried forward; remaining combined isolated checks are consolidated in the [single manual acceptance checklist](m6-manual-acceptance.md). Main merge and M6.5 remain gated on applicable checks. The operator owns all external account edits/deployments under [AGENTS.md](../AGENTS.md).
 

@@ -21,7 +21,7 @@ The December 7, 2026 M4–M5 final verification records operator-reported isolat
 
 The operator also reported 3.1 Square Sandbox outcomes in the December 8 handoff: invoice creation and expired-attempt recovery; refund details/net outstanding; invoice cancellation as cancelled; external remittance shown PAID but requiring reconciliation with zero verified card funds; and zero/full-deposit `NOT_REQUIRED` boundaries. Exact deployment revisions and scenario-by-scenario records were not supplied. Therefore only outstanding or revision-unmatched 3.1 checks appear in the checklist; the reported cases are not requested again unless the deployed revision changed.
 
-No operator-reported live 3.2 email/Quo handoff or 3.3 LOST/CANCELLED transition evidence was found in the repository or current conversation. Their isolated checks remain outstanding.
+The final operator report closes the applicable LOST/CANCELLED and bilingual manual communication checks, including M6-D and French subjects. See the [release ledger](m6-acceptance-ledger.md#december-16-2026--release-closeout) for evidence by batch and the final revision record.
 
 ## Automated evidence
 
