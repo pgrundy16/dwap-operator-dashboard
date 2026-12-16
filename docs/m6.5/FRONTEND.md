@@ -10,7 +10,9 @@ Before editing, capture the accepted flows using .2 fixtures. Preserve authentic
 
 Scope is `LoginGate` only. The workspace redesign waits for operator review of this screen.
 
-- **Layout.** At 860px and wider, a split glass card: gold brand side with mark and purpose statement, lighter charcoal sign-in side. Below 860px, one card on the sign-in surface with mark and name. Dark textured page in both.
+- **Design language (operator direction).** Transportation control systems: graphite surfaces with thin borders, a blueprint grid, monospace for timestamps and identifiers, gold only for actionable controls, compact status indicators with restrained motion, minimal shadow. Carry this into the workspace. IBM Plex Sans and Mono replace Barlow Condensed and Manrope on this screen; the workspace keeps the old fonts until redesigned.
+- **Layout.** At 860px and wider, a split card: logo and purpose text on the grid side, sign-in on the lighter side. At 1200px and wider the card sits right of centre so the city shows. Below 860px, one card. A status strip reports only real client state, plus Montreal time.
+- **Backdrop.** `src/assets/montreal-map.svg` is a hand-drawn, approximate map, not survey data, and loads from the app itself. A future user setting can override `--auth-backdrop`; no setting exists yet.
 - **Interaction.** Show/hide password (hidden again on submit), pending state that ignores repeat submits, focus returned to the field after failure, and the same shell for the session check. Reduced motion and reduced transparency are honoured.
 - **Contract unchanged.** `onUnlock(value)` receives the untrimmed field value, including empty. Session, expiry, demo bypass and `/api/session` are untouched. The screen says "password"; it displays the gateway's `Incorrect passphrase.` as `Incorrect password.` and shows every other message verbatim.
 - **Interfaces for .6.** `LoginGate({ onUnlock, errorMessage, isCheckingSession })`, where `onUnlock` returns a promise that settles after App has set the result. `BrandMark({ className })` is presentational. Styles are in `LoginGate.css`.
