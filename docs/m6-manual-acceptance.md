@@ -14,11 +14,11 @@
 
 Evidence, prior observations and limits are in the [release ledger](m6-acceptance-ledger.md#december-16-2026--release-closeout). All acceptance batches have been reported complete.
 
-## Merge gate
+## Merge gate — closed
 
-1. Record the exact release SHA, READY Preview IDs for dashboard and booking site, and dashboard/intake Apps Script versions. Reuse byte-equivalent deployments if their source correspondence is recorded. Exact Batch 0 Apps Script IDs were omitted from the report. The later READY Previews currently documented at `9d3ee67` do not pin the final release changes. Keep endpoint settings private.
-2. Use the existing Sandbox and dashboard records to tie one genuine linked payment delivery to its saved webhook event and matching evidence after reload. Record any unsupported live scenario and the operator's disposition for using deterministic evidence. Reuse the operator's passed smoke and financial review evidence. Where exact revision correspondence is needed for the prior DST/colour observations, attach the existing record if available.
-3. Open the M6 pull request with base `main` and head `codex/m6-square-billing`. If `main` is still at `86b37fe`, Git reports one merge conflict in `test-fixtures/booking-intake/Code.gs`. Preserve the M6 version, which already accepts custom test contacts and retains date/time and literal-write safeguards. Verify the combined tree and obtain operator merge approval after the evidence is recorded. Keep M6.5 separate.
+The operator's December 16 follow-up confirms the final candidate/deployment/source correspondence, linked-payment automatic readback, DST and Calendar colour checks, and dispositions for unsupported Sandbox cases are complete. This closes the earlier merge-gate items. Private deployment and provider identifiers remain in the operator's records. The M6 release is approved for merge into `main`.
+
+The M6 fixture version includes main's custom contact fields and retains M6's date/time validation, locking and literal-write protections. Verify those behaviors after merge. Keep M6.5 separate. Remove the accepted M4, M5 and M6 branch refs after verifying the merge.
 
 ## Historical acceptance procedures
 
