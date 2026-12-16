@@ -1,6 +1,8 @@
 # M6 operational workflow acceptance plan
 
-**Local slices 3.1–3.4 implemented and synthetically tested; combined isolated acceptance pending.** Start from the operator-accepted M4–M5 baseline. Verify the complete non-AI workflow before M6.5. The lifecycle map is [3.4 acceptance](m6-lifecycle-acceptance.md); the only open manual checklist is [M0–M6 acceptance](m6-manual-acceptance.md). Source for the expanded scope and original checklist: [December 7 continuation memo](https://chatgpt.com/c/6b16d53c-3d6c-83ea-a7e1-b205967db899).
+> Historical procedure and evidence. The [M6 release closeout](m6-acceptance-ledger.md) supersedes earlier pending statuses, unchecked items and next steps. Reuse affected procedures under [M6.5 acceptance](m6.5/ACCEPTANCE.md).
+
+Slices 3.1–3.4 were accepted and merged. See the [lifecycle map](m6-lifecycle-acceptance.md), [runbook](m6-manual-acceptance.md) and [December 7 continuation memo](https://chatgpt.com/c/6b16d53c-3d6c-83ea-a7e1-b205967db899).
 
 ## Billing and Square verification
 

@@ -1,10 +1,18 @@
-# M6.5.6 · React architecture and custom hooks
+# M6.5.0 — UI/UX redesign
+
+Redesign LoginGate and the single operator workspace, including navigation, responsive layout, visual hierarchy, shared styles, cards, detail, panels and interaction feedback. Address [Batch 6](../hardening-plan.md#batch-6-dashboard-findings) at desktop, 1024px and 375px. Keep the selected job reachable, long bilingual content readable and all required actions accessible by keyboard and touch.
+
+Before editing, capture the accepted flows using .2 fixtures. Preserve authentication and expiry, synthetic read-only demo isolation, Request ID selection, partial-list write blocking, Toronto scheduling, distinct Calendar events, lifecycle, confirmation and cancellation, Square evidence versus manual attestations, explicit communication approval and durable recovery. Compare submitted payloads, side effects and readback before and after. No new business actions or provider changes.
+
+**Ownership** · .0 owns presentation, accessible markup, focus, responsive behavior and reusable controls. Keep existing handlers and state contracts. Hand off the component interfaces and interaction tests to .6 before it edits shared files. .6 owns orchestration, hooks, effects and state lifetimes behind those interfaces. Reuse .0 components and parity tests. Coordinate any callback change in one owning package. [Acceptance](ACCEPTANCE.md) governs both exits.
+
+## M6.5.6 · React architecture and custom hooks
 
 Original §4.8. Design only, December 11, 2026. Application 80cdb7d, planning base fcc2db9. Implementation SHA, local results and deployed evidence pending. Start after reconciliation, [.2 harness](TEST-INFRA.md) and [.3/.4 contracts](VALIDATION.md). Preserve the existing workflow during extraction. Integrate the later [.7 identity](IDENTITY.md) and [.9 recovery](RELIABILITY.md) contracts as they become available.
 
 ## Source review and ownership
 
-App.jsx owns session checks, expiry listeners, list retrieval, filtering, draft replacement and action-specific recovery. Selection, active styling and card keys use display jobId. Deriving a fallback first row and rebuilding the draft whenever the selected object changes risks switching targets or erasing edits. JobDetail stores touched fields and payment input. BillingPanel holds invoice input. CommunicationPanel resets approval on Request ID change, while TerminalPanel derives reason state from several job fields. Review these together before extracting a hook.
+App.jsx owns session checks, expiry listeners, list retrieval, filtering, draft replacement and action-specific recovery. Accepted M6 already uses Request ID for selection and keys. Preserve this fix. Deriving a fallback first row and rebuilding the draft whenever the selected object changes risks switching targets or erasing edits. JobDetail stores touched fields and payment input. BillingPanel holds invoice input. CommunicationPanel resets approval on Request ID change, while TerminalPanel derives reason state from several job fields. Review these together before extracting a hook.
 
 Keep App responsible for composition, mode and screen layout. Reuse LoginGate, JobCard, JobDetail, existing panels, StatCard, StatusPill and lib helpers. Keep transport/decoding in lib/api, receipt checks in actionRecovery and formatting/metrics pure. Presentational children receive typed views and explicit callbacks. Server policy owns eligibility. Treat the following as dependency-ordered review units.
 

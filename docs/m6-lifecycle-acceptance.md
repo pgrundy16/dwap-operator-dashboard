@@ -1,6 +1,8 @@
 # M6 3.4 complete lifecycle acceptance
 
-**Local implementation and synthetic checks complete; isolated end-to-end acceptance is pending.** This document defines the full verification path from synthetic intake through terminal outcomes. The [single outstanding manual test checklist](m6-manual-acceptance.md) is the operator's only remaining checklist for M0–M6.5 pre-gate work. Prior live M4–M5 passes recorded below are excluded from that checklist.
+> Historical procedure and evidence. The [M6 release closeout](m6-acceptance-ledger.md) supersedes earlier pending statuses, unchecked items and next steps. Reuse affected procedures under [M6.5 acceptance](m6.5/ACCEPTANCE.md).
+
+The isolated M6 workflow passed. This map and the [runbook](m6-manual-acceptance.md) preserve the original test sequence and evidence boundaries.
 
 ## Acceptance path
 

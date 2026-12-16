@@ -1,5 +1,7 @@
 # Milestones 4–5 final verification
 
+> Historical procedure and evidence. The [M6 release closeout](m6-acceptance-ledger.md) supersedes earlier pending statuses, unchecked items and next steps. Reuse affected procedures under [M6.5 acceptance](m6.5/ACCEPTANCE.md).
+
 **Accepted source revision:** `4afbd47` on `feat/milestone-5-calendar-synchronization`
 **Acceptance recorded:** December 7, 2026
 **Recorded recommendation:** **READY TO MERGE** for the single-operator dashboard baseline. The accepted source was subsequently merged into `main` at `2e21819`. See the [roadmap](ROADMAP.md) for current status.

@@ -1,5 +1,7 @@
 # M6 3.1 billing implementation and acceptance
 
+> Historical procedure and evidence. The [M6 release closeout](m6-acceptance-ledger.md) supersedes earlier pending statuses, unchecked items and next steps. Reuse affected procedures under [M6.5 acceptance](m6.5/ACCEPTANCE.md).
+
 Defined December 7, 2026 before extending the deposit slice. Square is the financial authority. Customer communications remain outside this package.
 
 ## Contract and acceptance

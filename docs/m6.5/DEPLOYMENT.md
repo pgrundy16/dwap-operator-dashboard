@@ -4,7 +4,7 @@ Original §4.6. Shared with [observability](OBSERVABILITY.md). Design only, Dece
 
 ## Branch and build controls
 
-Keep the current separate M6 acceptance and hardening branches. Resolve [all five M6 gates](M6-SECURITY.md), complete the M6 ledger and separate main merge, then reconcile accepted main using [.11](ACCEPTANCE.md). Do not merge a stale hardening tip. After reconciliation use small reviewed changes against hardening, then a separate release PR to main. Preserve the accepted M6 correction inventory through conflict resolution.
+Use the [integrated baseline](BASELINE.md). Follow small reviewed changes against hardening with a separate release PR to main. Preserve accepted corrections through conflict resolution.
 
 1. Implement [.2 Actions](TEST-INFRA.md) once. On clean pinned runners install both locks, lint, check formatting and types, run Node, handler, Script, UI and browser suites, scan dependencies/secrets and build both production bundles. Generate a reviewed Script file list and digest manifest. Record source SHA and toolchain. Keep deploy secrets out of PR jobs.
 2. Operator checks repository permissions and protects main and the integration branch. Require PRs, current successful required checks on the merge candidate, resolved discussions and recorded review. Prevent force pushes, deletion and routine bypass. Require independent review for sensitive changes where a second reviewer is available. Record any platform or staffing gap and a signed manual hold without claiming enforcement. Prove a deliberately failing disposable PR cannot merge.

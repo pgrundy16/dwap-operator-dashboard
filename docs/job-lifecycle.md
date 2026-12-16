@@ -13,8 +13,8 @@ The dashboard currently displays `NEW`, `DEPOSIT_SENT`, `CONFIRMED`, `DONE`, `LO
 | `DEPOSIT_SENT` | Quote and deposit request recorded as sent | Operator records amounts, Square link, and send time; actual delivery is manual | Current code sets this when details are recorded, **without sending anything**; label is currently stronger than evidence |
 | `CONFIRMED` | Operator has checked acceptance/payment and scheduling | Manual Square check and operator confirmation, or future verified Square event | Backend transition is restricted to `DEPOSIT_SENT`; the operator confirmation dialog attests manual checks, then a Jobs event is created and persisted. `depositPaid` is an operator attestation, not Square verification. |
 | `DONE` | Work completed and operator has closed job | Manual completion and actual duration/payment reconciliation | Implemented as a manual action that updates the existing Jobs event title and colour. Square Sandbox balance reconciliation is implemented separately from completion. |
-| `LOST` | Unconfirmed lead closed | Operator reason/date and financial review | Implemented locally; isolated acceptance pending |
-| `CANCELLED` | Confirmed booking called off | Operator reason/date, payment/calendar follow-up | Implemented locally; isolated acceptance pending |
+| `LOST` | Unconfirmed lead closed | Operator reason/date and financial review | Accepted on the isolated M6 baseline |
+| `CANCELLED` | Confirmed booking called off | Operator reason/date, payment/calendar follow-up | Accepted on the isolated M6 baseline |
 
 `Pending`, `Deposit Paid`, and `Completed` are **source or external labels**, not additional canonical dashboard states. Map `Pending` to `NEW` only after confirming its meaning; map `Completed` to `DONE` only with a deliberate migration. `Deposit Paid` is a payment fact, not a job lifecycle state. The dashboard owns the first intake Status field for its transitions; the second Status field remains a separate automation field. Unknown source values must be surfaced for review rather than silently treated as `NEW`.
 

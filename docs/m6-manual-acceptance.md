@@ -1,5 +1,7 @@
 # M0–M6 execution runbook
 
+> Historical runbook. [Release closeout](m6-acceptance-ledger.md) supersedes all earlier holds and unchecked items. See [M6.5 acceptance](m6.5/ACCEPTANCE.md) for new checks.
+
 ## Current acceptance checklist
 
 | Batch | Result | Scope |
@@ -13,6 +15,8 @@
 | 6 | **PASS** | Desktop/mobile, accessibility, load/empty/error/retry, persistence, filters, operational ownership, demo, sensitive-information review, Time Ticket disposition and financial/partial operations review. Final local suite **172/172** and both production builds passed. |
 
 Evidence, prior observations and limits are in the [release ledger](m6-acceptance-ledger.md#december-16-2026--release-closeout). All acceptance batches have been reported complete.
+
+<a id="merge-gate"></a>
 
 ## Merge gate — closed
 
@@ -54,11 +58,7 @@ The [December 16 ledger](m6-acceptance-ledger.md#december-16-2026--release-close
 
 On December 8, 2026, the operator confirmed PASS for all environment checks below. Unrestricted public-link access is explicitly accepted for this synthetic-only workbook. No sharing change is required.
 
-Verified candidate Previews:
-- Booking form: https://dwap-operator-dashboard-h1qsjj9vs-p-hlo.vercel.app
-- Dashboard: https://dwap-operator-dashboard-mgxp-inuq6ddyc-p-hlo.vercel.app
-- Test Apps Script: https://script.google.com/home/projects/1CvWW1rT3Ak_Vc3wPQHr2OvgbbgjlDFe7h-o7PDAUcbY8pRPMVw4XskCK/settings
-- Test workbook: https://docs.google.com/spreadsheets/d/1pgFbZDT0StJYN0jz87NY3Pzh5nUTSN9C/edit
+Verified the isolated booking form, dashboard, test Apps Script and synthetic workbook. Keep exact environment references in private operator records.
 
 Confirmed: both Previews' deployed commit; active isolated Apps Script Version 13 and endpoint; isolated workbook, lead/Jobs calendars and permissions; synthetic-only workbook contents and accepted sharing; Toronto timezone; Square Sandbox merchant/location and isolated webhook with paired credentials; controlled email/Quo destinations, approved sender/contact, communication preferences and required wording; and baseline synthetic rows/events/provider resources/communication history. Workbook UI's Excel-format label is not by itself a failure. Existing authenticated deployed Jobs read succeeded. No resource conversion or repointing is required absent a demonstrated runtime failure.
 

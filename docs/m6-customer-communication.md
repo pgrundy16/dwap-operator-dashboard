@@ -1,6 +1,8 @@
 # M6 3.2 customer communication
 
-**Local implementation complete; isolated deployment and operator policy acceptance pending (December 8, 2026).** This is a single-operator manual handoff. The dashboard never calls an email or Quo send API. A `SENT` record means the operator reported sending from the external account; it is not provider-confirmed delivery. Do not use the workflow with real customer destinations until the account, consent and privacy checks below pass.
+> Historical procedure and evidence. The [M6 release closeout](m6-acceptance-ledger.md) supersedes earlier pending statuses, unchecked items and next steps. Reuse affected procedures under [M6.5 acceptance](m6.5/ACCEPTANCE.md).
+
+**Isolated M6 workflow and manual-send policy accepted.** This is a single-operator manual handoff. The dashboard never calls an email or Quo send API. A `SENT` record means the operator reported sending from the external account; it is not provider-confirmed delivery. Do not use the workflow with real customer destinations until the account, consent and privacy checks below pass.
 
 ## Channels and workflow
 

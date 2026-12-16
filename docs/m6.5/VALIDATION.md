@@ -1,6 +1,6 @@
 # M6.5.3 and M6.5.4 implementation specification — TypeScript and shared validation
 
-**Design checkpoint, 11 December 2026.** Application baseline `80cdb7d`. Scope is the dashboard repository. The [data contract](../data-contract.md) owns workbook mappings, the [lifecycle rules](../job-lifecycle.md) and M6 domain specs own business meaning, and [M6.5.9](RELIABILITY.md) owns envelopes, error codes, operation receipts and recovery semantics. Implement those contracts once. The [security plan](../hardening-plan.md#security-audit-remediation) owns identity rollout, abuse controls and remediation. Runtime changes start after the applicable M6 gate. The demo stays synthetic, read-only and independent of every network adapter.
+**Design checkpoint, 11 December 2026.** Application baseline `80cdb7d`. Scope is the dashboard repository. The [data contract](../data-contract.md) owns workbook mappings, the [lifecycle rules](../job-lifecycle.md) and M6 domain specs own business meaning, and [M6.5.9](RELIABILITY.md) owns envelopes, error codes, operation receipts and recovery semantics. Implement those contracts once. The [security plan](../hardening-plan.md#security-audit-remediation) owns identity rollout, abuse controls and remediation. Preserve the [accepted fixes](BASELINE.md). The demo stays synthetic, read-only and independent of every network adapter.
 
 ## Contract ownership across packages
 

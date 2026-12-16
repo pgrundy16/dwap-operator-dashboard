@@ -1,6 +1,8 @@
 # M6 3.3 lost and cancelled workflow
 
-**Local implementation, December 8, 2026.** Deployed acceptance is deferred to the combined Milestone 6 pass. All account changes and external tests belong to the operator. No terminal action sends a customer message, changes Square funds or deletes a booking row.
+> Historical procedure and evidence. The [M6 release closeout](m6-acceptance-ledger.md) supersedes earlier pending statuses, unchecked items and next steps. Reuse affected procedures under [M6.5 acceptance](m6.5/ACCEPTANCE.md).
+
+**Local implementation, December 8, 2026.** Isolated acceptance completed in M6. All account changes and external tests belong to the operator. No terminal action sends a customer message, changes Square funds or deletes a booking row.
 
 ## Lifecycle and recovery
 

@@ -1,9 +1,9 @@
 # M6.5 implementation guide
 
-This branch checkpoint authorizes setup and baseline documentation before M6 deployed acceptance. Substantive hardening remains gated on completion of applicable M6 acceptance. The December 7 continuation memo supplies scope. Current repository evidence takes precedence for implementation status and reported results.
+[ROADMAP](../ROADMAP.md) defines scope, [HANDOFF](../HANDOFF.md) the current checkpoint, [PROGRESS](PROGRESS.md) package status, [ACCEPTANCE](ACCEPTANCE.md) required evidence and [TESTING](../TESTING.md) commands. These override earlier plans, checklists and prompt numbering. Source observations dated before M6 integration are historical.
 
-- [Baseline](BASELINE.md) records the starting revision, local checks, and open M6 acceptance.
-- [Progress tracker](PROGRESS.md) defines M6.5.1–M6.5.11 and their exit evidence.
+- [Baseline](BASELINE.md) records synchronization and inherited regression evidence.
+- [Progress tracker](PROGRESS.md) defines M6.5.0–M6.5.11 and their exit evidence.
 - [Hardening plan](../hardening-plan.md) holds the detailed engineering, security and verification requirements. [Roadmap](../ROADMAP.md) holds milestone order and follow-on scope.
 
 ## Planning index
@@ -12,13 +12,14 @@ The original scope maps to the [canonical packages](PROGRESS.md) below. All desi
 
 | Original scope | Package and authority |
 | --- | --- |
+| Redesign amendment | .0 [Login and workspace](FRONTEND.md) |
 | 4.9 Technical debt | .1 [Inventory](INVENTORY.md) |
 | 6.1 Automated testing and 4.6 CI | .2 [Test infrastructure](TEST-INFRA.md) |
 | 4.4 Type safety and 4.2 input integrity | .3/.4 [Types and validation](VALIDATION.md) |
 | 4.7 Modular backend | .5 [Backend](BACKEND.md) |
 | 4.8 React and custom hooks | .6 [Frontend](FRONTEND.md) |
 | 4.3 Multi-operator authorization | .7 [Identity](IDENTITY.md) |
-| 5.1–5.6 Security and privacy | .8 [Security](SECURITY.md) and separate [M6 release gates](M6-SECURITY.md) |
+| 5.1–5.6 Security and privacy | .8 [Security](SECURITY.md) and closed [M6 findings](M6-SECURITY.md) |
 | 4.1 Errors and recovery | .9 [Reliability](RELIABILITY.md) |
 | 4.5 Monitoring and 4.6 release operations | .10 [Observability](OBSERVABILITY.md) and [Deployment](DEPLOYMENT.md) |
 | 6.2–6.4 Integration, browser and resilience verification | .11 [Acceptance](ACCEPTANCE.md) |
@@ -35,9 +36,7 @@ The original scope maps to the [canonical packages](PROGRESS.md) below. All desi
 
 ## Checkpoint and merge gates
 
-1. Keep the initialization checkpoint documentation-only. Use the [M6 manual runbook](../m6-manual-acceptance.md) and [M6 ledger](../m6-acceptance-ledger.md) for operator acceptance and closure.
-2. After M6 acceptance and its merge into main, record the final main revision, incorporate those changes into the M6.5 branch, and verify its full baseline before relying on inherited evidence. Resolve any overlap on M6.5.
-3. Before merging M6.5 or starting M7, complete the tracker, rerun the full regression suite on the reconciled branch, and record passing lint, type checks, tests, build and CI. Require isolated deployed and browser acceptance, verified security controls, and closure of release-blocking security findings. Update architecture, data contracts, verification, decisions, limitations and accepted risks.
+Follow the [final acceptance checklist](ACCEPTANCE.md#final-acceptance-checklist--pending) before requesting approval for a main merge or starting M7.
 
 ## Package records
 
