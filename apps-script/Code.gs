@@ -7,9 +7,14 @@ var CONFIG = {
   actions: {
     listJobs: "listJobs",
     sendDeposit: "sendDeposit",
+    verifyDeposit: "verifyDeposit",
     confirmBooking: "confirmBooking",
     completeJob: "completeJob",
     updateBooking: "updateBooking",
+    communication: "communication",
+    markLost: "markLost",
+    cancelBooking: "cancelBooking",
+    correctTerminalReason: "correctTerminalReason",
   },
 };
 
@@ -68,6 +73,10 @@ var CANONICAL_HEADERS = [
   "calendarEventId",
   "leadCalendarEventId",
   "balanceCollected",
+  "squareDepositEvidence",
+  "squareBilling",
+  "communications",
+  "terminalState",
 ];
 
 var HEADER_ALIASES = {
@@ -96,6 +105,10 @@ var HEADER_ALIASES = {
   depositLink: ["depositLink", "deposit_link", "Deposit Link"],
   depositSentAt: ["depositSentAt", "deposit_sent_at", "Deposit Sent At"],
   depositPaid: ["depositPaid", "deposit_paid", "Deposit Paid"],
+  squareDepositEvidence: ["squareDepositEvidence"],
+  squareBilling: ["squareBilling"],
+  communications: ["communications"],
+  terminalState: ["terminalState"],
   confirmedAt: ["confirmedAt", "confirmed_at", "Confirmed At"],
   completedAt: ["completedAt", "completed_at", "Completed At"],
   actualDurationHours: ["actualDurationHours", "actual_duration_hours", "Actual Duration Hours", "Actual Hours"],
@@ -133,15 +146,37 @@ function handleRequest_(request) {
     if (!request || request.method !== "POST") {
       throw new Error("Method not allowed.");
     }
+    if (request.payload && request.payload.action === "squareWebhook") {
+      return jsonResponse_(handleSquareWebhook_(request.payload));
+    }
     assertAuthorized_(request.payload || {});
 
     var action = request.payload.action || CONFIG.actions.listJobs;
     validateDashboardPayload_(action, request.payload || {});
 
+    if (["createBilling", "linkBilling", "reconcileBilling"].indexOf(action) !== -1) {
+      return jsonResponse_({ ok: true, job: handleBilling_(request.payload) });
+    }
+
+    if (action === CONFIG.actions.verifyDeposit) {
+      return jsonResponse_({ ok: true, job: verifySquareDeposit_(request.payload) });
+    }
+
+    if (action === CONFIG.actions.communication) {
+      return jsonResponse_({ ok: true, job: updateCommunication_(request.payload) });
+    }
+
+    if ([CONFIG.actions.markLost, CONFIG.actions.cancelBooking, CONFIG.actions.correctTerminalReason].indexOf(action) !== -1) {
+      return jsonResponse_({ ok: true, job: updateTerminalState_(request.payload) });
+    }
+
     if (action === CONFIG.actions.listJobs) {
+      var diagnostics = { identityIssueCount: 0 };
+      var jobs = listJobs_(diagnostics);
       return jsonResponse_({
         ok: true,
-        jobs: listJobs_(),
+        jobs: jobs,
+        identityIssueCount: diagnostics.identityIssueCount,
       });
     }
 
@@ -179,36 +214,31 @@ function handleRequest_(request) {
   }
 }
 
-function listJobs_() {
+function listJobs_(diagnostics) {
   var spreadsheet = getDashboardSpreadsheet_();
-  var bookingsRows = readSheetRows_(spreadsheet, CONFIG.bookingsSheetName).map(function(row) {
+  var bookingsRows = readSheetRows_(spreadsheet, CONFIG.bookingsSheetName, diagnostics).map(function(row) {
     // The intake calendar ID is NOT a Jobs calendar event ID.
     row.leadCalendarEventId = row.leadCalendarEventId || "";
     row.calendarEventId = "";
     return row;
   });
-  var jobsRows = readSheetRows_(spreadsheet, CONFIG.jobsSheetName);
-  var jobsByKey = {};
-
-  jobsRows.forEach(function(jobRow) {
-    var key = getRowKey_(jobRow);
-    if (key) {
-      jobsByKey[key] = jobRow;
-    }
-  });
+  var orphanedIntakePossible = diagnostics && diagnostics.identityIssueCount > 0;
+  var jobsRows = readSheetRows_(spreadsheet, CONFIG.jobsSheetName, diagnostics);
+  var jobsByKey = Object.create(null);
+  jobsRows.forEach(function(row) { jobsByKey[row.requestId] = row; });
 
   var merged = bookingsRows.map(function(bookingRow) {
-    var key = getRowKey_(bookingRow);
-    var jobsRow = key ? jobsByKey[key] : null;
+    var key = bookingRow.requestId;
+    var jobsRow = jobsByKey[key];
     if (jobsRow) {
       delete jobsByKey[key];
     }
     return normalizeJobRecord_(mergeObjects_(bookingRow, jobsRow || {}));
   });
 
-  Object.keys(jobsByKey).forEach(function(key) {
-    merged.push(normalizeJobRecord_(jobsByKey[key]));
-  });
+  var orphanCount = Object.keys(jobsByKey).length;
+  if (orphanCount && !orphanedIntakePossible) throw new Error("Jobs Request ID has no intake row. Reconcile manually.");
+  if (diagnostics) diagnostics.identityIssueCount += orphanCount;
 
   return merged.filter(shouldIncludeJob_).sort(compareJobs_);
 }
@@ -219,11 +249,16 @@ function assertStatus_(job, statuses, action) {
   }
 }
 
+function assertNoPendingTerminal_(job) {
+  if (job.terminalState && job.terminalState.pending) throw new Error("Terminal transition is pending; retry it before other changes.");
+}
+
 function updateBooking_(payload) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var job = getExistingJobRecord_(payload);
+    assertNoPendingTerminal_(job);
     assertStatus_(job, ["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"], "edit booking");
     var patch = {};
     ["preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"].forEach(function(field) {
@@ -232,6 +267,9 @@ function updateBooking_(payload) {
     if (patch.quoteTotal !== undefined || patch.depositAmount !== undefined) {
       var quote = patch.quoteTotal !== undefined ? patch.quoteTotal : job.quoteTotal;
       var deposit = patch.depositAmount !== undefined ? patch.depositAmount : job.depositAmount;
+      if (job.squareBilling && job.squareBilling.intent && (quote !== job.quoteTotal || deposit !== job.depositAmount)) {
+        throw new Error("Square billing amounts are locked; reconcile the existing invoice.");
+      }
       if (quote === null && deposit !== null) throw new Error("A quote is required before recording a deposit.");
       if (quote !== null && deposit !== null && deposit > quote) throw new Error("Deposit cannot exceed quote.");
       patch.balanceDue = quote === null ? null : Math.max(quote - (deposit || 0), 0);
@@ -283,14 +321,17 @@ function updateBooking_(payload) {
     } else {
       var leadEvent = null;
       var leadSnapshot = null;
+      var leadWriteAttempted = false;
       var intakeSnapshot = null;
       var intakeStatusSnapshot = null;
       var jobWriteAttempted = false;
+      var start = scheduleChanged || (durationChanged && job.leadCalendarEventId)
+        ? parseTorontoLocalDateTime_(updated.preferredDate, updated.preferredTime) : null;
       if ((scheduleChanged || durationChanged) && job.leadCalendarEventId) {
         var leadCalendar = getLeadCalendar_();
         leadEvent = leadCalendar.getEventById(job.leadCalendarEventId);
         if (!leadEvent) throw new Error("Lead calendar event is missing; booking schedule was not updated.");
-        if (!leadEventHasRequestId_(leadEvent, job.requestId)) {
+        if (leadEventStatus_(job.leadCalendarEventId) !== "active" || !leadEventHasRequestId_(leadEvent, job.requestId)) {
           throw new Error("Lead calendar event does not match this Request ID. Reconcile manually.");
         }
         leadSnapshot = snapshotCalendarEvent_(leadEvent);
@@ -298,11 +339,11 @@ function updateBooking_(payload) {
 
       try {
         if (leadEvent) {
-          var start = parseTorontoLocalDateTime_(updated.preferredDate, updated.preferredTime);
           var durationMs = durationChanged ? updated.estimatedTimeHours * 3600000 : leadSnapshot.end.getTime() - leadSnapshot.start.getTime();
           if (durationMs <= 0 || durationMs > 24 * 3600000) {
             throw new Error("Lead calendar event has an invalid duration; booking schedule was not updated.");
           }
+          leadWriteAttempted = true;
           leadEvent.setTime(start, new Date(start.getTime() + durationMs));
         }
         if (scheduleChanged || durationChanged) intakeSnapshot = writeBookingSchedule_(updated, durationChanged);
@@ -329,7 +370,7 @@ function updateBooking_(payload) {
         if (intakeStatusSnapshot) {
           try { restoreBookingStatus_(intakeStatusSnapshot); } catch (statusRollbackError) { rollbackFailed = true; }
         }
-        if (leadEvent && leadSnapshot) {
+        if (leadWriteAttempted) {
           try { restoreCalendarEvent_(leadEvent, leadSnapshot); } catch (calendarRollbackError) { rollbackFailed = true; }
         }
         if (rollbackFailed) {
@@ -353,6 +394,7 @@ function updateJobForDeposit_(payload) {
   lock.waitLock(20000);
   try {
   var job = getExistingJobRecord_(payload);
+  assertNoPendingTerminal_(job);
   assertStatus_(job, ["NEW"], "record deposit");
   var quoteTotal = parseNumber_(payload.quoteTotal);
   var depositAmount = parseNumber_(payload.depositAmount);
@@ -379,11 +421,126 @@ function updateJobForDeposit_(payload) {
   }
 }
 
+// A provider read plus one replaceable snapshot; never a charge or lifecycle write.
+function verifySquareDeposit_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var token = props.getProperty("SQUARE_SANDBOX_ACCESS_TOKEN");
+    var locationId = props.getProperty("SQUARE_SANDBOX_LOCATION_ID");
+    if (props.getProperty("SQUARE_ENVIRONMENT") !== "sandbox" || !token || !locationId) {
+      throw new Error("Square deposit is not configured for Sandbox.");
+    }
+    var spreadsheet = getDashboardSpreadsheet_();
+    var intake = readSheetRows_(spreadsheet, CONFIG.bookingsSheetName);
+    var rows = readSheetRows_(spreadsheet, CONFIG.jobsSheetName);
+    var matches = intake.filter(function(row) { return row.requestId === payload.requestId; });
+    if (matches.length !== 1 || rows.filter(function(row) { return row.requestId === payload.requestId; }).length !== 1) {
+      throw new Error("Square deposit identity is missing or duplicated.");
+    }
+    var job = getExistingJobRecord_({ requestId: payload.requestId });
+    if (job.squareBilling && job.squareBilling.intent) throw new Error("Square deposit requires invoice reconciliation.");
+    var previous = job.squareDepositEvidence || {};
+    if (previous.paymentId !== payload.paymentId) assertNoPendingTerminal_(job);
+    if (Object.keys(previous).length && !previous.paymentId) {
+      throw new Error("Stored Square deposit evidence is invalid. Reconcile manually.");
+    }
+    if (["DEPOSIT_SENT", "CONFIRMED", "DONE"].indexOf(job.status) === -1 &&
+        !(["LOST", "CANCELLED"].indexOf(job.status) !== -1 && previous.paymentId === payload.paymentId)) {
+      throw new Error("Square deposit requires a supported booking status.");
+    }
+    var expected = Math.round(job.depositAmount * 100);
+    if (typeof job.depositAmount !== "number" || !isFinite(job.depositAmount) || expected <= 0 || expected > 10000000000 || Math.abs(job.depositAmount * 100 - expected) > 0.000001) {
+      throw new Error("Square deposit requires a recorded positive deposit.");
+    }
+    if (previous.paymentId && previous.paymentId !== payload.paymentId) {
+      throw new Error("Square deposit payment cannot be replaced.");
+    }
+    var payment;
+    try {
+      var response = UrlFetchApp.fetch("https://connect.squareupsandbox.com/v2/payments/" + encodeURIComponent(payload.paymentId), {
+        method: "get", headers: { Authorization: "Bearer " + token, "Square-Version": "2026-11-18", Accept: "application/json" },
+        muteHttpExceptions: true, followRedirects: false,
+      });
+      if (response.getResponseCode() !== 200) throw new Error("lookup");
+      payment = JSON.parse(response.getContentText()).payment;
+    } catch (error) {
+      throw new Error("Square deposit lookup failed; retry verification.");
+    }
+    if (!payment || payment.id !== payload.paymentId || payment.reference_id !== job.requestId || payment.location_id !== locationId || payment.source_type !== "CARD" || !payment.amount_money || payment.amount_money.currency !== "CAD") {
+      throw new Error("Square deposit payment does not match this request.");
+    }
+    var amount = payment.amount_money.amount;
+    var refund = payment.refunded_money ? payment.refunded_money.amount : 0;
+    var statuses = ["APPROVED", "PENDING", "COMPLETED", "CANCELED", "FAILED"];
+    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(refund) || refund < 0 || refund > amount ||
+        (payment.refunded_money && payment.refunded_money.currency !== "CAD") ||
+        (payment.refund_ids !== undefined && (!Array.isArray(payment.refund_ids) || payment.refund_ids.some(function(id) { return typeof id !== "string"; }))) ||
+        statuses.indexOf(payment.status) === -1 || typeof payment.updated_at !== "string" || isNaN(Date.parse(payment.updated_at)) ||
+        [payment.customer_id, payment.order_id].some(function(id) { return id !== undefined && (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,192}$/.test(id)); })) {
+      throw new Error("Square deposit response was invalid.");
+    }
+    var outcome = payment.status === "APPROVED" || payment.status === "PENDING" ? "PENDING" : payment.status;
+    if (refund > 0 || (payment.refund_ids || []).length) outcome = "REFUND_REVIEW";
+    else if (payment.status === "COMPLETED") outcome = amount < expected ? "PARTIAL" : amount > expected ? "AMOUNT_MISMATCH" : "VERIFIED";
+    var evidence = {
+      schemaVersion: 1, source: "square", environment: "sandbox", requestId: job.requestId,
+      paymentId: payment.id, locationId: payment.location_id, customerId: payment.customer_id || "", orderId: payment.order_id || "",
+      status: payment.status, outcome: outcome, currency: "CAD", amountCents: amount, refundedCents: refund,
+      expectedDepositCents: expected, squareUpdatedAt: payment.updated_at, checkedAt: nowIso_(),
+    };
+    if (previous.paymentId) {
+      var priorTime = Date.parse(previous.squareUpdatedAt);
+      var nextTime = Date.parse(evidence.squareUpdatedAt);
+      if (!isFinite(priorTime) || nextTime < priorTime || previous.requestId !== job.requestId) {
+        throw new Error("Square deposit observation is stale or invalid. Reconcile manually.");
+      }
+      if (nextTime === priorTime) {
+        var identical = Object.keys(evidence).every(function(key) {
+          return key === "checkedAt" || key === "squareUpdatedAt" || previous[key] === evidence[key];
+        });
+        if (!identical) throw new Error("Square deposit observations conflict. Reconcile manually.");
+        return job;
+      }
+    }
+    try {
+      saveSquareDepositEvidence_(spreadsheet, job.requestId, evidence);
+      var persisted = getExistingJobRecord_({ requestId: job.requestId });
+      if (JSON.stringify(persisted.squareDepositEvidence) !== JSON.stringify(evidence)) throw new Error("readback");
+      return persisted;
+    } catch (error) {
+      throw new Error("Square deposit save could not be verified; reload and recheck.");
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveSquareDepositEvidence_(spreadsheet, requestId, evidence) {
+  var sheet = spreadsheet.getSheetByName(CONFIG.jobsSheetName);
+  var values = sheet.getDataRange().getValues();
+  var headers = values[0];
+  var requestColumn = findHeaderIndex_(getHeaderMap_(headers), HEADER_ALIASES.requestId);
+  var matchingRows = [];
+  values.slice(1).forEach(function(row, index) {
+    if (row[requestColumn] === requestId) matchingRows.push(index + 2);
+  });
+  if (requestColumn < 0 || matchingRows.length !== 1) throw new Error("identity");
+  var evidenceColumn = headers.indexOf("squareDepositEvidence");
+  if (evidenceColumn < 0) {
+    evidenceColumn = headers.length;
+    sheet.getRange(1, evidenceColumn + 1, 1, 1).setValues([["squareDepositEvidence"]]);
+  }
+  writableCell_(sheet.getRange(matchingRows[0], evidenceColumn + 1, 1, 1)).setValues([[JSON.stringify(evidence)]]);
+}
+
 function confirmBooking_(payload) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var job = getExistingJobRecord_(payload);
+    assertNoPendingTerminal_(job);
     assertStatus_(job, ["DEPOSIT_SENT", "CONFIRMED"], "confirm booking");
     if (!job.leadCalendarEventId) throw new Error("Calendar transfer requires the intake lead event ID.");
     var calendar = getJobsCalendar_();
@@ -483,11 +640,29 @@ function leadEventStatus_(icalId) {
   throw new Error("Lead calendar status is ambiguous. Reconcile manually before confirming.");
 }
 
+function jobsEventStatus_(icalId) {
+  var config = getConfig_();
+  if (!config.jobsCalendarId) throw new Error("Calendar synchronization is not configured.");
+  var result;
+  try { result = Calendar.Events.list(config.jobsCalendarId, { iCalUID: icalId, showDeleted: true, maxResults: 2 }); }
+  catch (error) { throw new Error("Jobs calendar status could not be verified. Retry cancellation."); }
+  if (!result || (result.items !== undefined && !Array.isArray(result.items)) || result.nextPageToken ||
+      (result.items === undefined && result.kind !== "calendar#events")) throw new Error("Jobs calendar status is ambiguous. Reconcile manually.");
+  var items = result.items || [];
+  if (items.length > 1) throw new Error("Jobs calendar status is ambiguous. Reconcile manually.");
+  if (!items.length) return "missing";
+  if (!items[0] || items[0].recurringEventId || (items[0].recurrence && items[0].recurrence.length)) throw new Error("Jobs calendar status is ambiguous. Reconcile manually.");
+  if (items[0].status === "cancelled") return "cancelled";
+  if (items[0].status === "confirmed" || items[0].status === "tentative") return "active";
+  throw new Error("Jobs calendar status is ambiguous. Reconcile manually.");
+}
+
 function completeJob_(payload) {
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
   var job = getExistingJobRecord_(payload);
+  assertNoPendingTerminal_(job);
   assertStatus_(job, ["CONFIRMED"], "complete job");
   var completedAt = payload.completedAt || nowIso_();
   var archiveOn = payload.archiveOn || addDaysIso_(completedAt, CONFIG.doneRetentionDays);
@@ -510,12 +685,128 @@ function completeJob_(payload) {
     if (event.getTitle().indexOf("DONE ") !== 0 || event.getColor() !== String(CalendarApp.EventColor.GREEN)) throw new Error("Calendar completion appearance could not be verified.");
     return saveLifecycleRecord_(job, updated, payload, ["status", "actualDurationHours"]);
   } catch (error) {
-    try { restoreCalendarEvent_(event, snapshot); } catch (rollbackError) { throw new Error("Calendar or Sheet update failed and calendar rollback failed; manual reconciliation required."); }
+    try {
+      restoreCalendarEvent_(event, snapshot);
+      restoreJobsEventColor_(event, snapshot.color);
+    } catch (rollbackError) { throw new Error("Calendar or Sheet update failed and calendar rollback failed; manual reconciliation required."); }
     throw error;
   }
   } finally {
     lock.releaseLock();
   }
+}
+
+function terminalFinancialReview_(job, target) {
+  var billing = job.squareBilling || {};
+  var standalone = job.squareDepositEvidence || {};
+  var cardFunds = typeof billing.cardPaidCents === "number" ? billing.cardPaidCents :
+    standalone.status === "COMPLETED" ? Math.max(Math.round((standalone.amountCents || 0) - (standalone.refundedCents || 0)), 0) : 0;
+  return { invoiceReviewRequired: Boolean(billing.invoiceId || billing.intent),
+    refundReviewRequired: cardFunds > 0 || (billing.refundedCents || 0) > 0 || (standalone.refundedCents || 0) > 0,
+    balanceReviewRequired: target === "CANCELLED" && Boolean(job.balanceDue > 0 || job.balanceCollected),
+    cardFundsCentsAtTransition: cardFunds, evidenceCheckedAt: billing.checkedAt || standalone.checkedAt || "" };
+}
+
+function removeTerminalEvent_(job, type) {
+  var id = type === "lead" ? job.leadCalendarEventId : job.calendarEventId;
+  if (!id) {
+    if (type === "jobs") throw new Error("Cancellation requires the saved Jobs calendar event ID.");
+    throw new Error("Lost lead requires the saved lead calendar event ID.");
+  }
+  var status = type === "lead" ? leadEventStatus_(id) : jobsEventStatus_(id);
+  if (status !== "active") return;
+  var calendar = type === "lead" ? getLeadCalendar_() : getJobsCalendar_();
+  var event = calendar.getEventById(id);
+  if (!event || !(type === "lead" ? leadEventHasRequestId_(event, job.requestId) : eventHasRequestIdMarker_(event, job.requestId))) {
+    throw new Error("Terminal calendar event does not match this Request ID. Reconcile manually.");
+  }
+  event.deleteEvent();
+  if ((type === "lead" ? leadEventStatus_(id) : jobsEventStatus_(id)) === "active") {
+    throw new Error("Terminal calendar event is still active. Retry the transition.");
+  }
+}
+
+function updateTerminalState_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var job = getExistingJobRecord_(payload);
+    if (!payload.requestId || payload.requestId !== job.requestId) throw new Error("Terminal change requires an exact Request ID.");
+    var state = job.terminalState && typeof job.terminalState === "object" ? job.terminalState : {};
+    var history = Array.isArray(state.history) ? state.history : [];
+    if (history.length > 20) throw new Error("Terminal history needs manual review.");
+    if (payload.action === CONFIG.actions.correctTerminalReason) {
+      assertStatus_(job, ["LOST", "CANCELLED"], "correct terminal reason");
+      var correctionReasons = job.status === "LOST" ? ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "OTHER"] :
+        ["CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"];
+      if (correctionReasons.indexOf(payload.reasonCode) === -1) throw new Error("Invalid terminal reason for this status.");
+      if (state.pending) throw new Error("Terminal transition is pending; retry it before correction.");
+      var last = history[history.length - 1];
+      if (!last || last.target !== job.status) throw new Error("Terminal history is missing; reconcile manually.");
+      if (last.reasonCode === payload.reasonCode && last.reasonNote === payload.reasonNote.trim()) return job;
+      history.push({ target: job.status, reasonCode: payload.reasonCode, reasonNote: payload.reasonNote.trim(),
+        at: nowIso_(), actor: "authenticated_dashboard_session", correction: true });
+      job.terminalState = { history: history, financialReview: state.financialReview || terminalFinancialReview_(job, job.status) };
+      saveJobRecord_(job);
+      var corrected = getExistingJobRecord_(payload);
+      if (JSON.stringify(corrected.terminalState) !== JSON.stringify(job.terminalState)) throw new Error("Terminal reason save is uncertain; reload before retrying.");
+      return corrected;
+    }
+    var target = payload.action === CONFIG.actions.markLost ? "LOST" : "CANCELLED";
+    if (!state.pending && job.status === target) {
+      var completed = history[history.length - 1];
+      if (completed && completed.target === target && !completed.correction && completed.reasonCode === payload.reasonCode && completed.reasonNote === payload.reasonNote.trim()) return job;
+      throw new Error("Terminal status already recorded; use reason correction.");
+    }
+    if (state.pending) {
+      if (state.pending.source !== job.status ||
+          (target === "LOST" ? ["NEW", "DEPOSIT_SENT"].indexOf(state.pending.source) === -1 : state.pending.source !== "CONFIRMED") ||
+          !state.pending.startedAt || isNaN(Date.parse(state.pending.startedAt)) ||
+          state.pending.actor !== "authenticated_dashboard_session") throw new Error("Terminal intent is invalid; reconcile manually.");
+      if (state.pending.target !== target || state.pending.reasonCode !== payload.reasonCode || state.pending.reasonNote !== payload.reasonNote.trim()) {
+        throw new Error("Terminal transition is pending with another reason; retry the saved transition.");
+      }
+    } else {
+      assertStatus_(job, target === "LOST" ? ["NEW", "DEPOSIT_SENT"] : ["CONFIRMED"], target === "LOST" ? "mark lost" : "cancel booking");
+      if (!job.leadCalendarEventId || (target === "CANCELLED" && !job.calendarEventId)) throw new Error("Terminal calendar identity is missing; reconcile manually.");
+      if (target === "LOST") {
+        var stagedJobsEvent = findJobsEvent_(getJobsCalendar_(), job);
+        if (stagedJobsEvent) job.calendarEventId = stagedJobsEvent.getId();
+      }
+      state.pending = { target: target, source: job.status, reasonCode: payload.reasonCode,
+        reasonNote: payload.reasonNote.trim(), startedAt: nowIso_(), actor: "authenticated_dashboard_session" };
+      state.history = history;
+      state.financialReview = terminalFinancialReview_(job, target);
+      job.terminalState = state;
+      var expectedIntent = JSON.stringify(state);
+      var expectedJobsId = job.calendarEventId;
+      var expectedLeadId = job.leadCalendarEventId;
+      saveJobRecord_(job);
+      job = getExistingJobRecord_(payload);
+      if (JSON.stringify(job.terminalState) !== expectedIntent || job.status !== state.pending.source ||
+          job.calendarEventId !== expectedJobsId || job.leadCalendarEventId !== expectedLeadId) {
+        throw new Error("Terminal intent save is uncertain; reload before retrying.");
+      }
+    }
+    // Event deletion is monotonic. A partial failure leaves the saved intent
+    // for a repeat call; never restore an occupied event after a terminal decision.
+    if (target === "CANCELLED" || job.calendarEventId) removeTerminalEvent_(job, "jobs");
+    if (job.leadCalendarEventId) removeTerminalEvent_(job, "lead");
+    var terminal = job.terminalState;
+    var finished = { target: target, source: terminal.pending.source, reasonCode: terminal.pending.reasonCode,
+      reasonNote: terminal.pending.reasonNote, at: nowIso_(), actor: terminal.pending.actor, correction: false };
+    var updated = mergeObjects_(job, { status: target, terminalState: {
+      history: (terminal.history || []).concat([finished]), financialReview: terminal.financialReview
+    } });
+    writeBookingStatus_(updated);
+    saveJobRecord_(updated);
+    var persisted = getExistingJobRecord_(payload);
+    if (persisted.status !== target || JSON.stringify(persisted.terminalState) !== JSON.stringify(updated.terminalState) ||
+        persisted.calendarEventId !== job.calendarEventId || persisted.leadCalendarEventId !== job.leadCalendarEventId) {
+      throw new Error("Terminal status save is uncertain; reload and retry.");
+    }
+    return persisted;
+  } finally { lock.releaseLock(); }
 }
 
 function getExistingJobRecord_(payload) {
@@ -531,16 +822,63 @@ function getExistingJobRecord_(payload) {
   return target;
 }
 
+function updateCommunication_(payload) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var job = getExistingJobRecord_(payload);
+    assertNoPendingTerminal_(job);
+    if (!job.requestId || !payload.requestId || job.requestId !== payload.requestId) throw new Error("Communication requires an exact Request ID.");
+    var state = job.communications && typeof job.communications === "object" ? job.communications : {};
+    var history = Array.isArray(state.history) ? state.history : [];
+    if (history.length > 100) throw new Error("Communication history needs review.");
+    if (payload.operation === "approve") {
+      if (payload.policyConfirmed !== true) throw new Error("Communication policy check is required.");
+      var permitted = {
+        QUOTE_DEPOSIT: ["DEPOSIT_SENT", "CONFIRMED"], CONFIRMATION: ["CONFIRMED"],
+        RESCHEDULE: ["CONFIRMED"], COMPLETION_BALANCE: ["DONE"], CANCELLATION: ["CANCELLED"], LOST_CLOSURE: ["LOST"]
+      };
+      if (permitted[payload.kind].indexOf(job.status) === -1) throw new Error("Communication is unavailable for this booking status.");
+      var contact = payload.channel === "EMAIL" ? job.email : job.phone;
+      if (payload.channel === "EMAIL" ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(contact || "")) : !/^\+?[0-9() .-]{7,25}$/.test(String(contact || ""))) {
+        throw new Error("Communication requires valid saved contact information.");
+      }
+      var snapshot = [payload.kind, payload.channel, payload.language, String(contact).trim().toLowerCase(),
+        job.status, job.preferredDate, job.preferredTime, job.quoteTotal, job.depositAmount, job.balanceDue,
+        job.squareBilling && job.squareBilling.publicUrl || job.depositLink || ""].join("|");
+      var fingerprint = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, snapshot));
+      var duplicate = history.some(function(item) { return item.fingerprint === fingerprint && item.status !== "FAILED"; });
+      if (duplicate) throw new Error("Communication already approved or recorded; inspect history before retrying.");
+      history.push({ id: Utilities.getUuid(), kind: payload.kind, channel: payload.channel,
+        language: payload.language, fingerprint: fingerprint, status: "PENDING_EXTERNAL",
+        approvedAt: new Date().toISOString(), resolvedAt: "" });
+    } else {
+      var entry = history.filter(function(item) { return item.id === payload.messageId; })[0];
+      if (!entry || entry.status !== "PENDING_EXTERNAL") throw new Error("Communication outcome already recorded or missing.");
+      entry.status = payload.deliveryStatus;
+      entry.resolvedAt = new Date().toISOString();
+    }
+    job.communications = { history: history };
+    saveJobRecord_(job);
+    var saved = getExistingJobRecord_(payload);
+    var expectedEntry = payload.operation === "approve" ? history[history.length - 1] : history.filter(function(item) { return item.id === payload.messageId; })[0];
+    var savedEntry = saved.communications && saved.communications.history && saved.communications.history.filter(function(item) { return item.id === expectedEntry.id; })[0];
+    if (!saved.communications || !Array.isArray(saved.communications.history) || saved.communications.history.length !== history.length ||
+        !savedEntry || savedEntry.status !== expectedEntry.status) {
+      throw new Error("Communication save is uncertain; reload before retrying.");
+    }
+    return saved;
+  } finally { lock.releaseLock(); }
+}
+
 function matchesPayload_(job, payload) {
-  return Boolean(
-    (payload.jobId && payload.requestId && job.jobId === payload.jobId && job.requestId === payload.requestId) ||
-    (!payload.requestId && payload.jobId && job.jobId === payload.jobId) ||
-    (!payload.jobId && payload.requestId && job.requestId === payload.requestId)
-  );
+  return isValidDashboardId_(payload.requestId) && job.requestId === payload.requestId &&
+    (payload.jobId === undefined || job.jobId === payload.jobId);
 }
 
 function saveJobRecord_(job) {
   var spreadsheet = getDashboardSpreadsheet_();
+  if (!isValidDashboardId_(job.requestId)) throw new Error("Missing Request ID.");
   var sheet = spreadsheet.getSheetByName(CONFIG.jobsSheetName);
   if (!sheet) {
     sheet = spreadsheet.insertSheet(CONFIG.jobsSheetName);
@@ -555,14 +893,38 @@ function saveJobRecord_(job) {
     ? sheet.getRange(2, 1, dataRowCount, sheet.getLastColumn()).getValues()
     : [];
   var targetIndex = findRowIndex_(rows, headerMap, job);
+  if (targetIndex === -1 && !readSheetRows_(spreadsheet, CONFIG.bookingsSheetName).some(function(row) {
+    return row.requestId === job.requestId;
+  })) throw new Error("Cannot create a Jobs row without a matching intake Request ID.");
   var serialized = serializeForSheet_(job, headerRow);
 
-  if (targetIndex === -1) {
-    sheet.appendRow(serialized);
-    return;
+  var rowNumber = targetIndex === -1 ? sheet.getLastRow() + 1 : targetIndex + 2;
+  var formulas = targetIndex === -1 ? [] : sheet.getRange(rowNumber, 1, 1, headerRow.length).getFormulas()[0];
+  // Only write contiguous owned spans. Reading a formula's value and writing it
+  // back would silently replace the formula with a constant.
+  var start = -1;
+  for (var i = 0; i <= headerRow.length; i++) {
+    var field = findCanonicalField_(headerRow[i]);
+    var owned = field && CANONICAL_HEADERS.indexOf(field) !== -1 &&
+      findHeaderIndex_(headerMap, HEADER_ALIASES[field]) === i;
+    // Payment snapshots belong exclusively to the verified provider writers.
+    if (field === "squareBilling" || field === "squareDepositEvidence") owned = false;
+    if (owned && !formulas[i]) {
+      if (start < 0) start = i;
+    } else if (start >= 0) {
+      sheet.getRange(rowNumber, start + 1, 1, i - start).setValues([serialized.slice(start, i)]);
+      start = -1;
+    }
   }
+}
 
-  sheet.getRange(targetIndex + 2, 1, 1, serialized.length).setValues([serialized]);
+function writableCell_(range) {
+  if (range.getFormula()) throw new Error("Cannot replace a workbook formula. Reconcile manually.");
+  return range;
+}
+
+function sheetLiteral_(value) {
+  return typeof value === "string" && /^[\s\uFEFF]*[=+@'-]/.test(value) ? "'" + value : value;
 }
 
 function normalizeSpreadsheetDateCell_(field, value, timeZone) {
@@ -587,7 +949,7 @@ function writeBookingStatus_(job) {
   rows.forEach(function(row, index) { if (String(row[requestColumn - 1] || "").trim() === job.requestId) matches.push(index + 2); });
   if (matches.length !== 1) throw new Error("Booking intake Request ID is missing or duplicated; status was not updated.");
   var range = sheet.getRange(matches[0], statusColumn);
-  var oldValue = range.getValue();
+  var oldValue = writableCell_(range).getValue();
   var snapshot = { range: range, value: oldValue, eventCells: [] };
   if ((job.status === "CONFIRMED" || job.status === "DONE") && job.calendarEventId) {
     var currentColumn = headers.indexOf("Booking Calendar Event ID") + 1;
@@ -599,16 +961,16 @@ function writeBookingStatus_(job) {
     }
     [leadColumn, currentColumn].forEach(function(column) {
       var cell = sheet.getRange(matches[0], column);
-      snapshot.eventCells.push({ range: cell, value: cell.getValue() });
+      snapshot.eventCells.push({ range: cell, value: writableCell_(cell).getValue() });
     });
   }
   try {
     if (snapshot.eventCells.length) {
-      snapshot.eventCells[0].range.setValue(job.leadCalendarEventId);
-      snapshot.eventCells[1].range.setValue(job.calendarEventId);
+      snapshot.eventCells[0].range.setValue(sheetLiteral_(job.leadCalendarEventId));
+      snapshot.eventCells[1].range.setValue(sheetLiteral_(job.calendarEventId));
       if (snapshot.eventCells[0].range.getValue() !== job.leadCalendarEventId || snapshot.eventCells[1].range.getValue() !== job.calendarEventId) throw new Error("Booking intake calendar identity could not be verified.");
     }
-    range.setValue(job.status);
+    range.setValue(sheetLiteral_(job.status));
     if (String(range.getValue()) !== job.status) throw new Error("Booking intake status could not be verified.");
   } catch (error) {
     try { restoreBookingStatus_(snapshot); } catch (rollbackError) { throw new Error("Booking intake status rollback failed; manual reconciliation required."); }
@@ -619,10 +981,10 @@ function writeBookingStatus_(job) {
 
 function restoreBookingStatus_(snapshot) {
   (snapshot.eventCells || []).forEach(function(cell) {
-    cell.range.setValue(cell.value);
+    cell.range.setValue(sheetLiteral_(cell.value));
     if (cell.range.getValue() !== cell.value) throw new Error("Booking intake event identity rollback failed.");
   });
-  snapshot.range.setValue(snapshot.value);
+  snapshot.range.setValue(sheetLiteral_(snapshot.value));
   if (snapshot.range.getValue() !== snapshot.value) throw new Error("Booking intake status rollback failed.");
 }
 
@@ -679,23 +1041,23 @@ function writeBookingSchedule_(job, includeDuration) {
   var snapshot = {
     dateRange: dateRange,
     timeRange: timeRange,
-    dateValue: dateRange.getValue(),
-    timeValue: timeRange.getValue(),
+    dateValue: writableCell_(dateRange).getValue(),
+    timeValue: writableCell_(timeRange).getValue(),
     dateFormat: dateRange.getNumberFormat(),
     timeFormat: timeRange.getNumberFormat(),
     timeZone: spreadsheet.getSpreadsheetTimeZone ? spreadsheet.getSpreadsheetTimeZone() : getTimezone_(),
   };
   if (includeDuration) {
     snapshot.durationRange = sheet.getRange(rowNumber, durationColumn);
-    snapshot.durationValue = snapshot.durationRange.getValue();
+    snapshot.durationValue = writableCell_(snapshot.durationRange).getValue();
     snapshot.durationFormat = snapshot.durationRange.getNumberFormat();
   }
 
   try {
     dateRange.setNumberFormat("@");
     timeRange.setNumberFormat("@");
-    dateRange.setValue(job.preferredDate);
-    timeRange.setValue(job.preferredTime);
+    dateRange.setValue(sheetLiteral_(job.preferredDate));
+    timeRange.setValue(sheetLiteral_(job.preferredTime));
     if (snapshot.durationRange) {
       snapshot.durationRange.setNumberFormat("@");
       snapshot.durationRange.setValue(String(job.estimatedTimeHours) + "h");
@@ -722,18 +1084,18 @@ function writeBookingSchedule_(job, includeDuration) {
 function restoreBookingSchedule_(snapshot) {
   snapshot.dateRange.setNumberFormat("@");
   snapshot.timeRange.setNumberFormat("@");
-  snapshot.dateRange.setValue(snapshot.dateValue);
-  snapshot.timeRange.setValue(snapshot.timeValue);
+  snapshot.dateRange.setValue(sheetLiteral_(snapshot.dateValue));
+  snapshot.timeRange.setValue(sheetLiteral_(snapshot.timeValue));
   snapshot.dateRange.setNumberFormat(snapshot.dateFormat);
   snapshot.timeRange.setNumberFormat(snapshot.timeFormat);
   if (snapshot.durationRange) {
     snapshot.durationRange.setNumberFormat("@");
-    snapshot.durationRange.setValue(snapshot.durationValue);
+    snapshot.durationRange.setValue(sheetLiteral_(snapshot.durationValue));
     snapshot.durationRange.setNumberFormat(snapshot.durationFormat);
   }
 }
 
-function readSheetRows_(spreadsheet, sheetName) {
+function readSheetRows_(spreadsheet, sheetName, diagnostics) {
   var sheet = spreadsheet.getSheetByName(sheetName);
   if (!sheet || sheet.getLastRow() < 2) {
     return [];
@@ -746,6 +1108,10 @@ function readSheetRows_(spreadsheet, sheetName) {
     ? spreadsheet.getSpreadsheetTimeZone()
     : getTimezone_();
 
+  var seen = Object.create(null);
+  if (headers.filter(function(header) { return HEADER_ALIASES.requestId.indexOf(header) !== -1; }).length !== 1) {
+    throw new Error("Missing or ambiguous Request ID column.");
+  }
   return values.slice(1).map(function(row) {
     var record = {};
 
@@ -762,12 +1128,19 @@ function readSheetRows_(spreadsheet, sheetName) {
 
     return record;
   }).filter(function(record) {
-    return record.jobId || record.requestId || record.customerName;
-  }).filter(function(record) {
-    return hasMeaningfulRowData_(record);
-  }).map(function(record) {
-    return normalizeJobRecord_(record);
-  });
+    if (!hasMeaningfulRowData_(record)) return false;
+    // Only list requests may skip a row with an unusable identity. All write
+    // callers keep the strict read so they cannot act on incomplete history.
+    if (diagnostics && !isValidDashboardId_(record.requestId)) {
+      diagnostics.identityIssueCount++;
+      return false;
+    }
+    if (!isValidDashboardId_(record.requestId) || seen[record.requestId]) {
+      throw new Error("Missing or duplicate Request ID. Reconcile manually.");
+    }
+    seen[record.requestId] = true;
+    return true;
+  }).map(normalizeJobRecord_);
 }
 
 function normalizeJobRecord_(record) {
@@ -819,7 +1192,7 @@ function normalizeField_(field, value) {
     return normalizeDateTimeField_(value);
   }
 
-  if (field === "serviceDetails") {
+  if (field === "serviceDetails" || field === "squareDepositEvidence" || field === "squareBilling" || field === "communications" || field === "terminalState") {
     return normalizeObjectField_(value);
   }
 
@@ -1035,10 +1408,6 @@ function getLeadCalendar_() {
 }
 
 function calendarPeriod_(job) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(job.preferredDate || "")) ||
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(job.preferredTime || ""))) {
-    throw new Error("Calendar requires a valid proposed date and time.");
-  }
   var start = parseTorontoLocalDateTime_(job.preferredDate, job.preferredTime);
   var hours = parseNumber_(job.estimatedTimeHours);
   if (hours === null || hours <= 0 || hours > 24) {
@@ -1051,7 +1420,7 @@ function findJobsEvent_(calendar, job) {
   if (job.calendarEventId) {
     var direct = calendar.getEventById(job.calendarEventId);
     if (!direct) throw new Error("Calendar event ID is stored but the event is missing. Reconcile manually.");
-    if (!eventHasRequestIdMarker_(direct, job.requestId)) {
+    if (jobsEventStatus_(job.calendarEventId) !== "active" || !eventHasRequestIdMarker_(direct, job.requestId)) {
       throw new Error("Stored Calendar event does not match this Request ID. Reconcile manually.");
     }
     return direct;
@@ -1062,7 +1431,6 @@ function findJobsEvent_(calendar, job) {
   var period = calendarPeriod_(job);
   var start = new Date(period.start.getTime() - 14 * 86400000);
   var end = new Date(period.end.getTime() + 14 * 86400000);
-  var marker = "DWAP-Request-ID: " + job.requestId;
   var matches = calendar.getEvents(start, end).filter(function(event) {
     return eventHasRequestIdMarker_(event, job.requestId);
   });
@@ -1130,7 +1498,7 @@ function calendarEventDetails_(job) {
     "Balance Due: " + (job.balanceDue === null || job.balanceDue === undefined ? "" : job.balanceDue),
     "Notes: " + (job.additionalNotes || ""),
     "Operator Notes: " + (job.operatorNotes || ""),
-  ].join("\n");
+  ].map(function(line) { return line.replace(/\r\n?|\n/g, "\n  "); }).join("\n");
   return {
     title: [job.serviceType || "Job", "-", job.customerName || job.jobId].join(" "),
     description: description,
@@ -1138,16 +1506,26 @@ function calendarEventDetails_(job) {
   };
 }
 
+// Only the generated header is authoritative. Legacy events use the same
+// first line. Never search customer-controlled body lines for a match.
+function calendarIdentity_(event, requestId, prefix) {
+  if (!isValidDashboardId_(requestId)) return false;
+  var lines = String(event.getDescription() || "").split(/\r\n?|\n/);
+  if (lines[0] !== prefix + requestId) return false;
+  var ambiguous = lines.slice(1).some(function(line, index) {
+    if (prefix === "DWAP-Request-ID: " && index === 1 && line === "Request ID: " + requestId) return false;
+    return /^(DWAP-Request-ID|Request ID):/.test(line);
+  });
+  if (ambiguous) throw new Error("Calendar identity is ambiguous. Reconcile manually.");
+  return true;
+}
+
 function eventHasRequestIdMarker_(event, requestId) {
-  if (!requestId) return false;
-  var marker = "DWAP-Request-ID: " + requestId;
-  return String(event.getDescription() || "").split("\n").indexOf(marker) !== -1;
+  return calendarIdentity_(event, requestId, "DWAP-Request-ID: ");
 }
 
 function leadEventHasRequestId_(event, requestId) {
-  if (!requestId) return false;
-  var marker = "Request ID: " + requestId;
-  return String(event.getDescription() || "").split("\n").indexOf(marker) !== -1;
+  return calendarIdentity_(event, requestId, "Request ID: ");
 }
 
 function snapshotCalendarEvent_(event) {
@@ -1174,7 +1552,14 @@ function restoreCalendarEvent_(event, snapshot) {
   event.setTitle(snapshot.title);
   event.setDescription(snapshot.description);
   event.setLocation(snapshot.location);
-  event.setColor(snapshot.color);
+}
+
+function restoreJobsEventColor_(event, color) {
+  // CalendarApp uses color code 0 to clear the event's color override.
+  var expected = color || "0";
+  if ((event.getColor() || "0") === expected) return;
+  event.setColor(expected);
+  if ((event.getColor() || "0") !== expected) throw new Error("Calendar color rollback could not be verified.");
 }
 
 function bookingPatchMatches_(persisted, expected, patch) {
@@ -1188,6 +1573,9 @@ function bookingPatchMatches_(persisted, expected, patch) {
 }
 
 function parseTorontoLocalDateTime_(dateString, timeString) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(timeString)) {
+    throw new Error("Calendar requires a valid proposed date and time.");
+  }
   var dateParts = dateString.split("-").map(Number);
   var timeParts = timeString.split(":").map(Number);
   var year = dateParts[0];
@@ -1305,15 +1693,11 @@ function ensureHeaders_(sheet, headers) {
   var currentHeaders = sheet.getLastColumn() > 0
     ? sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
     : [];
-  var isExactMatch = headers.length === currentHeaders.length && headers.every(function(header, index) {
-    return currentHeaders[index] === header;
-  });
-
-  if (isExactMatch) {
-    return;
-  }
-
-  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  // Billing cells can be appended independently. Relabeling existing columns
+  // would reinterpret every other row's payment evidence on the next save.
+  var present = currentHeaders.map(findCanonicalField_);
+  var missing = headers.filter(function(header) { return present.indexOf(header) === -1; });
+  if (missing.length) sheet.getRange(1, currentHeaders.length + 1, 1, missing.length).setValues([missing]);
 }
 
 function serializeForSheet_(job, headers) {
@@ -1321,11 +1705,16 @@ function serializeForSheet_(job, headers) {
     var field = findCanonicalField_(header);
     var value = field ? job[field] : "";
 
-    if (field === "serviceDetails" || field === "riskFlags") {
+    if (field === "serviceDetails" || field === "riskFlags" || field === "squareDepositEvidence" || field === "squareBilling" || field === "communications" || field === "terminalState") {
       return value && (Object.keys(value).length || value.length) ? JSON.stringify(value) : "";
     }
 
-    return value === null || value === undefined ? "" : value;
+    // Force numeric-looking phone numbers, names and notes to remain text.
+    if (typeof value === "string" && value && ["customerName", "phone", "email", "serviceType",
+        "pickupAddress", "dropoffAddress", "additionalNotes", "operatorNotes", "requestId", "jobId"].indexOf(field) !== -1) {
+      return "'" + value;
+    }
+    return value === null || value === undefined ? "" : sheetLiteral_(value);
   });
 }
 
@@ -1333,17 +1722,16 @@ function findRowIndex_(rows, headerMap, job) {
   var jobIdIndex = findHeaderIndex_(headerMap, HEADER_ALIASES.jobId);
   var requestIdIndex = findHeaderIndex_(headerMap, HEADER_ALIASES.requestId);
 
-  for (var index = 0; index < rows.length; index += 1) {
-    var row = rows[index];
-    var rowJobId = jobIdIndex === -1 ? "" : row[jobIdIndex];
-    var rowRequestId = requestIdIndex === -1 ? "" : row[requestIdIndex];
-
-    if ((job.jobId && rowJobId === job.jobId) || (job.requestId && rowRequestId === job.requestId)) {
-      return index;
+  if (requestIdIndex < 0 || !isValidDashboardId_(job.requestId)) throw new Error("Missing Request ID.");
+  var match = -1;
+  rows.forEach(function(row, index) {
+    if (row[requestIdIndex] !== job.requestId) return;
+    if (match !== -1 || (row[jobIdIndex] && row[jobIdIndex] !== job.jobId)) {
+      throw new Error("Duplicate or mismatched booking identity.");
     }
-  }
-
-  return -1;
+    match = index;
+  });
+  return match;
 }
 
 function getHeaderMap_(headers) {
@@ -1379,10 +1767,6 @@ function findCanonicalField_(header) {
   }
 
   return null;
-}
-
-function getRowKey_(row) {
-  return row.requestId || row.jobId || "";
 }
 
 function mergeObjects_(base, override) {
@@ -1433,18 +1817,44 @@ function constantTimeEquals_(left, right) {
 
 function validateDashboardPayload_(action, payload) {
   var allowedActions = [
+    "createBilling", "linkBilling", "reconcileBilling",
     CONFIG.actions.listJobs,
     CONFIG.actions.sendDeposit,
+    CONFIG.actions.verifyDeposit,
     CONFIG.actions.confirmBooking,
     CONFIG.actions.completeJob,
     CONFIG.actions.updateBooking,
+    CONFIG.actions.communication,
+    CONFIG.actions.markLost,
+    CONFIG.actions.cancelBooking,
+    CONFIG.actions.correctTerminalReason,
   ];
   if (allowedActions.indexOf(action) === -1) {
     throw new Error("Unsupported action.");
   }
 
   var allowedFields = ["action", "token"];
-  if (action !== CONFIG.actions.listJobs) {
+  if (["createBilling", "linkBilling", "reconcileBilling"].indexOf(action) !== -1) {
+    allowedFields.push("requestId");
+    if (!isValidDashboardId_(payload.requestId)) throw new Error("A valid Request ID is required.");
+    if (action === "linkBilling") {
+      allowedFields.push("invoiceId");
+      if (typeof payload.invoiceId !== "string" || !/^[A-Za-z0-9_:-]{1,192}$/.test(payload.invoiceId)) throw new Error("Invalid invoice ID.");
+    }
+  } else if ([CONFIG.actions.markLost, CONFIG.actions.cancelBooking, CONFIG.actions.correctTerminalReason].indexOf(action) !== -1) {
+    allowedFields.push("requestId", "reasonCode", "reasonNote");
+    if (!isValidDashboardId_(payload.requestId) || payload.jobId !== undefined) throw new Error("A valid Request ID is required.");
+    var reasons = action === CONFIG.actions.markLost ? ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "OTHER"] :
+      action === CONFIG.actions.cancelBooking ? ["CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"] :
+      ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"];
+    if (reasons.indexOf(payload.reasonCode) === -1 || typeof payload.reasonNote !== "string" ||
+        payload.reasonNote.trim().length < 5 || payload.reasonNote.length > 500 || /[\u0000-\u001f\u007f]/.test(payload.reasonNote)) throw new Error("Invalid terminal reason.");
+  } else if (action === CONFIG.actions.verifyDeposit) {
+    allowedFields.push("requestId", "paymentId");
+    if (!isValidDashboardId_(payload.requestId) || typeof payload.paymentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(payload.paymentId)) {
+      throw new Error("A Request ID and valid Square payment ID are required.");
+    }
+  } else if (action !== CONFIG.actions.listJobs) {
     allowedFields.push("jobId", "requestId");
     if (action === CONFIG.actions.updateBooking) {
       allowedFields.push("preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected");
@@ -1455,14 +1865,22 @@ function validateDashboardPayload_(action, payload) {
     if (action === CONFIG.actions.completeJob) {
       allowedFields.push("actualDurationHours");
     }
-    if (!isValidDashboardId_(payload.jobId) && !isValidDashboardId_(payload.requestId)) {
-      throw new Error("A valid job ID or request ID is required.");
+    if (action === CONFIG.actions.communication) {
+      allowedFields.push("operation", "kind", "channel", "language", "messageId", "deliveryStatus", "policyConfirmed");
+      if (["approve", "resolve"].indexOf(payload.operation) === -1) throw new Error("Invalid communication operation.");
+      if (payload.operation === "approve") {
+        if (["QUOTE_DEPOSIT", "CONFIRMATION", "RESCHEDULE", "COMPLETION_BALANCE", "CANCELLATION", "LOST_CLOSURE"].indexOf(payload.kind) === -1 ||
+            ["EMAIL", "QUO"].indexOf(payload.channel) === -1 || ["en", "fr"].indexOf(payload.language) === -1 ||
+            payload.messageId !== undefined || payload.deliveryStatus !== undefined || payload.policyConfirmed !== true) throw new Error("Invalid communication approval.");
+      } else if (typeof payload.messageId !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(payload.messageId) ||
+                 ["SENT", "FAILED"].indexOf(payload.deliveryStatus) === -1 ||
+                 payload.kind !== undefined || payload.channel !== undefined || payload.language !== undefined || payload.policyConfirmed !== undefined) throw new Error("Invalid communication outcome.");
+    }
+    if (!isValidDashboardId_(payload.requestId)) {
+      throw new Error("A valid Request ID is required.");
     }
     if (payload.jobId !== undefined && !isValidDashboardId_(payload.jobId)) {
       throw new Error("Invalid job ID.");
-    }
-    if (payload.requestId !== undefined && !isValidDashboardId_(payload.requestId)) {
-      throw new Error("Invalid request ID.");
     }
   }
 
@@ -1524,7 +1942,7 @@ function validateDashboardPayload_(action, payload) {
 
 function isValidDashboardId_(value) {
   return typeof value === "string" &&
-    value.trim().length > 0 &&
+    value === value.trim() && value.length > 0 &&
     value.length <= 128 &&
     !/[\u0000-\u001f\u007f]/.test(value);
 }

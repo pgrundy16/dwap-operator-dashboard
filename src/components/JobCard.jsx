@@ -6,7 +6,7 @@ export function JobCard({ job, isActive, onSelect }) {
     <button
       type="button"
       className={`job-card ${isActive ? "job-card--active" : ""}`}
-      onClick={() => onSelect(job.jobId)}
+      onClick={() => onSelect(job.requestId)}
     >
       <div className="job-card__header">
         <div className="job-card__title">
@@ -20,7 +20,7 @@ export function JobCard({ job, isActive, onSelect }) {
         <span>{formatJobTime(job.preferredDate, job.preferredTime)}</span>
         <span>{job.helpersNeeded} helper{job.helpersNeeded > 1 ? "s" : ""}</span>
         <span>Quote {formatCurrency(job.quoteTotal)}</span>
-        <span>Balance {formatCurrency(job.balanceDue)}</span>
+        <span>{["LOST", "CANCELLED"].includes(job.status) ? "Recorded balance" : "Balance"} {formatCurrency(job.balanceDue)}</span>
       </div>
 
       <div className="job-card__route-grid">

@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { formatCurrency, formatDateTime, formatHours, formatJobTime, isPastTorontoDate } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
 import { emailHref, phoneHref } from "../lib/contactLinks";
+import { BillingPanel } from "./BillingPanel";
+import { CommunicationPanel } from "./CommunicationPanel";
+import { TerminalPanel } from "./TerminalPanel";
 
 function Field({ label, value, className = "" }) {
   return (
@@ -17,15 +20,28 @@ export function JobDetail({
   quoteDraft,
   onQuoteChange,
   onSendDeposit,
+  onVerifyDeposit,
+  onBillingAction,
+  onCommunicationAction,
+  onTerminalAction,
   onSave,
   onConfirm,
   onComplete,
   isSaving,
-  isDemoMode = false,
+  isReadOnly = false,
 }) {
   const [touched, setTouched] = useState({});
   const [requiredAction, setRequiredAction] = useState("");
-  useEffect(() => { setTouched({}); setRequiredAction(""); }, [job.requestId]);
+  const [paymentId, setPaymentId] = useState("");
+  useEffect(() => { setTouched({}); setRequiredAction(""); setPaymentId(""); }, [job.requestId]);
+  const pendingTerminal = Boolean(job.terminalState?.pending);
+  const editsDisabled = isSaving || isReadOnly || pendingTerminal;
+  const evidence = job.squareDepositEvidence;
+  const savedPaymentId = evidence?.paymentId || "";
+  const depositEvidenceStale = evidence?.expectedDepositCents !== Math.round(job.depositAmount * 100);
+  const squareOutcome = evidence?.outcome
+    ? depositEvidenceStale ? "Deposit changed — recheck required" : evidence.outcome.replaceAll("_", " ")
+    : "Not checked";
   const quote = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
   const deposit = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
   const quoteError = requiredAction === "quote" && quote === null ? "Enter the quote total." : quote !== null && (!Number.isFinite(quote) || quote < 0) ? "Enter a nonnegative quote." : "";
@@ -80,7 +96,7 @@ export function JobDetail({
           />
           <Field label="Quote" value={formatCurrency(job.quoteTotal)} className="detail-field--card" />
           <Field
-            label="Balance"
+            label={["LOST", "CANCELLED"].includes(job.status) ? "Recorded balance" : "Balance"}
             value={formatCurrency(job.balanceDue)}
             className="detail-field--card"
           />
@@ -132,7 +148,7 @@ export function JobDetail({
                 className="detail-field--card detail-field--note"
               />
               <label className="quote-grid__wide">Operator Notes
-                <textarea value={quoteDraft.operatorNotes} onChange={(event) => onQuoteChange("operatorNotes", event.target.value)} maxLength={5000} rows={4} disabled={isSaving || isDemoMode} />
+                <textarea value={quoteDraft.operatorNotes} onChange={(event) => onQuoteChange("operatorNotes", event.target.value)} maxLength={5000} rows={4} disabled={editsDisabled} />
               </label>
             </div>
             <div className="service-detail-grid">
@@ -162,21 +178,21 @@ export function JobDetail({
             </div>
             <div className="quote-grid">
               <label>Proposed booking date
-              <input type="date" required value={quoteDraft.preferredDate} onChange={(e) => onQuoteChange("preferredDate", e.target.value)} disabled={isSaving || isDemoMode} />
+              <input type="date" required value={quoteDraft.preferredDate} onChange={(e) => onQuoteChange("preferredDate", e.target.value)} disabled={editsDisabled} />
               {pastDate && <span className="field-warning">This date is in the past in Toronto. You can still save it.</span>}
               </label>
               <label>Proposed booking time
-              <input type="time" required value={quoteDraft.preferredTime} onChange={(e) => onQuoteChange("preferredTime", e.target.value)} disabled={isSaving || isDemoMode} />
+              <input type="time" required value={quoteDraft.preferredTime} onChange={(e) => onQuoteChange("preferredTime", e.target.value)} disabled={editsDisabled} />
               </label>
               <label>Actual duration (hours)
-                <input type="number" min="0.01" max="1000" step="any" aria-invalid={Boolean(actualError)} value={quoteDraft.actualDurationHours} onChange={(e) => onQuoteChange("actualDurationHours", e.target.value)} disabled={isSaving || isDemoMode} />
+                <input type="number" min="0.01" max="1000" step="any" aria-invalid={Boolean(actualError)} value={quoteDraft.actualDurationHours} onChange={(e) => onQuoteChange("actualDurationHours", e.target.value)} disabled={editsDisabled} />
               </label>
               <label>Estimated duration (hours)
-                <input type="number" min="0.01" max="24" step="any" aria-invalid={Boolean(estimateError)} value={quoteDraft.estimatedTimeHours} onChange={(e) => onQuoteChange("estimatedTimeHours", e.target.value)} disabled={isSaving || isDemoMode || job.status === "DONE"} />
+                <input type="number" min="0.01" max="24" step="any" aria-invalid={Boolean(estimateError)} value={quoteDraft.estimatedTimeHours} onChange={(e) => onQuoteChange("estimatedTimeHours", e.target.value)} disabled={editsDisabled || job.status === "DONE"} />
                 {estimateError && <span className="field-error" role="alert">{estimateError}</span>}
               </label>
               <label className="quote-grid__wide">
-                <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={isSaving || isDemoMode} />
+                <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={editsDisabled} />
                 Balance collected (operator-verified; not Square verified)
               </label>
               <label>
@@ -188,7 +204,7 @@ export function JobDetail({
                   onChange={(event) => onQuoteChange("quoteTotal", event.target.value)}
                   onBlur={() => setTouched((current) => ({ ...current, quote: true }))}
                   aria-invalid={Boolean(touched.quote && quoteError)}
-                  disabled={isSaving || isDemoMode}
+                  disabled={editsDisabled || Boolean(job.squareBilling?.intent)}
                   placeholder="650"
                 />
                 {touched.quote && quoteError && <span className="field-error" role="alert">{quoteError}</span>}
@@ -202,7 +218,7 @@ export function JobDetail({
                   onChange={(event) => onQuoteChange("depositAmount", event.target.value)}
                   onBlur={() => setTouched((current) => ({ ...current, deposit: true }))}
                   aria-invalid={Boolean(touched.deposit && depositError)}
-                  disabled={isSaving || isDemoMode}
+                  disabled={editsDisabled || Boolean(job.squareBilling?.intent)}
                   placeholder="200"
                 />
                 {touched.deposit && depositError && <span className="field-error" role="alert">{depositError}</span>}
@@ -215,7 +231,7 @@ export function JobDetail({
                   value={quoteDraft.balanceDue}
                   readOnly
                   aria-label="Calculated balance due"
-                  disabled={isSaving || isDemoMode}
+                  disabled={editsDisabled}
                   placeholder="450"
                 />
               </label>
@@ -225,22 +241,37 @@ export function JobDetail({
                   type="url"
                   value={quoteDraft.depositLink}
                   onChange={(event) => onQuoteChange("depositLink", event.target.value)}
-                  disabled={isSaving || isDemoMode}
+                  disabled={editsDisabled}
                   placeholder="https://square.link/..."
                 />
               </label>
             </div>
 
             <div className="quote-actions">
-              <button className="button button--primary" type="button" onClick={onSave} disabled={isSaving || isDemoMode || !["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status)}>Save booking edits</button>
-              <button className="button button--secondary" type="button" onClick={() => { setRequiredAction("quote"); setTouched({ quote: true, deposit: true }); onSendDeposit(); }} disabled={isSaving || isDemoMode || job.status !== "NEW"}>
+              <button className="button button--primary" type="button" onClick={onSave} disabled={editsDisabled || !["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status)}>Save booking edits</button>
+              <button className="button button--secondary" type="button" onClick={() => { setRequiredAction("quote"); setTouched({ quote: true, deposit: true }); onSendDeposit(); }} disabled={editsDisabled || job.status !== "NEW"}>
                 Record Quote and Deposit
               </button>
-              <button className="button button--secondary" type="button" onClick={onConfirm} disabled={isSaving || isDemoMode || job.status !== "DEPOSIT_SENT"}>
+              <button className="button button--secondary" type="button" onClick={onConfirm} disabled={editsDisabled || job.status !== "DEPOSIT_SENT"}>
                 Mark Confirmed
               </button>
-              <button className="button button--ghost" type="button" onClick={() => { setRequiredAction("done"); onComplete(); }} disabled={isSaving || isDemoMode || job.status !== "CONFIRMED"}>
+              <button className="button button--ghost" type="button" onClick={() => { setRequiredAction("done"); onComplete(); }} disabled={editsDisabled || job.status !== "CONFIRMED"}>
                 Mark Done
+              </button>
+            </div>
+
+            <div className="quote-summary">
+              <Field label="Square Sandbox deposit (as of last check)" value={squareOutcome} className="detail-field--card" />
+              <Field label="Square checked at" value={formatDateTime(evidence?.checkedAt)} className="detail-field--card" />
+              <Field label="Square payment ID" value={savedPaymentId} className="detail-field--card" />
+            </div>
+            <p>Checks one Sandbox card payment against the saved deposit and Request ID. Save deposit edits first. This legacy lookup is separate from invoice billing and operator attestations. Once invoice billing starts, use Reconcile Square payments below. Recheck standalone payments to detect later changes or refunds.</p>
+            <label>Square Sandbox payment ID
+              <input type="text" value={savedPaymentId || paymentId} onChange={(event) => setPaymentId(event.target.value)} maxLength={128} disabled={isSaving || isReadOnly || pendingTerminal || Boolean(savedPaymentId) || Boolean(job.squareBilling?.intent)} />
+            </label>
+            <div className="quote-actions">
+              <button className="button button--secondary" type="button" onClick={() => onVerifyDeposit((savedPaymentId || paymentId).trim())} disabled={isSaving || isReadOnly || (pendingTerminal && !savedPaymentId) || Boolean(job.squareBilling?.intent) || (!["DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status) && !(["LOST", "CANCELLED"].includes(job.status) && Boolean(savedPaymentId))) || !(job.depositAmount > 0) || !/^[A-Za-z0-9_-]{1,128}$/.test((savedPaymentId || paymentId).trim())}>
+                Check Square Sandbox deposit
               </button>
             </div>
 
@@ -269,6 +300,9 @@ export function JobDetail({
               />
             </div>
           </article>
+          <BillingPanel key={job.requestId} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onBillingAction} />
+          <CommunicationPanel key={`communication-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onCommunicationAction} />
+          <TerminalPanel key={`terminal-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onTerminalAction} />
         </div>
       </div>
     </section>

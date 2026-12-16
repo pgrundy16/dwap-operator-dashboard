@@ -12,5 +12,7 @@ export function calculateJobMetrics(jobs, today = new Date()) {
     total + (["CONFIRMED", "DONE"].includes(job.status) && !job.balanceCollected ? Number(job.balanceDue || 0) : 0), 0);
   const revenueCompleted = jobs.reduce((total, job) =>
     total + (job.status === "DONE" ? Number(job.quoteTotal || 0) : 0), 0);
-  return { pending, confirmedToday, balanceOpen, revenueCompleted };
+  const lost = jobs.filter(job => job.status === "LOST").length;
+  const cancelled = jobs.filter(job => job.status === "CANCELLED").length;
+  return { pending, confirmedToday, balanceOpen, revenueCompleted, lost, cancelled };
 }

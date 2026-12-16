@@ -47,10 +47,12 @@ function harness(options = {}) {
   let failCalendarLookup = false;
   let failCreateCount = 0;
   let failLeadDeleteCount = 0;
+  let failJobsDeleteCount = 0;
   let leadCancelled = false;
   let setTimeFailureCount = 0;
   let failRollbackMetadata = false;
   let locksAcquired = 0;
+  let locked = false;
   let intakeSchedule = { date: record.preferredDate, time: record.preferredTime };
   let intakeDuration = record.estimatedTimeHours;
   let intakeStatus = record.status;
@@ -69,7 +71,10 @@ function harness(options = {}) {
         getDescription: () => state.description,
         getLocation: () => state.location,
         getColor: () => state.color,
-        setColor(value) { state.color = String(value); },
+        setColor(value) {
+          assert.match(String(value), /^(?:[0-9]|1[01])$/);
+          state.color = value === "0" ? "" : String(value);
+        },
         setTime(a, b) {
           if (setTimeFailureCount > 0) { setTimeFailureCount -= 1; throw new Error("calendar setTime unavailable"); }
           state.start = a; state.end = b;
@@ -80,6 +85,11 @@ function harness(options = {}) {
           state.description = value;
         },
         setLocation(value) { state.location = value; },
+        deleteEvent() {
+          if (failJobsDeleteCount > 0) { failJobsDeleteCount -= 1; throw new Error("jobs event deletion unavailable"); }
+          const index = events.findIndex(item => item.getId() === state.id);
+          if (index !== -1) events.splice(index, 1);
+        },
       };
       events.push(event);
       return event;
@@ -120,7 +130,15 @@ function harness(options = {}) {
   const context = {
     Date, JSON, Object, Array, Math, String, Number, Boolean, RegExp, Error,
     CalendarApp: { EventColor: { GREEN: "10" }, getCalendarById: (id) => failCalendarLookup ? null : id === "lead-calendar" ? leadCalendar : calendar },
-    LockService: { getScriptLock: () => ({ waitLock(ms) { assert.equal(ms, 20000); locksAcquired += 1; }, releaseLock() {} }) },
+    LockService: { getScriptLock: () => ({
+      waitLock(ms) {
+        assert.ok([20000, 30000].includes(ms));
+        if (locked) throw new Error("Simulated lock timeout");
+        locked = true;
+        locksAcquired += 1;
+      },
+      releaseLock() { assert.equal(locked, true); locked = false; },
+    }) },
     Utilities: makeUtilities(),
   };
   vm.createContext(context);
@@ -130,20 +148,21 @@ function harness(options = {}) {
     jobsCalendarId: options.missingCalendarId ? "" : "test-calendar",
   });
   context.leadEventStatus_ = () => !leadEvents.length ? "missing" : leadCancelled ? "cancelled" : "active";
+  context.jobsEventStatus_ = id => events.some(event => event.getId() === id) ? "active" : "cancelled";
   context.getExistingJobRecord_ = (payload = {}) => {
     readCalls += 1;
     if (readCalls === failReadbackAt) throw new Error("Simulated Sheet readback failure");
     const matches = (!payload.requestId || payload.requestId === record.requestId) &&
       (!payload.jobId || payload.jobId === record.jobId);
     if (!matches || (!payload.jobId && !payload.requestId)) throw new Error("Job not found for request.");
-    return { ...record };
+    return structuredClone(record);
   };
   context.saveJobRecord_ = (value) => {
     saveCalls += 1;
     if (saveFailureCount > 0) { saveFailureCount -= 1; throw new Error("Simulated Sheet failure"); }
     if (saveFailureAt === saveCalls) throw new Error("Simulated final Sheet failure");
     if (silentSaveFailureCount > 0) { silentSaveFailureCount -= 1; return; }
-    record = { ...value };
+    record = structuredClone(value);
   };
   context.writeBookingSchedule_ = (job, includeDuration) => {
     const snapshot = { ...intakeSchedule, ...(includeDuration ? { duration: intakeDuration } : {}) };
@@ -170,8 +189,10 @@ function harness(options = {}) {
     failReadbackAtCall: (call) => { failReadbackAt = call; },
     silentlyFailNextSave: () => { silentSaveFailureCount += 1; },
     failCalendarLookup: () => { failCalendarLookup = true; },
+    restoreCalendarLookup: () => { failCalendarLookup = false; },
     failNextCreate: () => { failCreateCount += 1; },
     failNextLeadDelete: () => { failLeadDeleteCount += 1; },
+    failNextJobsDelete: () => { failJobsDeleteCount += 1; },
     markLeadCancelled: () => { leadCancelled = true; },
     failSetTimeCalls: (count) => { setTimeFailureCount = count; },
     failRollbackMetadata: () => { failRollbackMetadata = true; },
@@ -180,6 +201,73 @@ function harness(options = {}) {
 }
 
 const key = { jobId: "JOB-100", requestId: "REQ-100" };
+
+test("lost lead releases lead event, preserves history and rejects reactivation", () => {
+  const h = harness({ status: "NEW" });
+  const payload = { action: "markLost", requestId: "REQ-100", reasonCode: "PRICE", reasonNote: "Quote declined" };
+  const first = h.context.updateTerminalState_(payload);
+  assert.equal(first.status, "LOST");
+  assert.equal(h.getIntakeStatus(), "LOST");
+  assert.equal(h.leadEvents.length, 0);
+  assert.equal(first.leadCalendarEventId, "lead-event-1");
+  assert.equal(first.terminalState.history.length, 1);
+  assert.equal(h.context.updateTerminalState_(payload).terminalState.history.length, 1);
+  assert.throws(() => h.context.confirmBooking_(key), /Cannot confirm booking/);
+  assert.throws(() => h.context.updateBooking_({ ...key, preferredTime: "12:00" }), /Cannot edit booking/);
+  assert.throws(() => h.context.updateTerminalState_({ action: "correctTerminalReason", requestId: "REQ-100", reasonCode: "WEATHER", reasonNote: "Wrong category" }), /Invalid terminal reason/);
+  const corrected = h.context.updateTerminalState_({ action: "correctTerminalReason", requestId: "REQ-100", reasonCode: "SCHEDULE", reasonNote: "Requested date unavailable" });
+  assert.equal(corrected.terminalState.history.length, 2);
+  assert.equal(corrected.status, "LOST");
+});
+
+test("lost transition retries after lead deletion or final Sheet failure", () => {
+  const payload = { action: "markLost", requestId: "REQ-100", reasonCode: "NO_RESPONSE", reasonNote: "Three follow-ups unanswered" };
+  const deletion = harness({ status: "NEW" });
+  deletion.failNextLeadDelete();
+  assert.throws(() => deletion.context.updateTerminalState_(payload), /lead event deletion unavailable/);
+  assert.equal(deletion.getRecord().terminalState.pending.target, "LOST");
+  assert.equal(deletion.getRecord().status, "NEW");
+  assert.equal(deletion.context.updateTerminalState_(payload).status, "LOST");
+  const saved = harness({ status: "NEW" });
+  saved.failSaveAtCall(2);
+  assert.throws(() => saved.context.updateTerminalState_(payload), /Simulated final Sheet failure/);
+  assert.equal(saved.leadEvents.length, 0);
+  assert.equal(saved.getRecord().terminalState.pending.target, "LOST");
+  assert.equal(saved.context.updateTerminalState_(payload).status, "LOST");
+});
+
+test("lost lead removes a staged Jobs event from a failed confirmation", () => {
+  const h = harness();
+  h.failNextLeadDelete();
+  assert.throws(() => h.context.confirmBooking_(key), /lead calendar event could not be removed/);
+  assert.equal(h.events.length, 1);
+  assert.equal(h.getRecord().status, "DEPOSIT_SENT");
+  const result = h.context.updateTerminalState_({ action: "markLost", requestId: "REQ-100", reasonCode: "SCHEDULE", reasonNote: "No available date" });
+  assert.equal(result.status, "LOST");
+  assert.equal(h.events.length, 0);
+  assert.equal(h.leadEvents.length, 0);
+  assert.equal(result.calendarEventId, "event-1");
+});
+
+test("cancelled confirmed booking releases Jobs capacity and retains financial review", () => {
+  const h = harness();
+  h.context.confirmBooking_(key);
+  const before = h.getRecord();
+  h.setRecord({ ...before, squareBilling: { invoiceId: "INV-1", cardPaidCents: 10000, checkedAt: "2026-11-05T15:00:00Z" } });
+  h.failNextJobsDelete();
+  const payload = { action: "cancelBooking", requestId: "REQ-100", reasonCode: "CUSTOMER_REQUEST", reasonNote: "Customer requested cancellation" };
+  assert.throws(() => h.context.updateTerminalState_(payload), /jobs event deletion unavailable/);
+  assert.equal(h.getRecord().terminalState.pending.target, "CANCELLED");
+  assert.equal(h.events.length, 1);
+  const result = h.context.updateTerminalState_(payload);
+  assert.equal(result.status, "CANCELLED");
+  assert.equal(h.events.length, 0);
+  assert.equal(h.getIntakeStatus(), "CANCELLED");
+  assert.equal(result.calendarEventId, before.calendarEventId);
+  assert.equal(result.terminalState.financialReview.invoiceReviewRequired, true);
+  assert.equal(result.terminalState.financialReview.refundReviewRequired, true);
+  assert.throws(() => h.context.confirmBooking_(key), /Cannot confirm booking/);
+});
 
 test("confirmation creates a Toronto-timed Jobs event, persists its ID, and is idempotent", () => {
   const h = harness();
@@ -544,15 +632,185 @@ test("failed lifecycle writes restore the original booking status and Jobs value
   assert.equal(h.getRecord().quoteTotal, 500);
 });
 
-test("failed completion restores the existing event title and color", () => {
+test("failed completion restores explicit and inherited colors, then retries to DONE", () => {
+  for (const color of ["", "6"]) {
+    const h = harness();
+    h.context.confirmBooking_(key);
+    const [event] = h.events;
+    if (color) event.setColor(color);
+    const title = event.getTitle();
+    h.failNextSave();
+    assert.throws(() => h.context.completeJob_({ ...key, actualDurationHours: 2 }), /Sheet failure/);
+    assert.equal(h.getRecord().status, "CONFIRMED");
+    assert.equal(h.getIntakeStatus(), "CONFIRMED");
+    assert.equal(event.getTitle(), title);
+    assert.equal(event.getColor(), color);
+    assert.equal(h.context.completeJob_({ ...key, actualDurationHours: 2 }).calendarEventId, event.getId());
+    assert.equal(h.getIntakeStatus(), "DONE");
+    assert.equal(event.getColor(), "10");
+    assert.equal(h.events.length, 1);
+  }
+});
+
+test("booking edits reject both Toronto DST boundaries before attempting a Calendar or Sheet write", () => {
+  for (const status of ["NEW", "CONFIRMED"]) {
+    const h = harness({ status: status === "NEW" ? "NEW" : "DEPOSIT_SENT" });
+    if (status === "CONFIRMED") h.context.confirmBooking_(key);
+    const [event] = status === "NEW" ? h.leadEvents : h.events;
+    const originalSetTime = event.setTime;
+    event.setTime = () => assert.fail("DST rejection must never write or roll back Calendar");
+    const originalSave = h.context.saveJobRecord_;
+    h.context.saveJobRecord_ = () => assert.fail("DST rejection must never write Jobs");
+    for (const [preferredDate, preferredTime, error] of [
+      ["2026-03-08", "02:30", /does not exist in Toronto/],
+      ["2026-11-01", "01:30", /ambiguous in Toronto/],
+    ]) {
+      assert.throws(() => h.context.updateBooking_({ ...key, preferredDate, preferredTime }), error);
+      assert.equal(h.getRecord().preferredTime, "10:00");
+      assert.equal(h.getIntakeSchedule().time, "10:00");
+    }
+    event.setTime = originalSetTime;
+    h.context.saveJobRecord_ = originalSave;
+    assert.equal(h.context.updateBooking_({ ...key, preferredTime: "12:00" }).preferredTime, "12:00");
+  }
+});
+
+test("a mismatching terminal intent readback stops Calendar deletion until the saved intent can be checked", () => {
+  const h = harness({ status: "NEW" });
+  const payload = { action: "markLost", requestId: key.requestId, reasonCode: "PRICE", reasonNote: "Price was declined" };
+  const read = h.context.getExistingJobRecord_;
+  h.context.getExistingJobRecord_ = (...args) => {
+    const saved = read(...args);
+    if (saved.terminalState?.pending) saved.terminalState.pending.reasonNote = "Mismatching readback";
+    return saved;
+  };
+  assert.throws(() => h.context.updateTerminalState_(payload), /intent save is uncertain/);
+  assert.equal(h.leadEvents.length, 1);
+  assert.equal(h.getIntakeStatus(), "NEW");
+  h.context.getExistingJobRecord_ = read;
+  assert.equal(h.context.updateTerminalState_(payload).terminalState.history[0].reasonNote, payload.reasonNote);
+  assert.equal(h.leadEvents.length, 0);
+});
+
+test("denied Calendar access leaves confirmation untouched and restored access permits retry", () => {
   const h = harness();
-  h.context.confirmBooking_(key);
-  const title = h.events[0].getTitle();
-  const color = h.events[0].getColor();
-  h.failNextSave();
-  assert.throws(() => h.context.completeJob_({ ...key, actualDurationHours: 2 }), /Sheet failure/);
-  assert.equal(h.getRecord().status, "CONFIRMED");
-  assert.equal(h.events[0].getTitle(), title);
-  assert.equal(h.events[0].getColor(), color);
+  const before = h.getRecord();
+  h.failCalendarLookup();
+  assert.throws(() => h.context.confirmBooking_(key), /access was denied/);
+  assert.deepEqual(h.getRecord(), before);
+  assert.equal(h.getIntakeStatus(), "DEPOSIT_SENT");
+  assert.equal(h.leadEvents.length, 1);
+  assert.equal(h.events.length, 0);
+  h.restoreCalendarLookup();
+  assert.equal(h.context.confirmBooking_(key).status, "CONFIRMED");
+  assert.equal(h.getIntakeStatus(), "CONFIRMED");
   assert.equal(h.events.length, 1);
+});
+
+test("terminal retries after failed tombstone lookup, intake write and uncertain Jobs readback", () => {
+  const payload = { action: "cancelBooking", requestId: key.requestId, reasonCode: "CUSTOMER_REQUEST", reasonNote: "Customer requested cancellation" };
+  for (const phase of ["tombstone", "intake", "readback"]) {
+    const h = harness();
+    h.context.confirmBooking_(key);
+    const before = h.getRecord();
+    h.setRecord({ ...before, squareBilling: { invoiceId: "INV-1", cardPaidCents: 10000 } });
+    const unrelated = h.calendar.createEvent("Unrelated", new Date("2026-11-06T15:00:00Z"), new Date("2026-11-06T16:00:00Z"));
+    const originalLookup = h.context.jobsEventStatus_;
+    const originalWrite = h.context.writeBookingStatus_;
+    const originalRead = h.context.getExistingJobRecord_;
+    if (phase === "tombstone") h.context.jobsEventStatus_ = (id) => {
+      if (originalLookup(id) === "cancelled") throw new Error("Unavailable tombstone");
+      return originalLookup(id);
+    };
+    if (phase === "intake") h.context.writeBookingStatus_ = () => { throw new Error("Unavailable intake"); };
+    if (phase === "readback") h.context.getExistingJobRecord_ = (...args) => {
+      if (h.getRecord().status === "CANCELLED") throw new Error("Unavailable readback");
+      return originalRead(...args);
+    };
+    assert.throws(() => h.context.updateTerminalState_(payload), /Unavailable/);
+    assert.equal(h.events.length, 1, phase);
+    assert.equal(h.events[0], unrelated);
+    if (phase !== "readback") {
+      assert.equal(h.getRecord().terminalState.pending.target, "CANCELLED");
+      assert.equal(h.getIntakeStatus(), "CONFIRMED");
+      assert.throws(() => h.context.updateTerminalState_({ ...payload, reasonNote: "Different customer reason" }), /another reason/);
+      assert.throws(() => h.context.updateBooking_({ ...key, operatorNotes: "Blocked" }), /transition is pending/);
+    }
+    h.context.jobsEventStatus_ = originalLookup;
+    h.context.writeBookingStatus_ = originalWrite;
+    h.context.getExistingJobRecord_ = originalRead;
+    const saved = h.context.updateTerminalState_(payload);
+    assert.equal(saved.status, "CANCELLED");
+    assert.equal(h.getIntakeStatus(), "CANCELLED");
+    assert.equal(saved.requestId, before.requestId);
+    assert.equal(saved.calendarEventId, before.calendarEventId);
+    assert.equal(saved.leadCalendarEventId, before.leadCalendarEventId);
+    assert.equal(saved.squareBilling.invoiceId, "INV-1");
+    assert.equal(saved.squareBilling.cardPaidCents, 10000);
+    assert.equal(saved.terminalState.history.length, 1);
+    assert.equal(saved.terminalState.pending, undefined);
+  }
+});
+
+test("competing lifecycle calls encounter a held lock inside confirmation and terminal writes", () => {
+  const h = harness();
+  const lost = { action: "markLost", requestId: key.requestId, reasonCode: "PRICE", reasonNote: "Price was declined" };
+  const cancel = { action: "cancelBooking", requestId: key.requestId, reasonCode: "CUSTOMER_REQUEST", reasonNote: "Customer cancelled service" };
+  const write = h.context.saveJobRecord_;
+  let competed = false;
+  h.context.saveJobRecord_ = value => {
+    if (!competed) {
+      competed = true;
+      assert.throws(() => h.context.confirmBooking_(key), /lock timeout/);
+      assert.throws(() => h.context.updateTerminalState_(lost), /lock timeout/);
+    }
+    write(value);
+  };
+  const confirmed = h.context.confirmBooking_(key);
+  assert.equal(h.context.confirmBooking_(key).calendarEventId, confirmed.calendarEventId);
+  assert.equal(h.events.length, 1);
+  assert.throws(() => h.context.updateTerminalState_(lost), /Cannot mark lost/);
+  h.context.saveJobRecord_ = value => {
+    if (value.terminalState?.pending) {
+      assert.throws(() => h.context.updateTerminalState_({ ...cancel, reasonNote: "A different reason" }), /lock timeout/);
+      assert.throws(() => h.context.completeJob_({ ...key, actualDurationHours: 2 }), /lock timeout/);
+    }
+    write(value);
+  };
+  assert.equal(h.context.updateTerminalState_(cancel).terminalState.history.length, 1);
+  assert.throws(() => h.context.updateTerminalState_({ ...cancel, reasonNote: "A different reason" }), /already recorded/);
+  assert.throws(() => h.context.completeJob_({ ...key, actualDurationHours: 2 }), /Cannot complete/);
+  assert.equal(h.getRecord().calendarEventId, confirmed.calendarEventId);
+  assert.equal(h.getIntakeStatus(), "CANCELLED");
+  assert.equal(h.events.length, 0);
+});
+
+test("foreign lead notes cannot authorize confirmation, rescheduling or removal", () => {
+  const h = harness();
+  h.leadEvents[0].getDescription = () => "Request ID: OTHER\nNotes: hello\nRequest ID: REQ-100";
+  assert.throws(() => h.context.confirmBooking_(key), /does not match/);
+  assert.throws(() => h.context.updateBooking_({ ...key, preferredTime: "13:00" }), /does not match/);
+  assert.throws(() => h.context.removeTerminalEvent_(h.getRecord(), "lead"), /does not match/);
+  assert.equal(h.leadEvents.length, 1);
+  assert.equal(h.events.length, 0);
+});
+
+test("Jobs recovery ignores body markers, rejects conflicting headers and protects foreign events", () => {
+  const h = harness();
+  const start = new Date("2026-11-06T15:00:00Z");
+  const other = h.calendar.createEvent("foreign", start, new Date(+start + 3600000),
+    { description: "DWAP-Request-ID: OTHER\nNotes: text\nDWAP-Request-ID: REQ-100" });
+  const job = h.getRecord();
+  assert.equal(h.context.findJobsEvent_(h.calendar, job), null);
+  const wrong = { ...job, calendarEventId: other.getId() };
+  assert.throws(() => h.context.removeTerminalEvent_(wrong, "jobs"), /does not match/);
+  assert.throws(() => h.context.findJobsEvent_(h.calendar, wrong), /does not match/);
+  other.setDescription("DWAP-Request-ID: REQ-100\nDWAP-Request-ID: OTHER");
+  assert.throws(() => h.context.findJobsEvent_(h.calendar, job), /ambiguous/);
+  assert.equal(other.getStartTime(), start);
+  assert.equal(h.events.length, 1);
+  const generated = h.context.calendarEventDetails_({ ...job, operatorNotes: "text\nDWAP-Request-ID: OTHER" });
+  const event = { getDescription: () => generated.description };
+  assert.equal(h.context.eventHasRequestIdMarker_(event, job.requestId), true);
+  assert.equal(h.context.eventHasRequestIdMarker_(event, "OTHER"), false);
 });

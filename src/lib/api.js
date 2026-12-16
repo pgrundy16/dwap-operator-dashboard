@@ -43,16 +43,17 @@ export async function fetchJobs() {
 
   const jobs = [];
   let rejectedCount = 0;
-  const seenRequestIds = new Set();
+  const counts = new Map();
+  for (const record of data.jobs) {
+    const id = record?.requestId;
+    counts.set(id, (counts.get(id) || 0) + 1);
+  }
   for (const record of data.jobs) {
     const job = normalizeJob(record);
-    if (!job || seenRequestIds.has(job.requestId)) rejectedCount += 1;
-    else {
-      seenRequestIds.add(job.requestId);
-      jobs.push(job);
-    }
+    if (!job || counts.get(job.requestId) !== 1) rejectedCount += 1;
+    else jobs.push(job);
   }
-  return { jobs, rejectedCount };
+  return { jobs, rejectedCount, identityIssueCount: data.identityIssueCount ?? 0 };
 }
 
 function normalizeJob(record) {
@@ -82,6 +83,8 @@ function normalizeJob(record) {
   }
   if (typeof normalized.serviceDetails !== "object" || normalized.serviceDetails === null || Array.isArray(normalized.serviceDetails)) normalized.serviceDetails = {};
   if (!Array.isArray(normalized.riskFlags)) normalized.riskFlags = [];
+  if (!normalized.communications || typeof normalized.communications !== "object" || !Array.isArray(normalized.communications.history)) normalized.communications = { history: [] };
+  if (!normalized.terminalState || typeof normalized.terminalState !== "object") normalized.terminalState = {};
   for (const field of ["stairsInvolved", "elevatorAtPickup", "elevatorAtDropoff", "depositPaid", "balanceCollected"]) {
     normalized[field] = normalized[field] === true;
   }
@@ -100,5 +103,13 @@ async function postAction(action, payload) {
 
 export const updateBooking = (payload) => postAction("updateBooking", payload);
 export const sendDeposit = (payload) => postAction("sendDeposit", payload);
+export const verifyDeposit = (payload) => postAction("verifyDeposit", payload);
+export const createBilling = (payload) => postAction("createBilling", payload);
+export const linkBilling = (payload) => postAction("linkBilling", payload);
+export const reconcileBilling = (payload) => postAction("reconcileBilling", payload);
+export const recordCommunication = (payload) => postAction("communication", payload);
+export const markLost = (payload) => postAction("markLost", payload);
+export const cancelBooking = (payload) => postAction("cancelBooking", payload);
+export const correctTerminalReason = (payload) => postAction("correctTerminalReason", payload);
 export const confirmBooking = (payload) => postAction("confirmBooking", payload);
 export const completeJob = (payload) => postAction("completeJob", payload);

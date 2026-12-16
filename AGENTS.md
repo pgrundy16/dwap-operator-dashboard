@@ -7,6 +7,7 @@ React/Vite operator UI → same-origin Vercel API → Google Apps Script → Goo
 - Keep the demo synthetic, read-only, and independent of the live API. Use synthetic data and isolated credentials for integration tests and portfolio evidence. Keep secrets and customer/employee data out of Git, the browser bundle, and shared logs or screenshots.
 - Validate writes independently at the Vercel and Apps Script boundaries. Enforce authorization, lifecycle and financial invariants on the server. Preserve the immutable Request ID, distinct lead and Jobs event identities, and Toronto wall time. Keep operator attestations distinct from Square-verified payments.
 - Preserve correctness, maintainability, accessibility, type safety, and recovery from repeated requests or partial failure. Keep testing proportional to risk. Reuse existing components, utilities, hooks, and services where they fit.
+- The operator performs external Vercel, Apps Script and Square account edits, configuration, credential setup, deployments and external tests manually. Prepare local code, checks and exact manual instructions; do not perform those external operations. Keep main merges pending required operator acceptance results.
 
 ## Context and verification
 
