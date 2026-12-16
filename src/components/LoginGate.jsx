@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { BrandMark } from "./BrandMark";
 import "./LoginGate.css";
 
@@ -15,19 +15,6 @@ function EyeIcon({ crossed }) {
   );
 }
 
-const montrealTime = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Toronto", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
-});
-
-function Clock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return <time dateTime={now.toISOString()}>MTL {montrealTime.format(now)}</time>;
-}
-
 export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false }) {
   const [value, setValue] = useState("");
   const [isVisible, setIsVisible] = useState(false);
@@ -35,13 +22,6 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
   const inputRef = useRef(null);
   const pendingRef = useRef(false);
   const isRejected = errorMessage === REJECTED;
-
-  // Mirrors the visible state below; the messages themselves carry the announcements.
-  const [tone, status] = isCheckingSession ? ["busy", "Checking session"]
-    : isPending ? ["busy", "Verifying"]
-    : isRejected ? ["error", "Check password"]
-    : errorMessage ? ["error", "Attention"]
-    : ["ready", "Ready"];
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -62,16 +42,10 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
   return (
     <main className="auth">
       <div className="auth__card">
-        <header className="auth__bar">
-          <span>Operator access</span>
-          <Clock />
-        </header>
-
         <section className="auth__brand" aria-label="About this dashboard">
           <BrandMark className="auth__brand-mark" />
-          <p className="auth__wordmark">Dude With a Pickup</p>
           <p className="auth__purpose">
-            The Montreal operator dashboard for reviewing requests, recording quotes and deposits,
+            Your operator dashboard for reviewing requests, recording quotes and deposits,
             scheduling jobs, and keeping customers informed.
           </p>
         </section>
@@ -79,7 +53,6 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
         <section className="auth__panel">
           <div className="auth__content">
             <BrandMark className="auth__mark" />
-            <p className="auth__wordmark auth__wordmark--compact">Dude With a Pickup</p>
             <h1>Welcome back</h1>
 
             {isCheckingSession ? (
@@ -132,11 +105,6 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
             )}
           </div>
         </section>
-
-        <footer className="auth__bar auth__bar--foot">
-          <span className={`auth__status auth__status--${tone}`} aria-hidden="true">{status}</span>
-          <span className="auth__coords" aria-hidden="true">45.5019° N&ensp;73.5674° W</span>
-        </footer>
       </div>
     </main>
   );

@@ -4,7 +4,7 @@
 
 **M6.5.0 login.** The operator asked for the login page first. It is implemented and locally verified ([record](m6.5/FRONTEND.md)) and awaits operator review before the workspace redesign.
 
-**Then · M6.5.2.** In a clean isolated directory, generate and review the booking-site lockfile against its own manifest. Verify a supported Node/npm pair for both projects, pin it and demonstrate two independent clean installs, the full local suite (175 tests) and both builds without relying on parent modules. Follow [test infrastructure](m6.5/TEST-INFRA.md) for CI. Capture UI behavior before changing the login and operator screens under [.0](m6.5/FRONTEND.md). Leave hook extraction to .6.
+**Then · M6.5.2.** In a clean isolated directory, generate and review the booking-site lockfile against its own manifest. Verify a supported Node/npm pair for both projects, pin it and demonstrate two independent clean installs, the full local suite (176 tests) and both builds without relying on parent modules. Follow [test infrastructure](m6.5/TEST-INFRA.md) for CI. Capture UI behavior before changing the login and operator screens under [.0](m6.5/FRONTEND.md). Leave hook extraction to .6.
 
 **Evidence.** [Baseline and correction map](m6.5/BASELINE.md) records the passing local suite and builds. R1–R4 and A28 closed in M6. Preserve operator-reported evidence, including unsupported Sandbox and real concurrency limits. No deployments or new external tests. GitHub is public. [Privacy verification](m6.5/SECURITY.md#public-repository-review), provider and role approval, CI and isolated M6.5 acceptance remain open.
 

@@ -25,6 +25,14 @@ test("login form keeps a labelled, masked current-password field and a submit bu
   assert.ok(tag(html, "button", 'type="submit"'));
 });
 
+test("sign-in screen names no particular company or city", async (t) => {
+  const { LoginGate } = await load(t, "/src/components/LoginGate.jsx");
+  for (const isCheckingSession of [false, true]) {
+    const html = renderToStaticMarkup(createElement(LoginGate, { onUnlock() {}, errorMessage: "", isCheckingSession }));
+    assert.doesNotMatch(html, /dude|pickup|montr[eé]al|DWAP/i);
+  }
+});
+
 test("login form shows the message it is given, including session expiry", async (t) => {
   const { LoginGate } = await load(t, "/src/components/LoginGate.jsx");
   for (const errorMessage of ["Your session expired. Sign in again.", "Dashboard authentication is not configured."]) {

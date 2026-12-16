@@ -1,4 +1,4 @@
-// Truck mark shared with the Time Ticket app icon. Body follows currentColor, cab follows --mark-accent.
+// Default truck mark, shared with the Time Ticket app icon. Body follows currentColor, cab follows --mark-accent.
 export function BrandMark({ className }) {
   return (
     <svg className={className} viewBox="56 130 432 320" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
