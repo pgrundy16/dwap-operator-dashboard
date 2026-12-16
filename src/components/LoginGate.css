@@ -1,12 +1,10 @@
-/* Control-room styling on liquid glass: hairline borders, blueprint grid.
-   Gold is reserved for things the operator can act on. */
+/* Control-room styling on liquid glass: hairline borders and a gold brand side. */
 .auth {
   --auth-gold: #f5bf1f;
-  --auth-line: rgba(220, 232, 242, 0.18);
-  --auth-line-strong: rgba(220, 232, 242, 0.34);
-  --auth-text: #f1f4f6;
-  --auth-muted: #cbd4da;
-  --auth-glass: rgba(16, 24, 32, 0.28);
+  --auth-line-strong: rgba(255, 255, 255, 0.3);
+  --auth-text: #f4f4f3;
+  --auth-muted: #cfcfcc;
+  --auth-glass: rgba(0, 0, 0, 0.56);
   --auth-sans: "IBM Plex Sans", system-ui, sans-serif;
   --auth-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
   display: grid;
@@ -37,14 +35,13 @@
   overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.26);
   border-radius: 26px;
-  background: var(--auth-glass);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.38),
     inset 0 -1px 0 rgba(255, 255, 255, 0.14),
     inset 0 0 28px rgba(255, 255, 255, 0.07),
     0 18px 44px rgba(0, 0, 0, 0.32);
-  -webkit-backdrop-filter: blur(9px) saturate(170%) brightness(1.08);
-  backdrop-filter: blur(9px) saturate(170%) brightness(1.08);
+  -webkit-backdrop-filter: blur(9px) saturate(35%);
+  backdrop-filter: blur(9px) saturate(35%);
 }
 
 .auth__card::before {
@@ -70,16 +67,19 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
-/* Blueprint grid: fine 24px cells with a heavier line every fifth. */
+/* Brand side: the primary gold as tinted glass, so the backdrop still shows through. */
 .auth__brand {
-  border-right: 1px solid var(--auth-line);
-  background-image:
-    linear-gradient(rgba(170, 205, 232, 0.13) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(170, 205, 232, 0.13) 1px, transparent 1px),
-    linear-gradient(rgba(170, 205, 232, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(170, 205, 232, 0.06) 1px, transparent 1px);
-  background-position: center;
-  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
+  border-right: 1px solid rgba(255, 255, 255, 0.3);
+  color: #14110a;
+  background:
+    linear-gradient(130deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.02) 30%, transparent 55%),
+    rgba(245, 191, 31, 0.87);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  text-shadow: none;
+}
+
+.auth__panel {
+  background: var(--auth-glass);
 }
 
 .auth__brand p,
@@ -158,7 +158,7 @@
   padding: 12px 54px;
   border: 1px solid var(--auth-line-strong);
   border-radius: 12px;
-  background: rgba(6, 10, 14, 0.5);
+  background: rgba(0, 0, 0, 0.5);
   color: var(--auth-text);
   font-family: var(--auth-mono);
   font-size: 1rem;
@@ -218,6 +218,8 @@
   background: var(--auth-gold);
   color: #14110a;
   font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   text-shadow: none;
   cursor: pointer;
 }
@@ -229,7 +231,7 @@
 /* Working, not actionable: drop the gold until the request settles. */
 .auth__submit[aria-disabled] {
   border-color: var(--auth-line-strong);
-  background: rgba(6, 10, 14, 0.4);
+  background: rgba(0, 0, 0, 0.4);
   color: var(--auth-text);
   cursor: progress;
 }
@@ -285,7 +287,11 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .auth {
-    --auth-glass: #171c20;
+    --auth-glass: #111111;
+  }
+
+  .auth__brand {
+    background: #f5bf1f;
   }
 
   .auth__card {
