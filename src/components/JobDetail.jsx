@@ -5,6 +5,11 @@ import { emailHref, phoneHref } from "../lib/contactLinks";
 import { BillingPanel } from "./BillingPanel";
 import { CommunicationPanel } from "./CommunicationPanel";
 import { TerminalPanel } from "./TerminalPanel";
+import { JourneyLine } from "./JourneyLine";
+import { Icon } from "./icons";
+import { paymentStatus } from "../lib/paymentStatus";
+
+export const JOB_TABS = [["overview", "Overview"], ["schedule", "Schedule"], ["billing", "Billing"], ["messages", "Messages"], ["activity", "Activity"], ["map", "Map"]];
 
 function Field({ label, value, className = "" }) {
   return (
@@ -29,7 +34,17 @@ export function JobDetail({
   onComplete,
   isSaving,
   isReadOnly = false,
+  tab,
+  onTabChange,
+  isFocused = false,
+  onToggleFocus,
+  saveState = "idle",
+  shortcutsOn = false,
 }) {
+  const [ownTab, setOwnTab] = useState("overview");
+  const [activeAction, setActiveAction] = useState("");
+  const currentTab = tab || ownTab;
+  const showTab = onTabChange || setOwnTab;
   const [touched, setTouched] = useState({});
   const [requiredAction, setRequiredAction] = useState("");
   const [paymentId, setPaymentId] = useState("");
@@ -59,251 +74,291 @@ export function JobDetail({
     job.stairsInvolved ? "Stairs involved" : "No stairs",
   ];
 
+  const payment = paymentStatus(job);
+  const closed = ["LOST", "CANCELLED"].includes(job.status);
+  const nextAction = { NEW: "quote", DEPOSIT_SENT: "confirm", CONFIRMED: "done" }[job.status];
+  const pendingMessage = (job.communications?.history || []).some((item) => item.status === "PENDING_EXTERNAL");
+
+  function run(name, handler) {
+    setActiveAction(name);
+    handler();
+  }
+
+  const actions = {
+    quote: {
+      label: "Record Quote and Deposit",
+      disabled: editsDisabled || job.status !== "NEW",
+      onClick: () => {
+        setRequiredAction("quote");
+        setTouched({ quote: true, deposit: true });
+        if (quoteDraft.quoteTotal === "" || quoteDraft.depositAmount === "") showTab("billing");
+        run("quote", onSendDeposit);
+      },
+    },
+    confirm: { label: "Mark Confirmed", disabled: editsDisabled || job.status !== "DEPOSIT_SENT", onClick: () => run("confirm", onConfirm) },
+    done: {
+      label: "Mark Done",
+      disabled: editsDisabled || job.status !== "CONFIRMED",
+      onClick: () => {
+        setRequiredAction("done");
+        if (!(Number(quoteDraft.actualDurationHours) > 0)) showTab("schedule");
+        run("done", onComplete);
+      },
+    },
+    save: {
+      label: "Save booking edits",
+      disabled: editsDisabled || !["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status),
+      onClick: () => run("save", onSave),
+    },
+  };
+
+  function actionButton(name, className) {
+    const { label, disabled, onClick } = actions[name];
+    const state = activeAction === name && saveState !== "idle" ? saveState : "ready";
+    return (
+      <button key={name} className={`button ${className}`} type="button" data-state={state} onClick={onClick} disabled={disabled}>
+        {state === "saving" ? "Saving…" : state === "success" ? "Saved and verified" : state === "error" ? "Not saved" : label}
+      </button>
+    );
+  }
+
+  function handleTabKeys(event) {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const index = JOB_TABS.findIndex(([key]) => key === currentTab);
+    const [next] = JOB_TABS[(index + step + JOB_TABS.length) % JOB_TABS.length];
+    showTab(next);
+    event.currentTarget.querySelector(`#tab-${next}`)?.focus();
+  }
+
+  const panel = (key) => ({ role: "tabpanel", id: `panel-${key}`, "aria-labelledby": `tab-${key}`, hidden: currentTab !== key, className: "tab-panel" });
+
   return (
-    <section className="detail-panel">
+    <section className="detail-panel" data-save={saveState} aria-label="Selected booking">
       <div className="detail-panel__header">
-        <div>
-          <p className="detail-panel__eyebrow">Live job control</p>
+        <div className="detail-panel__who">
+          <p className="eyebrow">Live job control</p>
           <h2>{job.customerName}</h2>
+          <div className="detail-panel__header-meta">
+            <span className="detail-panel__job-id">{job.jobId}</span>
+            <StatusPill status={job.status} />
+          </div>
         </div>
-        <div className="detail-panel__header-meta">
-          <span className="detail-panel__job-id">{job.jobId}</span>
-          <StatusPill status={job.status} />
+        <JourneyLine job={job} />
+        <div className="detail-panel__next">
+          {nextAction ? actionButton(nextAction, "button--primary") : <p>{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
+          {onToggleFocus ? (
+            <button type="button" className="button button--ghost button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-key={shortcutsOn ? "F" : undefined}>
+              <Icon name={isFocused ? "unfocus" : "focus"} size={16} />
+              {isFocused ? "Exit focus mode" : "Focus mode"}
+            </button>
+          ) : null}
         </div>
       </div>
 
-      <div className="detail-panel__hero">
-        <div className="detail-panel__hero-copy">
-          <p className="detail-panel__service">{job.serviceType}</p>
+      {pendingTerminal ? (
+        <div className="detail-panel__alert">
+          <span>{job.terminalState.pending.target} is pending. Other changes are paused.</span>
+          <button type="button" className="button button--ghost" onClick={() => showTab("activity")}>Review in Activity</button>
+        </div>
+      ) : null}
+
+      <div className="job-facts">
+        <div className="job-fact">
+          <span>Scheduled</span>
           <h3>{formatJobTime(job.preferredDate, job.preferredTime)}</h3>
-          <p className="detail-panel__route">
-            {job.pickupAddress}
-            {job.dropoffAddress ? ` -> ${job.dropoffAddress}` : ""}
-          </p>
         </div>
-        <div className="detail-panel__hero-grid">
-          <Field label="Request ID" value={job.requestId} className="detail-field--card" />
-          <Field label="Helpers" value={job.helpersNeeded} className="detail-field--card" />
-          <Field
-            label="Estimated Time"
-            value={formatHours(job.estimatedTimeHours)}
-            className="detail-field--card"
-          />
-          <Field
-            label="Actual Time"
-            value={formatHours(job.actualDurationHours)}
-            className="detail-field--card"
-          />
-          <Field label="Quote" value={formatCurrency(job.quoteTotal)} className="detail-field--card" />
-          <Field
-            label={["LOST", "CANCELLED"].includes(job.status) ? "Recorded balance" : "Balance"}
-            value={formatCurrency(job.balanceDue)}
-            className="detail-field--card"
-          />
+        <div className="job-fact">
+          <span>Service</span>
+          <strong className="detail-panel__service">{job.serviceType}</strong>
+        </div>
+        <div className="job-fact">
+          <span>Payment</span>
+          <strong className={`payment payment--${payment.tone}`}>{payment.label}</strong>
+          <dl>
+            <div><dt>Quote</dt><dd>{formatCurrency(job.quoteTotal)}</dd></div>
+            <div><dt>{closed ? "Recorded balance" : "Balance"}</dt><dd>{formatCurrency(job.balanceDue)}</dd></div>
+          </dl>
         </div>
       </div>
+      <p className="detail-panel__route">
+        {job.pickupAddress}
+        {job.dropoffAddress ? ` -> ${job.dropoffAddress}` : ""}
+      </p>
 
-      <div className="detail-layout">
-        <div className="detail-stack">
-          <article className="detail-section">
-            <div className="detail-section__title-row">
-              <h3>Customer</h3>
-            </div>
-            <div className="detail-meta-grid">
-              <div className="detail-field detail-field--card"><span>Phone</span><strong>{phoneHref(job.phone) ? <a href={phoneHref(job.phone)}>{job.phone}</a> : job.phone || "Not set"}</strong></div>
-              <div className="detail-field detail-field--card"><span>Email</span><strong>{emailHref(job.email) ? <a href={emailHref(job.email)}>{job.email}</a> : job.email || "Not set"}</strong></div>
-              <Field
-                label="Submitted"
-                value={formatDateTime(job.submittedAt)}
-                className="detail-field--card"
-              />
-              <Field
-                label="Deposit (operator marked)"
-                value={job.depositPaid ? "Marked paid" : "Not marked paid"}
-                className="detail-field--card"
-              />
-            </div>
-            <div className="flag-list flag-list--compact">
-              {accessSummary.map((item) => (
-                <span key={item}>{item}</span>
-              ))}
-            </div>
-          </article>
+      <div className="tabs" role="tablist" aria-label="Booking sections" onKeyDown={handleTabKeys}>
+        {JOB_TABS.map(([key, name], index) => (
+          <button key={key} type="button" role="tab" id={`tab-${key}`} aria-controls={`panel-${key}`} aria-selected={currentTab === key} tabIndex={currentTab === key ? 0 : -1}
+            className={key === "map" ? "tab tab--soon" : "tab"} onClick={() => showTab(key)} data-key={shortcutsOn ? String(index + 1) : undefined}>
+            {name}
+            {key === "map" ? <em>Soon</em> : null}
+            {(key === "messages" && pendingMessage) || (key === "activity" && pendingTerminal) ? <i className="tab__flag" aria-label="needs attention" role="img" /> : null}
+          </button>
+        ))}
+      </div>
 
-          <article className="detail-section">
-            <div className="detail-section__title-row">
-              <h3>Scope and Notes</h3>
-            </div>
-            <div className="flag-list">
-              {job.riskFlags?.length ? (
-                job.riskFlags.map((flag) => <span key={flag}>{flag}</span>)
-              ) : (
-                <span>No special risks flagged</span>
-              )}
-            </div>
-            <div className="detail-notes-grid">
-              <Field
-                label="Customer Notes"
-                value={job.additionalNotes}
-                className="detail-field--card detail-field--note"
-              />
-              <label className="quote-grid__wide">Operator Notes
-                <textarea value={quoteDraft.operatorNotes} onChange={(event) => onQuoteChange("operatorNotes", event.target.value)} maxLength={5000} rows={4} disabled={editsDisabled} />
-              </label>
-            </div>
-            <div className="service-detail-grid">
-              <Field label="Pickup" value={job.pickupAddress} className="detail-field--card" />
-              <Field
-                label="Dropoff"
-                value={job.dropoffAddress || "Pickup only"}
-                className="detail-field--card"
-              />
-              {Object.entries(job.serviceDetails || {}).map(([key, value]) => (
-                <Field
-                  key={key}
-                  label={key}
-                  value={String(value)}
-                  className="detail-field--card"
-                />
-              ))}
-            </div>
-          </article>
-        </div>
+      <div {...panel("overview")}>
+        <article className="detail-section">
+          <div className="detail-section__title-row"><h3>Customer</h3></div>
+          <div className="detail-meta-grid">
+            <div className="detail-field detail-field--card"><span>Phone</span><strong>{phoneHref(job.phone) ? <a href={phoneHref(job.phone)}>{job.phone}</a> : job.phone || "Not set"}</strong></div>
+            <div className="detail-field detail-field--card"><span>Email</span><strong>{emailHref(job.email) ? <a href={emailHref(job.email)}>{job.email}</a> : job.email || "Not set"}</strong></div>
+            <Field label="Submitted" value={formatDateTime(job.submittedAt)} className="detail-field--card" />
+            <Field label="Deposit (operator marked)" value={job.depositPaid ? "Marked paid" : "Not marked paid"} className="detail-field--card" />
+          </div>
+          <div className="flag-list flag-list--compact">
+            {accessSummary.map((item) => <span key={item}>{item}</span>)}
+          </div>
+        </article>
 
-        <div className="detail-stack">
-          <article className="detail-section detail-section--quote">
-            <div className="detail-section__title-row">
-              <h3>Quote and Deposit</h3>
-              <p>Record details prepared outside the dashboard.</p>
-            </div>
-            <div className="quote-grid">
-              <label>Proposed booking date
+        <article className="detail-section">
+          <div className="detail-section__title-row"><h3>Scope and Notes</h3></div>
+          <div className="flag-list">
+            {job.riskFlags?.length ? job.riskFlags.map((flag) => <span key={flag}>{flag}</span>) : <span>No special risks flagged</span>}
+          </div>
+          <div className="detail-notes-grid">
+            <Field label="Customer Notes" value={job.additionalNotes} className="detail-field--card detail-field--note" />
+            <label>Operator Notes
+              <textarea value={quoteDraft.operatorNotes} onChange={(event) => onQuoteChange("operatorNotes", event.target.value)} maxLength={5000} rows={4} disabled={editsDisabled} />
+            </label>
+          </div>
+          <div className="service-detail-grid">
+            <Field label="Request ID" value={job.requestId} className="detail-field--card detail-field--id" />
+            <Field label="Helpers" value={job.helpersNeeded} className="detail-field--card" />
+            <Field label="Pickup" value={job.pickupAddress} className="detail-field--card" />
+            <Field label="Dropoff" value={job.dropoffAddress || "Pickup only"} className="detail-field--card" />
+            {Object.entries(job.serviceDetails || {}).map(([key, value]) => (
+              <Field key={key} label={key} value={String(value)} className="detail-field--card" />
+            ))}
+          </div>
+        </article>
+      </div>
+
+      <div {...panel("schedule")}>
+        <article className="detail-section">
+          <div className="detail-section__title-row"><h3>Booking schedule</h3><p>Toronto time. Changes apply when saved.</p></div>
+          <div className="quote-grid">
+            <label>Proposed booking date
               <input type="date" required value={quoteDraft.preferredDate} onChange={(e) => onQuoteChange("preferredDate", e.target.value)} disabled={editsDisabled} />
               {pastDate && <span className="field-warning">This date is in the past in Toronto. You can still save it.</span>}
-              </label>
-              <label>Proposed booking time
-              <input type="time" required value={quoteDraft.preferredTime} onChange={(e) => onQuoteChange("preferredTime", e.target.value)} disabled={editsDisabled} />
-              </label>
-              <label>Actual duration (hours)
-                <input type="number" min="0.01" max="1000" step="any" aria-invalid={Boolean(actualError)} value={quoteDraft.actualDurationHours} onChange={(e) => onQuoteChange("actualDurationHours", e.target.value)} disabled={editsDisabled} />
-              </label>
-              <label>Estimated duration (hours)
-                <input type="number" min="0.01" max="24" step="any" aria-invalid={Boolean(estimateError)} value={quoteDraft.estimatedTimeHours} onChange={(e) => onQuoteChange("estimatedTimeHours", e.target.value)} disabled={editsDisabled || job.status === "DONE"} />
-                {estimateError && <span className="field-error" role="alert">{estimateError}</span>}
-              </label>
-              <label className="quote-grid__wide">
-                <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={editsDisabled} />
-                Balance collected (operator-verified; not Square verified)
-              </label>
-              <label>
-                Quote Total
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={quoteDraft.quoteTotal}
-                  onChange={(event) => onQuoteChange("quoteTotal", event.target.value)}
-                  onBlur={() => setTouched((current) => ({ ...current, quote: true }))}
-                  aria-invalid={Boolean(touched.quote && quoteError)}
-                  disabled={editsDisabled || Boolean(job.squareBilling?.intent)}
-                  placeholder="650"
-                />
-                {touched.quote && quoteError && <span className="field-error" role="alert">{quoteError}</span>}
-              </label>
-              <label>
-                Deposit Amount
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={quoteDraft.depositAmount}
-                  onChange={(event) => onQuoteChange("depositAmount", event.target.value)}
-                  onBlur={() => setTouched((current) => ({ ...current, deposit: true }))}
-                  aria-invalid={Boolean(touched.deposit && depositError)}
-                  disabled={editsDisabled || Boolean(job.squareBilling?.intent)}
-                  placeholder="200"
-                />
-                {touched.deposit && depositError && <span className="field-error" role="alert">{depositError}</span>}
-              </label>
-              <label>
-                Balance Due
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={quoteDraft.balanceDue}
-                  readOnly
-                  aria-label="Calculated balance due"
-                  disabled={editsDisabled}
-                  placeholder="450"
-                />
-              </label>
-              <label className="quote-grid__wide">
-                Deposit Link
-                <input
-                  type="url"
-                  value={quoteDraft.depositLink}
-                  onChange={(event) => onQuoteChange("depositLink", event.target.value)}
-                  disabled={editsDisabled}
-                  placeholder="https://square.link/..."
-                />
-              </label>
-            </div>
-
-            <div className="quote-actions">
-              <button className="button button--primary" type="button" onClick={onSave} disabled={editsDisabled || !["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status)}>Save booking edits</button>
-              <button className="button button--secondary" type="button" onClick={() => { setRequiredAction("quote"); setTouched({ quote: true, deposit: true }); onSendDeposit(); }} disabled={editsDisabled || job.status !== "NEW"}>
-                Record Quote and Deposit
-              </button>
-              <button className="button button--secondary" type="button" onClick={onConfirm} disabled={editsDisabled || job.status !== "DEPOSIT_SENT"}>
-                Mark Confirmed
-              </button>
-              <button className="button button--ghost" type="button" onClick={() => { setRequiredAction("done"); onComplete(); }} disabled={editsDisabled || job.status !== "CONFIRMED"}>
-                Mark Done
-              </button>
-            </div>
-
-            <div className="quote-summary">
-              <Field label="Square Sandbox deposit (as of last check)" value={squareOutcome} className="detail-field--card" />
-              <Field label="Square checked at" value={formatDateTime(evidence?.checkedAt)} className="detail-field--card" />
-              <Field label="Square payment ID" value={savedPaymentId} className="detail-field--card" />
-            </div>
-            <p>Checks one Sandbox card payment against the saved deposit and Request ID. Save deposit edits first. This legacy lookup is separate from invoice billing and operator attestations. Once invoice billing starts, use Reconcile Square payments below. Recheck standalone payments to detect later changes or refunds.</p>
-            <label>Square Sandbox payment ID
-              <input type="text" value={savedPaymentId || paymentId} onChange={(event) => setPaymentId(event.target.value)} maxLength={128} disabled={isSaving || isReadOnly || pendingTerminal || Boolean(savedPaymentId) || Boolean(job.squareBilling?.intent)} />
             </label>
-            <div className="quote-actions">
-              <button className="button button--secondary" type="button" onClick={() => onVerifyDeposit((savedPaymentId || paymentId).trim())} disabled={isSaving || isReadOnly || (pendingTerminal && !savedPaymentId) || Boolean(job.squareBilling?.intent) || (!["DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status) && !(["LOST", "CANCELLED"].includes(job.status) && Boolean(savedPaymentId))) || !(job.depositAmount > 0) || !/^[A-Za-z0-9_-]{1,128}$/.test((savedPaymentId || paymentId).trim())}>
-                Check Square Sandbox deposit
-              </button>
-            </div>
+            <label>Proposed booking time
+              <input type="time" required value={quoteDraft.preferredTime} onChange={(e) => onQuoteChange("preferredTime", e.target.value)} disabled={editsDisabled} />
+            </label>
+            <label>Estimated duration (hours)
+              <input type="number" min="0.01" max="24" step="any" aria-invalid={Boolean(estimateError)} value={quoteDraft.estimatedTimeHours} onChange={(e) => onQuoteChange("estimatedTimeHours", e.target.value)} disabled={editsDisabled || job.status === "DONE"} />
+              {estimateError && <span className="field-error" role="alert">{estimateError}</span>}
+            </label>
+            <label>Actual duration (hours)
+              <input type="number" min="0.01" max="1000" step="any" aria-invalid={Boolean(actualError)} value={quoteDraft.actualDurationHours} onChange={(e) => onQuoteChange("actualDurationHours", e.target.value)} disabled={editsDisabled} />
+              {actualError && <span className="field-error">{actualError}</span>}
+            </label>
+          </div>
+          <div className="detail-meta-grid">
+            <Field label="Estimated Time" value={formatHours(job.estimatedTimeHours)} className="detail-field--card" />
+            <Field label="Actual Time" value={formatHours(job.actualDurationHours)} className="detail-field--card" />
+          </div>
+        </article>
+      </div>
 
-            <div className="quote-summary">
-              <Field label="Quote" value={formatCurrency(job.quoteTotal)} className="detail-field--card" />
-              <Field
-                label="Deposit"
-                value={formatCurrency(job.depositAmount)}
-                className="detail-field--card"
-              />
-              <Field label="Balance" value={formatCurrency(job.balanceDue)} className="detail-field--card" />
-              <Field
-                label="Deposit Details Recorded"
-                value={formatDateTime(job.depositSentAt)}
-                className="detail-field--card"
-              />
-              <Field
-                label="Confirmed"
-                value={formatDateTime(job.confirmedAt)}
-                className="detail-field--card"
-              />
-              <Field
-                label="Completed"
-                value={formatDateTime(job.completedAt)}
-                className="detail-field--card"
-              />
-            </div>
-          </article>
-          <BillingPanel key={job.requestId} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onBillingAction} />
-          <CommunicationPanel key={`communication-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onCommunicationAction} />
-          <TerminalPanel key={`terminal-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onTerminalAction} />
-        </div>
+      <div {...panel("billing")}>
+        <article className="detail-section detail-section--quote">
+          <div className="detail-section__title-row">
+            <h3>Quote and Deposit</h3>
+            <p>Record details prepared outside the dashboard.</p>
+          </div>
+          <div className="quote-grid">
+            <label>
+              Quote Total
+              <input type="number" inputMode="decimal" value={quoteDraft.quoteTotal}
+                onChange={(event) => onQuoteChange("quoteTotal", event.target.value)}
+                onBlur={() => setTouched((current) => ({ ...current, quote: true }))}
+                aria-invalid={Boolean(touched.quote && quoteError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="650" />
+              {touched.quote && quoteError && <span className="field-error" role="alert">{quoteError}</span>}
+            </label>
+            <label>
+              Deposit Amount
+              <input type="number" inputMode="decimal" value={quoteDraft.depositAmount}
+                onChange={(event) => onQuoteChange("depositAmount", event.target.value)}
+                onBlur={() => setTouched((current) => ({ ...current, deposit: true }))}
+                aria-invalid={Boolean(touched.deposit && depositError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="200" />
+              {touched.deposit && depositError && <span className="field-error" role="alert">{depositError}</span>}
+            </label>
+            <label>
+              Balance Due
+              <input type="number" inputMode="decimal" value={quoteDraft.balanceDue} readOnly aria-label="Calculated balance due" disabled={editsDisabled} placeholder="450" />
+            </label>
+            <label className="quote-grid__wide">
+              Deposit Link
+              <input type="url" value={quoteDraft.depositLink} onChange={(event) => onQuoteChange("depositLink", event.target.value)} disabled={editsDisabled} placeholder="https://square.link/..." />
+            </label>
+            <label className="quote-grid__wide quote-grid__check">
+              <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={editsDisabled} />
+              Balance collected (operator-verified; not Square verified)
+            </label>
+          </div>
+          <div className="quote-summary">
+            <Field label="Quote" value={formatCurrency(job.quoteTotal)} className="detail-field--card detail-field--money" />
+            <Field label="Deposit" value={formatCurrency(job.depositAmount)} className="detail-field--card detail-field--money" />
+            <Field label="Balance" value={formatCurrency(job.balanceDue)} className="detail-field--card detail-field--money" />
+          </div>
+        </article>
+
+        <article className="detail-section">
+          <div className="detail-section__title-row"><h3>Square Sandbox deposit check</h3></div>
+          <div className="quote-summary">
+            <Field label="Square Sandbox deposit (as of last check)" value={squareOutcome} className="detail-field--card" />
+            <Field label="Square checked at" value={formatDateTime(evidence?.checkedAt)} className="detail-field--card" />
+            <Field label="Square payment ID" value={savedPaymentId} className="detail-field--card detail-field--id" />
+          </div>
+          <p>Checks one Sandbox card payment against the saved deposit and Request ID. Save deposit edits first. This legacy lookup is separate from invoice billing and operator attestations. Once invoice billing starts, use Reconcile Square payments below. Recheck standalone payments to detect later changes or refunds.</p>
+          <label>Square Sandbox payment ID
+            <input type="text" value={savedPaymentId || paymentId} onChange={(event) => setPaymentId(event.target.value)} maxLength={128} disabled={isSaving || isReadOnly || pendingTerminal || Boolean(savedPaymentId) || Boolean(job.squareBilling?.intent)} />
+          </label>
+          <div className="quote-actions">
+            <button className="button button--secondary" type="button" onClick={() => onVerifyDeposit((savedPaymentId || paymentId).trim())} disabled={isSaving || isReadOnly || (pendingTerminal && !savedPaymentId) || Boolean(job.squareBilling?.intent) || (!["DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status) && !(["LOST", "CANCELLED"].includes(job.status) && Boolean(savedPaymentId))) || !(job.depositAmount > 0) || !/^[A-Za-z0-9_-]{1,128}$/.test((savedPaymentId || paymentId).trim())}>
+              Check Square Sandbox deposit
+            </button>
+          </div>
+        </article>
+        <BillingPanel key={job.requestId} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onBillingAction} />
+      </div>
+
+      <div {...panel("messages")}>
+        <CommunicationPanel key={`communication-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onCommunicationAction} />
+      </div>
+
+      <div {...panel("activity")}>
+        <article className="detail-section">
+          <div className="detail-section__title-row"><h3>Booking activity</h3></div>
+          <div className="quote-summary">
+            <Field label="Deposit Details Recorded" value={formatDateTime(job.depositSentAt)} className="detail-field--card" />
+            <Field label="Confirmed" value={formatDateTime(job.confirmedAt)} className="detail-field--card" />
+            <Field label="Completed" value={formatDateTime(job.completedAt)} className="detail-field--card" />
+          </div>
+        </article>
+        <TerminalPanel key={`terminal-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onTerminalAction} />
+      </div>
+
+      <div {...panel("map")}>
+        <article className="detail-section map-soon">
+          <p className="eyebrow">Coming soon</p>
+          <h3>Route and drive time</h3>
+          <ol>
+            <li><b>A</b><span>{job.pickupAddress}</span></li>
+            <li><b>B</b><span>{job.dropoffAddress || "No drop-off for this booking"}</span></li>
+          </ol>
+          <p>A monochrome route map with drive time for a chosen departure time will appear here.</p>
+        </article>
+      </div>
+
+      <div className="action-bar">
+        <p className={`action-bar__state action-bar__state--${saveState}`} role="status">
+          {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved and verified" : saveState === "error" ? "Not saved. See the message at the top." : ""}
+        </p>
+        {["quote", "confirm", "done"].filter((name) => name !== nextAction).map((name) => actionButton(name, "button--ghost"))}
+        {actionButton("save", "button--secondary")}
       </div>
     </section>
   );

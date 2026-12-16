@@ -65,6 +65,10 @@ test("synthetic demo booking detail renders no enabled mutations or live provide
     assert.ok(!html.includes("/pay-invoice/"));
     const buttons = [...html.matchAll(/<button\b([^>]*)>/g)];
     assert.ok(buttons.length > 0);
-    for (const [, attributes] of buttons) assert.match(attributes, /\bdisabled=""/);
+    // Section tabs only change what is shown; every other button must stay disabled.
+    for (const [, attributes] of buttons) {
+      if (/\brole="tab"/.test(attributes)) continue;
+      assert.match(attributes, /\bdisabled=""/);
+    }
   }
 });

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   completeJob,
   confirmBooking,
@@ -20,11 +21,15 @@ import {
 import { LoginGate } from "./components/LoginGate";
 import { StatCard } from "./components/StatCard";
 import { JobCard } from "./components/JobCard";
-import { JobDetail } from "./components/JobDetail";
+import { JobDetail, JOB_TABS } from "./components/JobDetail";
+import { AppHeader } from "./components/AppHeader";
+import { AnimatedNumber } from "./components/AnimatedNumber";
+import { Icon } from "./components/icons";
+import { useSaveFeedback } from "./components/useSaveFeedback";
 import { messageFor } from "./components/CommunicationPanel";
 import { formatCurrency } from "./lib/formatters";
 import { demoJobs } from "./lib/demoJobs";
-import { calculateJobMetrics } from "./lib/jobMetrics";
+import { calculateJobMetrics, calculateTodayMetrics } from "./lib/jobMetrics";
 import {
   hasCommunicationOutcome,
   hasConfirmedCalendarEvent,
@@ -70,6 +75,12 @@ export default function App() {
   const [identityIssueCount, setIdentityIssueCount] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [statusFilter, setStatusFilter] = useState("active");
+  // View-only state. It never feeds a request.
+  const [activeTab, setActiveTab] = useState("overview");
+  const [isFocused, setIsFocused] = useState(false);
+  const [search, setSearch] = useState("");
+  const [shortcutsOn, setShortcutsOn] = useState(true);
+  const searchRef = useRef(null);
 
   const lockDashboard = useCallback((message = "") => {
     setIsUnlocked(false);
@@ -184,6 +195,8 @@ export default function App() {
   }, [isCheckingSession, isUnlocked, selectedJob, sessionExpiresAt, statusFilter]);
 
   const stats = useMemo(() => calculateJobMetrics(jobs), [jobs]);
+
+  const todayStats = calculateTodayMetrics(jobs);
 
   async function handleUnlock(input) {
     setLoginError("");
@@ -552,6 +565,60 @@ export default function App() {
     }
   }
 
+  const feedback = useSaveFeedback(isSaving, actionError, isUnlocked, selectedJob);
+
+  const visibleJobs = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return filteredJobs;
+    return filteredJobs.filter((job) => [job.customerName, job.jobId, job.serviceType, job.phone, job.email, job.pickupAddress, job.dropoffAddress]
+      .some((value) => String(value || "").toLowerCase().includes(query)));
+  }, [filteredJobs, search]);
+
+  const isDraftDirty = useMemo(() => {
+    const savedDraft = buildQuoteDraft(selectedJob);
+    return Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]));
+  }, [quoteDraft, selectedJob]);
+
+  const toggleFocus = useCallback(() => {
+    const apply = () => setIsFocused((focused) => !focused);
+    if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) apply();
+    else document.startViewTransition(() => flushSync(apply));
+  }, []);
+
+  function selectJob(requestId) {
+    setSelectedRequestId(requestId);
+    // On narrow screens the detail sits below the queue, so bring it into view.
+    if (window.matchMedia("(max-width: 860px)").matches) {
+      window.requestAnimationFrame(() => document.querySelector(".detail-panel")?.scrollIntoView({ block: "start" }));
+    }
+  }
+
+  // Shortcuts only navigate. Nothing that writes is bound to a key.
+  useEffect(() => {
+    if (!isUnlocked) return undefined;
+    function onKey(event) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Escape") {
+        if (isFocused) toggleFocus();
+        return;
+      }
+      if (!shortcutsOn || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+      const key = event.key.toLowerCase();
+      if (key === "r" && !isLoading && !isSaving) setReloadKey((value) => value + 1);
+      else if (key === "f" && selectedJob) toggleFocus();
+      else if (key === "/" && !isFocused) searchRef.current?.focus();
+      else if (/^[1-6]$/.test(key)) setActiveTab(JOB_TABS[Number(key) - 1][0]);
+      else if ((key === "j" || key === "k") && visibleJobs.length && !isDraftDirty && !isSaving) {
+        const index = visibleJobs.findIndex((job) => job.requestId === selectedJob?.requestId);
+        const next = visibleJobs[Math.min(Math.max(index + (key === "j" ? 1 : -1), 0), visibleJobs.length - 1)];
+        setSelectedRequestId(next.requestId);
+      } else return;
+      event.preventDefault();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, isDraftDirty, selectedJob, visibleJobs, toggleFocus]);
+
   if (isCheckingSession) {
     return <LoginGate isCheckingSession />;
   }
@@ -560,114 +627,116 @@ export default function App() {
     return <LoginGate onUnlock={handleUnlock} errorMessage={loginError} />;
   }
 
+  const status = isLoading
+    ? "Syncing live jobs..."
+    : isSaving
+      ? "Saving live job updates..."
+      : dataError
+        ? "Unable to load jobs"
+        : isDemoMode ? "Demo data" : "Jobs loaded";
+  const monthName = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", month: "long" }).format(new Date());
+  const showDetail = Boolean(selectedJob) && !isLoading && !dataError;
+  const focused = isFocused && showDetail;
+  const saveState = feedback.requestId === selectedJob?.requestId ? feedback.state : "idle";
+
   return (
-    <main className="app-shell">
-      <div className="app-backdrop" />
-      <section className="hero">
-        <div className="brand-chip brand-chip--solid">Montreal Operator Dashboard</div>
-
-        <div className="hero__callout-dashboard">
-          <span className="hero__callout-label-dashboard">Dashboard status</span>
-          <strong>
-            {isLoading
-              ? "Syncing live jobs..."
-              : isSaving
-                ? "Saving live job updates..."
-                : dataError
-                  ? "Unable to load jobs"
-                  : isDemoMode ? "Demo data" : "Jobs loaded"}
-          </strong>
-        </div>
-
-        <div className="hero__copy">
-          <h1>Dude With A Pickup</h1>
-          <p className="hero__body">
-            Review booking requests, record quote details, and track job status.
-          </p>
-          <h2>Current workflow</h2>
-          <p className="hero__body">
-            Review the request and availability, then save the quote and deposit details.
-            Square Sandbox billing can create an invoice and reconcile deposit and balance payments.
-            Confirm a job only after checking the client and payment.
-          </p>
-          <p className="hero__body">
-            Confirming records the status and creates a Jobs calendar event. Completing records
-            the job as done. Preview and approve customer messages here, then send them manually from email or Quo and record the result.
-          </p>
-        </div>
-      </section>
+    <main className={`app-shell${focused ? " is-focused" : ""}`}>
+      <AppHeader
+        status={status}
+        hasError={Boolean(dataError)}
+        isBusy={isLoading || isSaving}
+        monthName={monthName}
+        monthRevenue={todayStats.monthRevenue}
+        monthCompleted={todayStats.monthCompleted}
+        onRefresh={() => setReloadKey((key) => key + 1)}
+        isRefreshDisabled={isLoading}
+        onSignOut={isDemoMode ? null : handleLogout}
+        shortcutsOn={shortcutsOn}
+        onToggleShortcuts={() => setShortcutsOn((on) => !on)}
+      />
+      <div className={`scan${isLoading || isSaving ? " scan--on" : ""}`} aria-hidden="true" />
 
       <div className="dashboard-notices">
         {isDemoMode ? <p role="status">Demonstration mode: synthetic records only. Remove ?demo=1 for live data.</p> : null}
-        <button type="button" onClick={() => setReloadKey((key) => key + 1)} disabled={isLoading}>Refresh jobs</button>
-        {!isDemoMode ? <button type="button" onClick={handleLogout}>Sign out</button> : null}
         {dataError ? <p role="alert">Could not load jobs: {dataError}</p> : null}
         {malformedCount ? <p role="alert">Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
         {identityIssueCount ? <p role="alert">Skipped {identityIssueCount} Sheet row{identityIssueCount === 1 ? "" : "s"} with missing or unmatched Request IDs. Saved job details may be incomplete. Restore the original Request IDs in the workbook, then refresh to enable changes.</p> : null}
         {actionError ? <p role="alert">Could not save job: {actionError}</p> : null}
+        {feedback.state === "success" && saveState === "idle" ? <p className="notice--verified" role="status">Saved and verified for {feedback.name}.</p> : null}
       </div>
 
-      <section className="stats-grid">
-        <StatCard
-          label="New requests"
-          value={stats.pending}
-          helper="Needs quote and deposit"
-          accent="gold"
-        />
-        <StatCard
-          label="Confirmed today"
-          value={stats.confirmedToday}
-          helper="Jobs locked for dispatch"
-          accent="white"
-        />
-        <StatCard
-          label="Balance to collect"
-          value={formatCurrency(stats.balanceOpen)}
-          helper="Outstanding on-site total"
-          accent="slate"
-        />
-        <StatCard
-          label="Completed revenue"
-          value={formatCurrency(stats.revenueCompleted)}
-          helper="Closed jobs in this view"
-          accent="gold"
-        />
-        <StatCard label="Lost leads" value={stats.lost} helper="Unconfirmed requests closed" accent="slate" />
-        <StatCard label="Cancelled bookings" value={stats.cancelled} helper="Confirmed jobs closed" accent="slate" />
+      <section className="overview" aria-label="Today">
+        <div className="stats-grid">
+          <StatCard label="Jobs today" value={<AnimatedNumber value={todayStats.jobsToday} />} helper="Confirmed or done today" />
+          <StatCard label="New requests" value={<AnimatedNumber value={stats.pending} />} helper="Needs quote and deposit" accent={stats.pending ? "gold" : ""} />
+          <StatCard label="Deposit not paid" value={<AnimatedNumber value={todayStats.depositUnpaid} />} helper="Deposit not yet verified or marked" accent={todayStats.depositUnpaid ? "gold" : ""} />
+          <StatCard label="To collect today" value={<AnimatedNumber value={todayStats.collectToday} format={formatCurrency} />} helper="Balance on today's jobs" />
+        </div>
+        <dl className="more-figures">
+          {[
+            ["Confirmed today", stats.confirmedToday, String, "Jobs locked for dispatch"],
+            ["Balance to collect", stats.balanceOpen, formatCurrency, "Outstanding on-site total"],
+            ["Completed revenue", stats.revenueCompleted, formatCurrency, "Closed jobs in this view"],
+            ["Lost leads", stats.lost, String, "Unconfirmed requests closed"],
+            ["Cancelled bookings", stats.cancelled, String, "Confirmed jobs closed"],
+          ].map(([label, value, format, helper]) => (
+            <div key={label} title={helper}>
+              <dt>{label}</dt>
+              <dd><AnimatedNumber value={value} format={format} /><span className="visually-hidden">, {helper}</span></dd>
+            </div>
+          ))}
+        </dl>
+        <details className="workflow">
+          <summary>Current workflow</summary>
+          <div>
+            <h2>Current workflow</h2>
+            <p>Review booking requests, record quote details, and track job status.</p>
+            <p>Review the request and availability, then save the quote and deposit details. Square Sandbox billing can create an invoice and reconcile deposit and balance payments. Confirm a job only after checking the client and payment.</p>
+            <p>Confirming records the status and creates a Jobs calendar event. Completing records the job as done. Preview and approve customer messages here, then send them manually from email or Quo and record the result.</p>
+          </div>
+        </details>
       </section>
 
       <section className="dashboard-grid">
         <aside className="list-panel">
           <div className="panel-heading">
             <div>
-              <p className="panel-heading__eyebrow">Job pipeline</p>
+              <p className="eyebrow">Job pipeline</p>
               <h2>Bookings</h2>
             </div>
-            <span>{filteredJobs.length} records</span>
+            <span>{visibleJobs.length} records</span>
           </div>
+
+          <label className="search" data-key={shortcutsOn ? "/" : undefined}>
+            <Icon name="search" size={16} />
+            <span className="visually-hidden">Search bookings</span>
+            <input ref={searchRef} type="search" placeholder="Search bookings" value={search} onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Escape" && search) { event.preventDefault(); setSearch(""); } }} />
+          </label>
 
           <div className="job-filters" role="group" aria-label="Filter bookings">
             {[ ["active", "Active"], ["closed", "Closed"], ["all", "All"] ].map(([value, label]) => <button type="button" key={value} aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)}>{label}</button>)}
           </div>
 
-          <div className="job-list">
+          <div className="job-list" data-key={shortcutsOn ? "J / K" : undefined}>
             {isLoading ? <p role="status">Loading jobs…</p> : null}
-            {!isLoading && dataError ? <div role="alert"><p>Jobs could not be loaded.</p><button type="button" onClick={() => setReloadKey((key) => key + 1)}>Retry</button></div> : null}
+            {!isLoading && dataError ? <div role="alert"><p>Jobs could not be loaded.</p><button type="button" className="button button--secondary" onClick={() => setReloadKey((key) => key + 1)}>Retry</button></div> : null}
             {!isLoading && !dataError && filteredJobs.length === 0 ? (
               <p role="status">{jobs.length ? "No bookings match this filter." : "No jobs found. New booking requests will appear here when received."}</p>
             ) : null}
-            {!isLoading && !dataError ? filteredJobs.map((job) => (
+            {!isLoading && !dataError && filteredJobs.length > 0 && visibleJobs.length === 0 ? <p role="status">No bookings match this search.</p> : null}
+            {!isLoading && !dataError ? visibleJobs.map((job) => (
               <JobCard
                 key={job.requestId}
                 job={job}
                 isActive={job.requestId === selectedJob?.requestId}
-                onSelect={setSelectedRequestId}
+                onSelect={selectJob}
               />
             )) : null}
           </div>
         </aside>
 
-        {selectedJob && !isLoading && !dataError ? (
+        {showDetail ? (
           <JobDetail
             key={selectedJob.requestId}
             job={selectedJob}
@@ -683,6 +752,12 @@ export default function App() {
             onComplete={handleComplete}
             isSaving={isSaving}
             isReadOnly={isDemoMode || identityIssueCount > 0}
+            tab={activeTab}
+            onTabChange={setActiveTab}
+            isFocused={focused}
+            onToggleFocus={toggleFocus}
+            saveState={saveState}
+            shortcutsOn={shortcutsOn}
           />
         ) : null}
       </section>
