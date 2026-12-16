@@ -20,6 +20,14 @@ Start with technical debt inventory and architecture planning, then improve test
 | CI and deployment | Set up GitHub Actions with locked dependencies, lint, type check, tests, build, dependency and secret scans and merge gates. Review branch protection, Vercel configuration, isolated environments and Apps Script deployment tooling such as clasp. Document configuration, production credential isolation, approvals, versioning, changelog and rollback. |
 | Test debt | Add lint/format rules, type checks and CI. Extend Node tests and add component/hook, browser, API integration, external contract and security regression checks. Evaluate ESLint, Playwright and coverage reporting. Use the verification gates below for unverified, blocked and retest-required coverage. [Testing](TESTING.md) |
 
+### Batch 6 dashboard findings
+
+Carry these into the existing M6.5.6 React frontend plan when that branch is brought up to date. Keep long email addresses, notes and bilingual message previews within the viewport. At 1024px and 375px, make the selected booking reachable without traversing the full list, with every required action visible. Verify keyboard order, skipped interactive fields, visible focus and native confirmation cancel/return behavior; require named focus-contained dialogs with Escape and focus restoration if implementing custom dialogs. Distinguish available, pending and disabled actions visually and communicate which operation is in progress. Verify empty source and empty status filter separately. Review the discoverability of Active/Closed/All and linked Square reconciliation, including whether archived evidence needs an explicit read-only access path. Full-text search is outside M6.
+
+### Square webhook latency
+
+Measure payment lookup, Apps Script lock wait and Sheet save/readback time on the isolated stack. Reproduce concurrent invoice and payment notifications, then reduce duplicate provider lookups and lock contention. Verify responses meet Square’s deadline and retries preserve event deduplication and financial evidence. If synchronous reconciliation cannot reliably meet the deadline, evaluate durable event intake with retryable processing and acknowledge only after durable storage.
+
 ## Security audit remediation
 
 | Finding or area | Current evidence and remediation gate |
