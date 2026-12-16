@@ -44,8 +44,7 @@ input {
   font: inherit;
 }
 
-.app-shell,
-.login-shell {
+.app-shell {
   position: relative;
   min-height: 100vh;
   overflow: hidden;
@@ -78,35 +77,13 @@ input {
   padding: 28px;
 }
 
-.app-backdrop,
-.login-shell::before {
+.app-backdrop {
   position: absolute;
   inset: 0;
   background:
     linear-gradient(135deg, rgba(245, 191, 31, 0.12), transparent 34%),
     radial-gradient(circle at bottom right, rgba(255, 255, 255, 0.08), transparent 24%);
   pointer-events: none;
-}
-
-.login-shell {
-  display: grid;
-  place-items: center;
-  padding: 24px;
-}
-
-.login-card {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  gap: 28px;
-  width: min(100%, 980px);
-  padding: 36px;
-  border: 1px solid var(--line);
-  border-radius: 32px;
-  background:
-    linear-gradient(145deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)),
-    var(--panel);
-  box-shadow: var(--shadow);
 }
 
 .brand-chip {
@@ -128,7 +105,6 @@ input {
   background: rgba(245, 191, 31, 0.12);
 }
 
-.login-card__eyebrow,
 .hero__eyebrow,
 .panel-heading__eyebrow,
 .detail-panel__eyebrow,
@@ -141,7 +117,6 @@ input {
   font-weight: 800;
 }
 
-.login-card h1,
 .hero h1 {
   margin: 12px 0;
   max-width: 12ch;
@@ -152,7 +127,6 @@ input {
   text-transform: uppercase;
 }
 
-.login-card__copy,
 .hero__body,
 .hero__callout p,
 .panel-heading span,
@@ -161,18 +135,6 @@ input {
   color: var(--muted);
 }
 
-.login-form {
-  display: grid;
-  gap: 14px;
-  width: min(100%, 420px);
-}
-
-.login-form label {
-  font-size: 0.86rem;
-  color: var(--muted);
-}
-
-.login-form input,
 .quote-grid input {
   width: 100%;
   min-height: 56px;
@@ -195,7 +157,6 @@ input {
   margin-top: 0.25rem;
 }
 
-.login-form input:focus,
 .quote-grid input:focus {
   outline: none;
   border-color: rgba(245, 191, 31, 0.72);
@@ -207,7 +168,6 @@ input {
   outline: 2px solid #b42318;
 }
 
-.login-form button,
 .button {
   min-height: 56px;
   border: 0;
@@ -216,24 +176,16 @@ input {
   transition: transform 180ms ease, box-shadow 180ms ease, background 180ms ease;
 }
 
-.login-form button:hover,
 .button:hover,
 .job-card:hover {
   transform: translateY(-2px);
 }
 
-.login-form button,
 .button--primary {
   background: linear-gradient(135deg, var(--gold-strong), #e7ab05);
   color: #080808;
   font-weight: 800;
   box-shadow: 0 12px 30px rgba(245, 191, 31, 0.28);
-}
-
-.login-form__error {
-  margin: -2px 0 0;
-  color: #ff857e;
-  font-size: 0.9rem;
 }
 
 .hero {
@@ -887,22 +839,19 @@ input {
 }
 
 @media (max-width: 720px) {
-  .app-shell,
-  .login-shell {
+  .app-shell {
     padding: 16px;
   }
 
   .hero,
   .hero-header,
   .detail-panel,
-  .list-panel,
-  .login-card {
+  .list-panel {
     padding: 18px;
     border-radius: 24px;
   }
 
-  .hero h1,
-  .login-card h1 {
+  .hero h1 {
     font-size: clamp(2.8rem, 18vw, 4.8rem);
   }
 

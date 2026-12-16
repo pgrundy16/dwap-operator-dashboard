@@ -6,6 +6,17 @@ Before editing, capture the accepted flows using .2 fixtures. Preserve authentic
 
 **Ownership** · .0 owns presentation, accessible markup, focus, responsive behavior and reusable controls. Keep existing handlers and state contracts. Hand off the component interfaces and interaction tests to .6 before it edits shared files. .6 owns orchestration, hooks, effects and state lifetimes behind those interfaces. Reuse .0 components and parity tests. Coordinate any callback change in one owning package. [Acceptance](ACCEPTANCE.md) governs both exits.
 
+### Increment 1 · Login and session check (December 16, 2026)
+
+Scope is `LoginGate` only. The workspace redesign waits for operator review of this screen.
+
+- **Layout.** At 860px and wider, a split glass card: gold brand side with mark and purpose statement, lighter charcoal sign-in side. Below 860px, one card on the sign-in surface with mark and name. Dark textured page in both.
+- **Interaction.** Show/hide password (hidden again on submit), pending state that ignores repeat submits, focus returned to the field after failure, and the same shell for the session check. Reduced motion and reduced transparency are honoured.
+- **Contract unchanged.** `onUnlock(value)` receives the untrimmed field value, including empty. Session, expiry, demo bypass and `/api/session` are untouched. The screen says "password"; it displays the gateway's `Incorrect passphrase.` as `Incorrect password.` and shows every other message verbatim.
+- **Interfaces for .6.** `LoginGate({ onUnlock, errorMessage, isCheckingSession })`, where `onUnlock` returns a promise that settles after App has set the result. `BrandMark({ className })` is presentational. Styles are in `LoginGate.css`.
+- **Evidence.** `tests/login-gate.test.js` (field semantics, messages, client request) passed against the previous screen and the new one. Local suite 175/175 and the dashboard build passed. A local Chromium-based smoke used the real `api/session.js` with synthetic values and stubbed jobs: empty and wrong password, keyboard-only reveal and submit, one POST for repeated submits, long bilingual error at 320px, session check, sign-in, reload and sign-out, and layouts at 320, 375, 768, 844, 860, 1024 and 1440px.
+- **Pending.** Firefox and WebKit, real devices, screen reader, an automated browser suite (.2) and an isolated deployed sign-in (M03).
+
 ## M6.5.6 · React architecture and custom hooks
 
 Original §4.8. Design only, December 11, 2026. Application 80cdb7d, planning base fcc2db9. Implementation SHA, local results and deployed evidence pending. Start after reconciliation, [.2 harness](TEST-INFRA.md) and [.3/.4 contracts](VALIDATION.md). Preserve the existing workflow during extraction. Integrate the later [.7 identity](IDENTITY.md) and [.9 recovery](RELIABILITY.md) contracts as they become available.

@@ -553,7 +553,7 @@ export default function App() {
   }
 
   if (isCheckingSession) {
-    return <main className="login-shell"><section className="login-card">Checking session…</section></main>;
+    return <LoginGate isCheckingSession />;
   }
 
   if (!isUnlocked) {
