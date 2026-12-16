@@ -1,16 +1,16 @@
 # DWAP Dashboard handoff
 
-## M6 release approval · December 16, 2026
+## M6 release closeout · December 16, 2026
 
-The operator confirms that all M6 acceptance batches and the previously open merge-gate items are complete, including the final isolated deployment/source checks, linked-payment webhook readback, unsupported Sandbox dispositions, and final DST/Calendar and UI acceptance. This confirmation supersedes the older HOLD and pending-check notes below. Sensitive deployment identifiers and private provider records remain with the operator.
+M6 acceptance batches 0–6 are complete by operator confirmation, and M6 is merged into `main` at `1b47ab26c020f5669634d4d5d04144ccf5c4cf81`. This two-parent merge retains main's custom booking contact fields and the M6 validation and literal-write safeguards. The operator confirms the previously open merge-gate evidence is complete. Sensitive deployment and provider identifiers remain in the operator's private records.
 
-The release source is on `codex/m6-square-billing` at `ee61175b8210bbcf487326a5553bf4ac84769d82`. The local Node suite passed **172/172**, and both production builds and `git diff --check` passed. The M6 booking intake fixture retains main's custom booking contact fields alongside M6 validation and literal-write safeguards. M4 and M5 are accepted; M6.5 remains separate.
+The final local regression passed **172/172**; both production builds and `git diff --check` passed. The accepted M4, M5 and M6 remote branches have been deleted. The M6.5 branch remains separate. No production deployment was performed.
 
-**Next step.** Merge M6 into `main`, verify the resulting tree retains the custom contact fields and all M6 safeguards, then remove the completed M4, M5 and M6 branch refs. No production deployment is part of this merge.
+**Next step.** Bring M6.5 up to date with `main` and proceed with its approved hardening plan.
 
-## Historical pre-sign-off checkpoint · December 16, 2026
+## Superseded pre-sign-off checkpoint · December 16, 2026
 
-**HOLD at operator approval.** The M6 working tree on `codex/m6-square-billing` contains the Batch 4–5 recovery changes and the Batch 6 corrections. Node regression **172/172**, both production builds, source and manifest syntax, and whitespace checks passed. Batch 6 rejects stale or mismatched reloads after financial, communication and closure actions, prevents opening a draft when approved contact or content has changed, and safely acknowledges explicitly unlinked Square refunds without associating them. The operator reported completion of the private credential review and approved the manual-send policy. Prior deployed results retain their original scope. Git could not write the repository index, so the verified changes remain unstaged and there is no new candidate commit SHA.
+At that checkpoint, the release was held pending operator approval. The M6 working tree on `codex/m6-square-billing` contains the Batch 4–5 recovery changes and the Batch 6 corrections. Node regression **172/172**, both production builds, source and manifest syntax, and whitespace checks passed. Batch 6 rejects stale or mismatched reloads after financial, communication and closure actions, prevents opening a draft when approved contact or content has changed, and safely acknowledges explicitly unlinked Square refunds without associating them. The operator reported completion of the private credential review and approved the manual-send policy. Prior deployed results retain their original scope. Git could not write the repository index, so the verified changes remain unstaged and there is no new candidate commit SHA.
 
 **Next step** Use the [targeted sign-off](m6-manual-acceptance.md#merge-gate). Record the exact candidate and both isolated deployment pairs, confirm linked Square evidence and the two previously failed observations (M6-D and French subject), and resolve or explicitly accept the remaining limitations in the [ledger](m6-acceptance-ledger.md). M6.5 frontend work includes the Batch 6 responsive and accessibility findings. The cash and unlinked-refund resolution workflow is tracked in M9. Time Ticket integration is out of M6 scope.
 
