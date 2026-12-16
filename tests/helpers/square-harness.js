@@ -53,13 +53,21 @@ export function harness() {
       assert.equal(mode, "FULL"); state.requiredScopes = Array.from(scopes);
       if (state.authorizationRequired) throw Error("Synthetic Google consent prompt");
     } },
-    Utilities: { DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" }, computeDigest: (_algorithm, value) => Array.from(createHash("sha256").update(value).digest()), formatDate: (date, timeZone) => {
+    Utilities: { DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" },
+      base64EncodeWebSafe: value => Buffer.from(value).toString("base64url"), getUuid: () => "synthetic-message",
+      computeDigest: (_algorithm, value) => Array.from(createHash("sha256").update(value).digest()), formatDate: (date, timeZone) => {
       const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date).map(({ type, value }) => [type, value]));
       return `${parts.year}-${parts.month}-${parts.day}`;
     } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: name => properties[name] || null }) },
     SpreadsheetApp: { openById: () => ({ getSheetByName: name => sheets[name], getSpreadsheetTimeZone: () => "America/Toronto" }), flush() {} },
-    LockService: { getScriptLock: () => ({ waitLock() { state.acquired++; }, releaseLock() { state.released++; } }) },
+    LockService: { getScriptLock: () => ({
+      waitLock() {
+        if (state.acquired !== state.released) throw Error("Simulated lock timeout");
+        state.acquired++;
+      },
+      releaseLock() { assert.equal(state.acquired, state.released + 1); state.released++; },
+    }) },
     UrlFetchApp: { fetch(url, options) {
       assert.equal(state.acquired, state.released + 1);
       state.calls.push({ url, options });

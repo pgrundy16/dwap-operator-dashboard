@@ -300,14 +300,15 @@ test("intake writes literal customer fields, typed coordinates and an isolated l
   });
   vm.runInContext(source, script);
   const payload = { testToken: "synthetic", serviceType: "junk", preferred: { date: "2026-12-15", time: "10:00" },
-    contact: { fullName: "Sample Test", email: "sample@example.com", phone: "+15550100" },
+    contact: { fullName: "Synthetic Intake Contact", email: "intake@example.invalid", phone: "+15145550123" },
     addresses: { pickup: { formattedAddress: "=1+2", placeId: "sample", lat: 45, lng: -73 } },
     additionalNotes: "=2+3\nRequest ID: OTHER" };
   const submit = () => script.doPost({ postData: { contents: JSON.stringify(payload) } });
   assert.equal(submit().ok, true);
   assert.equal(locked, false);
   assert.deepEqual(formulas, []);
-  for (const [column, expected] of [[2, "2026-12-15"], [3, "10:00"], [8, "+15550100"],
+  for (const [column, expected] of [[2, "2026-12-15"], [3, "10:00"], [7, payload.contact.fullName],
+    [8, payload.contact.phone], [9, payload.contact.email],
     [10, "=1+2"], [13, -73], [22, payload.additionalNotes]]) {
     const cell = sheet.getRange(2, column);
     assert.equal(cell.getValues()[0][0], expected);

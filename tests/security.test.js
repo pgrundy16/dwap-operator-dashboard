@@ -489,6 +489,13 @@ test("gateway exposes actionable calendar rollback errors but masks private upst
   assert.equal(scheduleError.code, 409);
   assert.match(scheduleError.body.error, /did not preserve/);
 
+  const dstGap = await invoke("Calendar time does not exist in Toronto time (DST gap or invalid date).");
+  assert.equal(dstGap.code, 400);
+  assert.match(dstGap.body.error, /DST gap/);
+  const dstOverlap = await invoke("Calendar time is ambiguous in Toronto time (DST repeated hour).");
+  assert.equal(dstOverlap.code, 409);
+  assert.match(dstOverlap.body.error, /DST repeated hour/);
+
   const conflict = await invoke("Square deposit observations conflict. Reconcile manually.");
   assert.equal(conflict.code, 409);
   assert.match(conflict.body.error, /Reconcile manually/);
@@ -541,12 +548,28 @@ test("customer contact actions produce safe mobile tel and mailto links", () => 
   assert.equal(emailHref(""), null);
 });
 
+test("an empty workbook returns a successful empty booking list and zero metrics", async () => {
+  const { sheets, request, state } = harness();
+  sheets.Sheet1.cells.length = 1;
+  sheets.Jobs.cells.length = 1;
+  const result = request({ action: "listJobs", requestId: undefined, paymentId: undefined });
+  assert.deepEqual(result, { ok: true, jobs: [], identityIssueCount: 0 });
+  globalThis.fetch = async () => Response.json(result);
+  const parsed = await fetchJobs();
+  assert.deepEqual(parsed, { jobs: [], rejectedCount: 0, identityIssueCount: 0 });
+  assert.deepEqual(calculateJobMetrics(parsed.jobs), {
+    pending: 0, confirmedToday: 0, balanceOpen: 0, revenueCompleted: 0, lost: 0, cancelled: 0,
+  });
+  assert.equal(state.calls.length, 0);
+});
+
 test("dashboard metrics account for operator-marked balance collection and Toronto date", () => {
   const jobs = [
     { status: "NEW", balanceDue: 20, quoteTotal: 30 },
     { status: "CONFIRMED", preferredDate: "2026-11-02", balanceDue: 100, quoteTotal: 200 },
     { status: "DONE", balanceDue: 50, balanceCollected: true, quoteTotal: 300 },
-    { status: "DONE", balanceDue: 40, balanceCollected: false, quoteTotal: 400 },
+    { status: "DONE", balanceDue: 40, balanceCollected: false, quoteTotal: 400,
+      squareBilling: { cardPaidCents: 35000, refundedCents: 5000, outstandingCents: 5000 } },
     { status: "LOST", balanceDue: 200, quoteTotal: 200 },
     { status: "CANCELLED", balanceDue: 500, quoteTotal: 500 },
   ];

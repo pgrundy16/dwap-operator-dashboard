@@ -49,3 +49,22 @@ test("pending terminal UI disables prohibited controls and keeps linked evidence
     assert.equal(messageFor(job, kind, "en").subject, `DWAP — ${english}`);
   }
 });
+
+test("synthetic demo booking detail renders no enabled mutations or live provider links", async (t) => {
+  const vite = await createServer({ server: { middlewareMode: true, ws: false } });
+  t.after(() => vite.close());
+  const { JobDetail } = await vite.ssrLoadModule("/src/components/JobDetail.jsx");
+  const { demoJobs } = await vite.ssrLoadModule("/src/lib/demoJobs.js");
+  const quoteDraft = { preferredDate: "", preferredTime: "", estimatedTimeHours: "", actualDurationHours: "",
+    operatorNotes: "", balanceCollected: false, quoteTotal: "", depositAmount: "", balanceDue: "", depositLink: "" };
+  for (const job of demoJobs) {
+    assert.match(job.requestId, /^demo-request-/);
+    assert.match(job.email, /@example\.invalid$/);
+    const html = renderToStaticMarkup(createElement(JobDetail, { job, quoteDraft, isReadOnly: true }));
+    assert.ok(html.includes(job.customerName));
+    assert.ok(!html.includes("/pay-invoice/"));
+    const buttons = [...html.matchAll(/<button\b([^>]*)>/g)];
+    assert.ok(buttons.length > 0);
+    for (const [, attributes] of buttons) assert.match(attributes, /\bdisabled=""/);
+  }
+});
