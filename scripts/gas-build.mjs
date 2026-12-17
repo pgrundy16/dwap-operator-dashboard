@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -16,8 +16,14 @@ function standalone() {
   return "var DashboardContracts = (function () {\n" + body + "return { " + names.join(", ") + " };\n})();\n";
 }
 
+// The deployable dashboard Script inventory. Add a file here when adding it under apps-script/. The operator copies exactly this set.
+export const DASHBOARD_SCRIPT_FILES = [
+  "Auth.gs", "Billing.gs", "BookingRepository.gs", "CalendarService.gs", "CommunicationService.gs", "Config.gs", "JobLifecycle.gs",
+  "JobRepository.gs", "PaymentService.gs", "Router.gs", "SquareService.gs", "Time.gs", "Validation.gs",
+];
+
 export function gasFiles() {
-  const files = ["Billing.gs", "Code.gs", "appsscript.json"];
+  const files = [...DASHBOARD_SCRIPT_FILES, "appsscript.json"].sort();
   assert.deepEqual(readdirSync("apps-script").filter(name => /\.(gs|json)$/.test(name)).sort(), files);
   return { ...Object.fromEntries(files.map(name => [name, readFileSync("apps-script/" + name, "utf8")])), "Contracts.gs": standalone() };
 }
@@ -25,6 +31,7 @@ export function gasFiles() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = gasFiles();
   assert.deepEqual(files, gasFiles());
+  rmSync("outputs/gas", { recursive: true, force: true });
   mkdirSync("outputs/gas", { recursive: true });
   const sums = [];
   for (const [name, content] of Object.entries(files)) {

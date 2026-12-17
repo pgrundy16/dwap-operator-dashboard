@@ -14,7 +14,7 @@ test("deployment inventory and public handlers in both load orders " + digest, (
     vm.runInContext(dashboardSource(order), context);
     for (const key of ["doGet", "doPost", "handleSquareWebhook_", "handleBilling_"]) assert.equal(typeof context[key], "function");
   }
-  assert.throws(() => dashboardSource([["Code.gs", inventory["Code.gs"]]]));
+  assert.throws(() => dashboardSource([["Router.gs", inventory["Router.gs"]]]));
   assert.throws(() => dashboardSource([...entries, ["Duplicate.gs", "function doPost() {}"]]), /Duplicate/);
 });
 
