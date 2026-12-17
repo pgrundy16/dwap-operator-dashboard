@@ -5,5 +5,5 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx"
   },
-  "include": ["src/lib/api.js", "src/lib/contactLinks.js", "src/lib/formatters.js", "src/lib/jobMetrics.js", "src/lib/demoJobs.js"]
+  "include": ["src/lib/actionRecovery.js", "src/lib/dayStrip.js", "src/lib/api.js", "src/lib/contactLinks.js", "src/lib/formatters.js", "src/lib/jobMetrics.js", "src/lib/demoJobs.js"]
 }
