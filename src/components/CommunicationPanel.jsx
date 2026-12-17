@@ -62,6 +62,10 @@ export const CommunicationPanel = memo(function CommunicationPanel({ job, isSavi
   // A draft must never print "Not set" to a customer: say what is missing and stop.
   const missing = { QUOTE_DEPOSIT: [!has(job.quoteTotal) && "the quote total", !has(job.depositAmount) && "the deposit amount"], COMPLETION_BALANCE: [!has(job.balanceDue) && "the balance"] }[kind]?.filter(Boolean) || [];
   const pending = job.terminalState?.pending;
+  // An approval covers exactly the text and recipient that were frozen. A later change to either voids it.
+  useEffect(() => {
+    if (approved && (approved.body !== preview.body || approved.subject !== preview.subject || approved.destination !== destination || approved.channel !== channel)) setApproved(null);
+  }, [approved, preview, destination, channel]);
   const canApprove = !pending && available && missing.length === 0 && Boolean(destination) && policyConfirmed && !isReadOnly && !isSaving;
   async function approve() {
     setLocalError("");
