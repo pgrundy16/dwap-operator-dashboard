@@ -50,15 +50,14 @@ jobs:
             export PATH="$(go env GOPATH)/bin:$PATH"
             npm run scan
             git diff "$BASE" "$HEAD_SHA" | gitleaks stdin --redact=100 --no-banner
-            npm install --prefix qa --ignore-scripts --package-lock-only --no-audit
             npm run audit:locks
           fi
       - shell: bash
         run: |
           case "$SUITE" in
-            quality) npm install --prefix qa --ignore-scripts && npm run lint && npm run format:check && npm run typecheck && npm run check:gas ;;
+            quality) npm ci --prefix qa --ignore-scripts && npm run lint && npm run format:check && npm run typecheck && npm run check:gas ;;
             contracts) npm test && npm run test:contracts ;;
-            ui) npm install --prefix qa --ignore-scripts && npm run test:ui && npm run test:hooks ;;
+            ui) npm ci --prefix qa --ignore-scripts && npm run test:ui && npm run test:hooks ;;
             security) git diff --exit-code -- package-lock.json test-fixtures/booking-site/package-lock.json ;;
             *) exit 1 ;;
           esac
@@ -111,7 +110,7 @@ jobs:
       - env:
           ENGINE: ${{ matrix.engine }}
         run: |
-          npm install --prefix qa --ignore-scripts
+          npm ci --prefix qa --ignore-scripts
           qa/node_modules/.bin/playwright install --with-deps "$ENGINE"
           npm run test:e2e -- "$ENGINE"
   required:
