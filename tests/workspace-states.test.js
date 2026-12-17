@@ -44,6 +44,12 @@ test("the queue pages 1,000 synthetic records and keeps a deep selection reachab
   assert.match(initial, /960 remaining/);
   const deep = await render("QueueList", { jobs, selectedRequestId: "90" });
   assert.match(deep, /Record 90</);
+  assert.match(deep, /Show previous 40 bookings \(80 earlier\)/);
+  const last = await render("QueueList", { jobs, selectedRequestId: "999" });
+  assert.equal(last.match(/class="job-card /g)?.length, 40);
+  assert.match(last, /Record 999</);
+  assert.match(last, /960 earlier/);
+  assert.doesNotMatch(last, /remaining/);
   assert.doesNotMatch(deep, /Record 120</);
 });
 
