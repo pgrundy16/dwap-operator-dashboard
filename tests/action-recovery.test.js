@@ -100,3 +100,11 @@ test("refresh selects the same Request ID after a reorder despite identical disp
   assert.equal(selectBooking([{ ...b }, { ...a }], selected.requestId).requestId, "B");
   assert.equal(selectBooking([], "B"), undefined);
 });
+
+test("an explicit Jump target never resolves to an unrelated active row", () => {
+  const active = { requestId: "active", status: "NEW" };
+  const done = { requestId: "done", status: "DONE" };
+  assert.equal(selectBooking([active], done.requestId), undefined);
+  assert.equal(selectBooking([active, done], done.requestId), done);
+  assert.equal(selectBooking([active], ""), active);
+});

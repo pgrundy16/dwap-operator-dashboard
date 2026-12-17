@@ -176,9 +176,9 @@ export default function App() {
         setJobs(result.jobs);
         setMalformedCount(result.rejectedCount);
         setIdentityIssueCount(result.identityIssueCount);
-        setSelectedRequestId((current) =>
-          selectBooking(result.jobs, current)?.requestId || "",
-        );
+        // Only an initial load may choose a default. Never replace a missing explicit target.
+        setSelectedRequestId((current) => current || result.jobs.filter((job) =>
+          !["LOST", "CANCELLED", "DONE"].includes(job.status)).sort(compareQueue)[0]?.requestId || "");
       } catch (error) {
         if (!isMounted) return;
         setDataError(error.message);
@@ -208,20 +208,21 @@ export default function App() {
     return jobs.filter(matches).sort(compareQueue);
   }, [jobs, statusFilter, quickFilter, conflicts]);
   const selectedJob = useMemo(
-    () => selectBooking(filteredJobs, selectedRequestId),
-    [filteredJobs, selectedRequestId],
+    () => selectedRequestId ? selectBooking(jobs, selectedRequestId) : undefined,
+    [jobs, selectedRequestId],
   );
 
   // A refreshed copy of the same booking is merged into the draft, never swapped in over it, so a failed save or a
   // background reload cannot discard what the operator typed. A different booking starts from its saved values.
   const draftBaseline = useRef({ requestId: "", draft: buildQuoteDraft(null) });
   useEffect(() => {
+    if (!selectedJob && selectedRequestId) return; // Keep a missing row’s draft for recovery.
     const next = buildQuoteDraft(selectedJob);
     const previous = draftBaseline.current;
     const requestId = selectedJob?.requestId || "";
     draftBaseline.current = { requestId, draft: next };
     setQuoteDraft((current) => (requestId && previous.requestId === requestId ? mergeDraft(previous.draft, next, current) : next));
-  }, [selectedJob]);
+  }, [selectedJob, selectedRequestId]);
 
   // Keep the selection across reloads within this tab and session only.
   useEffect(() => {
@@ -663,7 +664,7 @@ export default function App() {
   }, [filteredJobs, search]);
 
   const isDraftDirty = useMemo(() => {
-    const savedDraft = buildQuoteDraft(selectedJob);
+    const savedDraft = selectedJob ? buildQuoteDraft(selectedJob) : draftBaseline.current.draft;
     return Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]));
   }, [quoteDraft, selectedJob]);
 
@@ -671,29 +672,41 @@ export default function App() {
     withTransition(() => setIsFocused((focused) => !focused));
   }, []);
 
-  // A finished job is not in the Active list, so widen the list before selecting it.
-  function selectFromStrip(job) {
-    if (!filteredJobs.some((item) => item.requestId === job.requestId)) setStatusFilter("all");
-    selectJob(job.requestId);
-  }
+  const allowDiscard = useStableCallback(async () => !isDraftDirty || confirm({
+    title: "Discard unsaved booking edits?",
+    question: "Cancel to keep editing this booking.",
+    details: [["Request ID", selectedRequestId]],
+    will: ["Discard the changes you have not saved"],
+    willNot: ["Change the saved booking"],
+    confirmLabel: "Discard edits",
+  }));
 
-  function handleDemoReset() {
+  async function handleDemoReset() {
+    if (isSaving || !await allowDiscard()) return;
     resetDemo();
     setActionError("");
     setStatusFilter("active");
-    setQuickFilter("");
+    setSearch("");
     setSelectedRequestId("");
+    setMobileView("list");
     setReloadKey((key) => key + 1);
   }
 
-  const selectJob = useCallback((requestId) => {
-    withTransition(() => setSelectedRequestId(requestId));
-    // On phones the booking replaces the queue; the back control returns to it.
-    if (window.matchMedia("(max-width: 720px)").matches) {
+  const selectJob = useStableCallback(async (requestId, destination = "operations") => {
+    if (!requestId || isSaving || isLoading || dataError || !selectBooking(jobs, requestId)) return false;
+    if (requestId !== selectedRequestId && !await allowDiscard()) return false;
+    if (!filteredJobs.some((job) => job.requestId === requestId)) setStatusFilter("all");
+    if (!visibleJobs.some((job) => job.requestId === requestId)) setSearch("");
+    setSelectedRequestId(requestId);
+    setViewRaw(destination);
+    if (destination === "operations" && window.matchMedia("(max-width: 720px)").matches) {
       setMobileView("detail");
       window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
     }
-  }, []);
+    return true;
+  });
+
+  function selectFromStrip(job) { return selectJob(job.requestId); }
 
   // Shortcuts only navigate. Nothing that writes is bound to a key.
   useEffect(() => {
@@ -710,10 +723,10 @@ export default function App() {
       else if (key === "f" && selectedJob) toggleFocus();
       else if (key === "/" && !isFocused) searchRef.current?.focus();
       else if (/^[1-9]$/.test(key) && Number(key) <= JOB_TABS.length) setActiveTab(JOB_TABS[Number(key) - 1][0]);
-      else if ((key === "j" || key === "k") && visibleJobs.length && !isDraftDirty && !isSaving) {
+      else if ((key === "j" || key === "k") && viewRef.current === "operations" && visibleJobs.length && !isDraftDirty && !isSaving) {
         const index = visibleJobs.findIndex((job) => job.requestId === selectedJob?.requestId);
         const next = visibleJobs[Math.min(Math.max(index + (key === "j" ? 1 : -1), 0), visibleJobs.length - 1)];
-        withTransition(() => setSelectedRequestId(next.requestId));
+        if (next) selectJob(next.requestId);
       } else return;
       event.preventDefault();
     }
@@ -726,10 +739,10 @@ export default function App() {
 
   // Actions the palette offers beyond jumping. They navigate or reload; none of them writes a record.
   const paletteCommands = useMemo(() => [
-    { id: "refresh", label: "Refresh jobs", hint: "R", run: () => setReloadKey((key) => key + 1) },
+    { id: "refresh", label: "Refresh jobs", hint: "R", run: () => { if (!isSaving && !isLoading) setReloadKey((key) => key + 1); } },
     ...(selectedJob ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
     { id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) },
-  ], [selectedJob, isFocused, toggleFocus]);
+  ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading]);
 
   const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: "smooth" }), []);
   // Workspaces: the dock switches the whole page. ?view= lets a link open one directly.
@@ -764,13 +777,7 @@ export default function App() {
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("keydown", onKey); window.clearTimeout(timer); };
   }, [isUnlocked, shortcutsOn, setView]);
-  // Opens a booking in the Operations workspace from any other page.
-  const openInOperations = useCallback((requestId) => {
-    setStatusFilterRaw("all"); setQuickFilter("");
-    setSelectedRequestId(requestId); setViewRaw("operations");
-    if (window.matchMedia("(max-width: 720px)").matches) setMobileView("detail");
-    window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-  }, []);
+  const openInOperations = selectJob;
 
   // Stable identities keep the memoised booking panels from re-rendering on every keystroke.
   const stable = {
@@ -811,12 +818,20 @@ export default function App() {
         : "Jobs loaded";
   const monthName = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", month: "long" }).format(new Date());
   const showDetail = Boolean(selectedJob) && !isLoading && !dataError;
-  const focused = isFocused && showDetail;
+  const focused = isFocused && showDetail && visibleJobs.includes(selectedJob);
   const saveState = feedback.requestId === selectedJob?.requestId ? feedback.state : "idle";
 
   const query = search.trim();
   const hiddenBySearch = view === "operations" && Boolean(query) && Boolean(selectedJob) && !visibleJobs.some((job) => job.requestId === selectedJob.requestId);
-  const detailEl = hiddenBySearch ? (
+  const selectionUnavailable = selectedRequestId && !selectedJob && !isLoading && !dataError;
+  const hiddenByFilter = view === "operations" && showDetail && !filteredJobs.includes(selectedJob);
+  const detailEl = selectionUnavailable || hiddenByFilter ? (
+    <section className="detail-panel detail-panel--hidden" aria-label="Selected booking">
+      <p role="status">{selectionUnavailable ? "This booking is unavailable. Refresh or select another booking." : "Your current filter hides the selected booking. Pick another booking or show all."}</p>
+      {hiddenByFilter && <button type="button" className="button button--secondary" onClick={() => { setStatusFilter("all"); setSearch(""); }}>Show all bookings</button>}
+      <button type="button" className="button button--ghost" onClick={() => setMobileView("list")}>Back to bookings</button>
+    </section>
+  ) : hiddenBySearch ? (
     <section className="detail-panel detail-panel--hidden" aria-label="Selected booking">
       <p role="status"><strong>{visibleJobs.length ? "Pick a booking from the list." : "No booking matches your search."}</strong> The booking you had open is hidden by the search for "{query}", so its actions are not shown.</p>
       <button type="button" className="button button--secondary" onClick={() => setSearch("")}>Clear search</button>
@@ -866,7 +881,7 @@ export default function App() {
         monthRevenue={todayStats.monthRevenue}
         monthCompleted={todayStats.monthCompleted}
         onRefresh={() => setReloadKey((key) => key + 1)}
-        isRefreshDisabled={isLoading}
+        isRefreshDisabled={isLoading || isSaving}
         onSignOut={isDemoMode ? null : handleLogout}
         shortcutsOn={shortcutsOn}
         onToggleShortcuts={() => setShortcutsOn((on) => !on)}
@@ -908,7 +923,7 @@ export default function App() {
       {view === "week" ? <WeekPage jobs={jobs} onOpenJob={openInOperations} isLoading={isLoading} /> : null}
       {view === "dispatch" ? <DispatchPage jobs={jobs} onOpenJob={openInOperations} isLoading={isLoading} /> : null}
       {view === "finances" ? <FinancesPage jobs={jobs} onOpenJob={openInOperations} isLoading={isLoading} isDemo={isDemoMode} /> : null}
-      {view === "pipeline" ? <PipelinePage jobs={jobs} selectedRequestId={selectedJob?.requestId} onSelect={(id) => { setStatusFilterRaw("all"); setQuickFilter(""); setSelectedRequestId(id); }} detail={detailEl} onOpenJob={openInOperations} isLoading={isLoading} dataError={dataError} /> : null}
+      {view === "pipeline" ? <PipelinePage jobs={jobs} selectedRequestId={selectedJob?.requestId} onSelect={(id) => selectJob(id, "pipeline")} detail={detailEl} onOpenJob={openInOperations} isLoading={isLoading} dataError={dataError} /> : null}
       </Suspense>
       </PageBoundary>
 

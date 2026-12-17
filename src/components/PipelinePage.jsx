@@ -53,12 +53,12 @@ export function PipelinePage({ jobs, selectedRequestId, onSelect, detail, onOpen
   const total = lanes.reduce((t, l) => t + l.list.length, 0);
   const closeRef = useRef(null);
   const openedFrom = useRef(null);
-  const pick = (id) => { openedFrom.current = id; onSelect(id); setOpen(true); };
+  const pick = async (id) => { if (await onSelect(id)) { openedFrom.current = id; setOpen(true); } };
   const wasOpen = useRef(false);
   useEffect(() => {
     // Opening moves focus into the drawer; closing returns it to the card that opened it.
     if (open && !wasOpen.current) closeRef.current?.focus({ preventScroll: true });
-    if (!open && wasOpen.current && openedFrom.current) document.querySelector(`.pipe-card[data-id="${openedFrom.current}"]`)?.focus({ preventScroll: true });
+    if (!open && wasOpen.current && openedFrom.current) document.querySelector(`.pipe-card[data-id="${CSS.escape(openedFrom.current)}"]`)?.focus({ preventScroll: true });
     wasOpen.current = open;
   }, [open]);
   useEffect(() => {

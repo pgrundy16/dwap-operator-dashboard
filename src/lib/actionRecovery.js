@@ -1,5 +1,5 @@
 export function selectBooking(jobs, requestId) {
-  return jobs.find(job => job.requestId === requestId) || jobs[0];
+  return requestId ? jobs.find(job => job.requestId === requestId) : jobs[0];
 }
 
 export function matchesExpectedFields(job, expectedFields) {
