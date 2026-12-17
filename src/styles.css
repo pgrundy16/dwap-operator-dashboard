@@ -758,6 +758,11 @@ button.conflict-flag { cursor: pointer; text-decoration: underline; text-underli
 /* One identity across the two mobile screens. Hidden panels take no snapshot. */
 @media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
   .dashboard-grid[data-mobile="detail"] .detail-panel__who h2 { view-transition-name: booking-name; }
+  /* Keep the fixed dock above both page snapshots, even when the page scrolls to the top. */
+  .dock--float { view-transition-name: mobile-dock; }
+  ::view-transition-group(mobile-dock) { z-index: 2; animation: none; }
+  ::view-transition-old(mobile-dock) { display: none; }
+  ::view-transition-new(mobile-dock) { animation: none; mix-blend-mode: normal; }
   ::view-transition-old(booking-name) { display: none; }
   ::view-transition-new(booking-name) { animation: none; background: var(--surface); mix-blend-mode: normal; }
   ::view-transition-group(booking-name) { animation-timing-function: var(--ease-out); z-index: 1; }
