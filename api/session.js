@@ -1,3 +1,4 @@
+// @ts-check
 import { clearSession, noStore, sameOrigin, sessionExpiresAt, setSession, validPassphrase } from "../server/auth.js";
 
 import { readJson } from "../server/json.js";
@@ -5,6 +6,7 @@ import { object } from "../contracts/scalars.js";
 
 export const config = { api: { bodyParser: false } };
 
+/** @param {import("../server/http.js").Request} req @param {import("../server/http.js").Response} res */
 export default async function handler(req, res) {
   noStore(res);
 

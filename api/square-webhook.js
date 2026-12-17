@@ -1,3 +1,5 @@
+// @ts-check
+import { object } from "../contracts/scalars.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { noStore } from "../server/auth.js";
 import { dispatchScript, validAppsScriptUrl } from "../server/appsScript.js";
@@ -11,7 +13,9 @@ const EVENTS = new Set([
   "payment.created", "payment.updated", "refund.created", "refund.updated",
 ]);
 
+/** @param {unknown} value */
 function notificationUrl(value) {
+  if (typeof value !== "string") return null;
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.username || url.password || url.hash || url.pathname !== "/api/square-webhook") return null;
@@ -22,6 +26,7 @@ function notificationUrl(value) {
   } catch { return null; }
 }
 
+/** @param {import("../server/http.js").Request} req @param {import("../server/http.js").Response} res */
 export default async function handler(req, res) {
   noStore(res);
   if (req.method !== "POST") {
@@ -59,23 +64,25 @@ export default async function handler(req, res) {
   if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
     return res.status(403).json({ ok: false, error: "Invalid Square signature." });
   }
+  /** @type {unknown} */
   let event;
-  try { event = JSON.parse(raw.toString("utf8")); }
+  try { event = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)); }
   catch { return res.status(400).json({ ok: false, error: "Invalid JSON event." }); }
-  if (!event || typeof event !== "object" || Array.isArray(event) || event.merchant_id !== settings.merchantId || typeof event.event_id !== "string" || !ID.test(event.event_id)) {
+  if (!object(event) || event.merchant_id !== settings.merchantId || typeof event.event_id !== "string" || !ID.test(event.event_id)) {
     return res.status(403).json({ ok: false, error: "Square event was rejected." });
   }
   if (typeof event.type !== "string" || !/^[a-z][a-z0-9_.]{1,127}$/.test(event.type)) return res.status(400).json({ ok: false, error: "Invalid event type." });
   if (!EVENTS.has(event.type)) return res.status(200).json({ ok: true, ignored: true });
   const resourceType = event.type.split(".")[0];
   // Refund notifications name the object payment_refund; use the signed data ID.
-  const resourceId = event.data?.id;
+  const resourceId = object(event.data) ? event.data.id : null;
   if (typeof resourceId !== "string" || !ID.test(resourceId)) return res.status(400).json({ ok: false, error: "Invalid resource ID." });
   try {
     const result = await dispatchScript(settings.url, JSON.stringify({
       action: "squareWebhook", token: settings.token, eventId: event.event_id, resourceType, resourceId,
     }));
-    const processed = result?.processed === true && (result.duplicate === undefined || result.duplicate === true) && result.ignored === undefined;
+    if (!object(result)) throw Error("Invalid response");
+    const processed = result.processed === true && (result.duplicate === undefined || result.duplicate === true) && result.ignored === undefined;
     const ignored = result?.processed === false && result.ignored === "unlinkedRefund" && resourceType === "refund" && result.duplicate === undefined;
     if (result?.ok !== true || (!processed && !ignored)) throw Error("reconciliation");
     return res.status(200).json({ ok: true });

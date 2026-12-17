@@ -636,3 +636,14 @@ test("raw login and job streams reject forged fields, invalid UTF-8, wrong media
   }
   assert.equal(calls, 0);
 });
+
+test("a duplicate session cookie or trailing unsigned segment cannot authorize a read", async () => {
+  const login = response();
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  const valid = login.headers["set-cookie"].split(";")[0];
+  for (const cookie of [valid + ".", valid + "..extra", valid + "; " + valid]) {
+    const result = response();
+    await sessionHandler({ method: "GET", headers: { cookie } }, result);
+    assert.equal(result.body.authenticated, false);
+  }
+});

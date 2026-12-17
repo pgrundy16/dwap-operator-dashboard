@@ -1,3 +1,4 @@
+// @ts-check
 import { decodeList, decodeJob } from "../contracts/jobs.js";
 import { dispatchScript, validAppsScriptUrl } from "../server/appsScript.js";
 import { isAuthenticated, noStore, sameOrigin } from "../server/auth.js";
@@ -7,6 +8,7 @@ import { readJson } from "../server/json.js";
 
 export const config = { api: { bodyParser: false } };
 
+/** @param {import("../server/http.js").Request} req @param {import("../server/http.js").Response} res */
 export default async function handler(req, res) {
   noStore(res);
 
@@ -36,24 +38,25 @@ export default async function handler(req, res) {
   }
 
   let action = "listJobs";
+  /** @type {Record<string, unknown>} */
   let actionPayload = {};
   if (req.method === "POST") {
     const parsed = await readJson(req, 16384);
     if (parsed.status !== 200) return res.status(parsed.status).json({ ok: false, error: "Invalid JSON request or size." });
     const body = parsed.value;
-    if (!command(body) || (body.depositLink && !URL.canParse(body.depositLink))) {
+    if (!command(body) || ("depositLink" in body && body.depositLink && !URL.canParse(body.depositLink))) {
       return res.status(400).json({ ok: false, error: "Invalid booking action or fields." });
     }
     action = body.action;
     actionPayload = { ...body };
-    if (body.reasonNote) actionPayload.reasonNote = body.reasonNote.trim();
-    if (action === "sendDeposit") actionPayload.depositLink = body.depositLink || "";
+    if ("reasonNote" in body) actionPayload.reasonNote = body.reasonNote.trim();
+    if (body.action === "sendDeposit") actionPayload.depositLink = body.depositLink || "";
   }
 
   try {
     const data = await dispatchScript(config.url, JSON.stringify({ ...actionPayload, action, token: config.token }));
     if (!isPlainObject(data) || data.ok !== true) {
-      const message = typeof data?.error === "string" ? data.error : "";
+      const message = isPlainObject(data) && typeof data.error === "string" ? data.error : "";
       // Only return explicitly classified calendar errors; never echo arbitrary
       // upstream exceptions that might reveal spreadsheet or customer details.
       const calendarError = /^(?:Calendar (?:conflict:|requires |time is |event |has |synchronization )|Calendar for Jobs |Lead calendar |Lead event |Jobs event is saved|Jobs calendar event |Scheduled event |No calendar event |Cannot reschedule |Calendar updated but |Calendar or Sheet update failed|Booking edit failed and data rollback failed|Booking lifecycle update failed and rollback failed|Booking intake status rollback failed|Booking intake Request ID is missing or duplicated|Booking intake row was not found|Booking intake Sheet is missing|Duplicate Request ID in booking intake Sheet|The booking Sheet did not preserve|Booking Sheet schedule save failed)/.test(message)
