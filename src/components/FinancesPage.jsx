@@ -6,23 +6,15 @@ import { formatCurrency } from "../lib/formatters";
 import { activity, byService, capacity, margin, receivables, summarise, weeklyRevenue, CAPACITY_HOURS, HST } from "../lib/finance";
 import { addDays, dayTimeline, fmtDay, jobsByDate, torontoToday } from "../lib/schedule";
 
-const money = (v) => formatCurrency(Math.round(v));
+const money = formatCurrency;
 const compact = (v) => (v >= 1000 ? `$${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `$${Math.round(v)}`);
 
-function Spark({ values, tone = "green" }) {
-  const max = Math.max(...values, 1); const min = Math.min(...values);
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${26 - ((v - min) / Math.max(max - min, 1)) * 22}`).join(" ");
-  return <svg className={`spark spark--${tone}`} viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points={pts} /></svg>;
-}
-
-function Kpi({ label, value, format = money, note, tone, spark, delta, children }) {
+function Kpi({ label, value, format = money, note, tone }) {
   return (
     <article className={`kpi${tone ? ` kpi--${tone}` : ""}`}>
       <span className="kpi__label">{label}</span>
-      <strong className="kpi__value"><AnimatedNumber value={Math.round(value)} format={format} /></strong>
-      <span className="kpi__note">{note}{delta ? <em className={`delta delta--${delta > 0 ? "up" : "down"}`}>{delta > 0 ? "+" : ""}{delta}% (sample)</em> : null}</span>
-      {spark ? <Spark values={spark} tone={tone === "gold" ? "gold" : "green"} /> : null}
-      {children}
+      <strong className="kpi__value"><AnimatedNumber value={value} format={format} /></strong>
+      <span className="kpi__note">{note}</span>
     </article>
   );
 }
@@ -114,24 +106,43 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
   const mg = useMemo(() => margin(jobs, km), [jobs, km]);
   const forward = weekly.filter((w) => w.start >= weekly.find((x) => x.current).start);
   const funnelMax = Math.max(...s.funnel.map((f) => f[1]), 1);
-  const series = isDemo ? [2.4, 2.9, 2.6, 3.4, 3.1, 3.9] : null;
   const todayLabel = fmtDay(today, { weekday: "long", month: "long", day: "numeric" });
   return (
     <section className="page fin" aria-label="Finances">
       <h2 className="visually-hidden">Finances</h2>
       <p className="page-caption">As of {todayLabel}, in CAD.</p>
       <div className="kpis">
-        <Kpi label="Booked value" value={s.bookedValue} note="Confirmed and done" tone="green" spark={series?.map((v) => v + 0.5)} delta={isDemo ? 12 : 0} />
-        <Kpi label="Collected" value={s.collected} note="Deposits and balances in" tone="green" spark={series} delta={isDemo ? 8 : 0} />
-        <Kpi label="Owed" value={s.outstanding} note="Unpaid, on booked work" tone={s.outstanding ? "gold" : undefined} spark={series?.map((v) => 4.4 - v * 0.5)} />
+        <Kpi label="Booked value" value={s.bookedValue} note="Confirmed and done" tone="green" />
+        <Kpi label="Collected" value={s.collected} note="Confirmed and done only. Cancellations excluded." tone="green" />
+        <Kpi label="Owed" value={s.outstanding} note="Unpaid, on booked work" tone={s.outstanding ? "gold" : undefined} />
+      </div>
+      <details className="finance-extra">
+        <summary>Quotes and pipeline</summary>
+        <div className="kpis">
         <Kpi label="Deposits pending" value={s.depositsPending} note="Quotes waiting on a deposit" tone="blue" />
         <Kpi label="Open pipeline" value={s.pipelineValue} note="New and quoted, not yet booked" />
         <Kpi label="Average job" value={s.avgJob} note="Across quoted jobs" />
-      </div>
+        </div>
+      </details>
 
       <div className="fgrid">
-        <Card title="Revenue by week" wide flag={isDemo ? "Earlier weeks are sample" : undefined}>
+        <Card title="Revenue by week" wide flag={isDemo ? "Hatched bars are samples" : undefined}>
           <WeeklyChart data={weekly} />
+          <details className="finance-extra">
+            <summary>Weekly amounts in CAD</summary>
+            <div className="weekly-values" tabIndex={0} role="region" aria-label="Weekly revenue table">
+              <table>
+                <caption>Amounts by scheduled week</caption>
+                <thead><tr><th scope="col">Week of</th><th scope="col">Collected</th><th scope="col">Owed</th><th scope="col">Tentative</th></tr></thead>
+                <tbody>{weekly.map((week) => (
+                  <tr key={week.start}>
+                    <th scope="row">{week.start}{week.sample ? " (sample)" : ""}</th>
+                    <td>{money(week.collected)}</td><td>{money(week.outstanding)}</td><td>{money(week.tentative)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </details>
           <ul className="legend legend--chart">
             <li><i className="legend__swatch legend__swatch--collected" />Collected</li>
             <li><i className="legend__swatch legend__swatch--owed" />Owed</li>
@@ -184,14 +195,13 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
           <HBars rows={svc} />
         </Card>
 
-        <Card title="Payment activity" sub="Newest first" wide tall>
+        <Card title="Payment activity" sub="By customer. Payment dates are unavailable." wide tall>
           {feed.length ? (
             <ul className="activity">
               {feed.map((a) => (
                 <li key={a.id}><button type="button" onClick={() => onOpenJob(a.job.requestId)}>
                   <span className={`src src--${a.source}`}><Icon name={a.source === "square" ? "check" : "edit"} size={14} />{a.source === "square" ? "Square verified" : "Operator marked"}</span>
-                  <span className="activity__main"><strong>{a.job.customerName}</strong><span>{a.kind}</span></span>
-                  <span className="activity__when">{a.when && !Number.isNaN(new Date(a.when).getTime()) ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric" }).format(new Date(a.when)) : ""}</span>
+                  <span className="activity__main"><strong>{a.job.customerName}</strong><span>{a.kind}{a.excluded ? " · Cancelled, excluded from Collected" : ""}</span></span>
                   <span className="activity__amt">{formatCurrency(a.amount)}</span>
                 </button></li>
               ))}

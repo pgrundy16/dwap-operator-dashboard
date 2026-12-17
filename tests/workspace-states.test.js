@@ -46,3 +46,27 @@ test("the queue pages 1,000 synthetic records and keeps a deep selection reachab
   assert.match(deep, /Record 90</);
   assert.doesNotMatch(deep, /Record 120</);
 });
+
+test("each collected amount reconciles to included activity without invented payment dates", async () => {
+  const { activity, summarise, collected } = await import("../src/lib/finance.js");
+  const rows = activity(demoJobs);
+  assert.equal(rows.filter(row => !row.excluded).reduce((sum, row) => sum + row.amount, 0), summarise(demoJobs).collected);
+  assert.ok(rows.some(row => row.excluded && row.job.status === "CANCELLED"));
+  assert.ok(rows.every(row => !row.when));
+  const mixed = { status: "DONE", quoteTotal: 100, depositAmount: 30, balanceDue: 70, balanceCollected: true,
+    squareBilling: { intent: { quoteCents: 10000, depositCents: 3000 }, depositOutcome: "VERIFIED" } };
+  assert.equal(collected(mixed).source, "mixed");
+  const html = await render("FinancesPage", { jobs: demoJobs, isDemo: true });
+  assert.match(html, /Cancelled, excluded from Collected/);
+  assert.match(html, /Payment dates are unavailable/);
+  assert.match(html, /<table>.*<th scope="col">Tentative.*\(sample\)/);
+  assert.doesNotMatch(html, /Newest first|class="spark/);
+});
+
+test("dispatch makes estimated routing explicit and exposes one tab stop plus date input", async () => {
+  const html = await render("DispatchPage", { jobs: demoJobs });
+  assert.match(html, /Suggested order \(demo\)/);
+  assert.doesNotMatch(html, /Best route|shortest drive/);
+  assert.equal(html.match(/class="daypick__day" tabindex="0"/gi)?.length, 1);
+  assert.match(html, /type="date"/);
+});

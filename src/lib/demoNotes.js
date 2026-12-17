@@ -7,7 +7,7 @@ export const DEMO_NOTES = {
   },
   dispatch: {
     summary: "Stops, drive times, distances and the map are estimates from sample coordinates. Nothing here changes a booking.",
-    soon: ["Real addresses and live traffic", "Best route that respects customer time windows", "Sending a route to the crew"],
+    soon: ["Real addresses and live traffic", "Routing that respects customer time windows", "Sending a route to the crew"],
   },
   pipeline: { summary: "Every booking by stage, from the same records as Operations.", soon: [] },
   finances: {

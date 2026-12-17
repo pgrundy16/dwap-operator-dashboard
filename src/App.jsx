@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   completeJob,
   confirmBooking,
@@ -91,6 +91,10 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [shortcutsOn, setShortcutsOn] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // Workspaces: the dock switches the whole page. ?view= lets a link open one directly.
+  const [view, setViewRaw] = useState(() => { const v = new URLSearchParams(window.location.search).get("view"); return ["week", "dispatch", "operations", "pipeline", "finances"].includes(v) ? v : "operations"; });
+  const viewRef = useRef(view);
+  useEffect(() => { viewRef.current = view; }, [view]);
   const searchRef = useRef(null);
 
   useEffect(() => {
@@ -105,6 +109,13 @@ export default function App() {
 
   const lockDashboard = useCallback((message = "") => {
     setOutcome("");
+    setSearch("");
+    setPaletteOpen(false);
+    setMobileView("list");
+    setIsFocused(false);
+    setQuickFilter("");
+    setStatusFilterRaw("active");
+    setActiveTab("overview");
     setIsUnlocked(false);
     setSessionExpiresAt(null);
     setJobs([]);
@@ -214,7 +225,7 @@ export default function App() {
   // A refreshed copy of the same booking is merged into the draft, never swapped in over it, so a failed save or a
   // background reload cannot discard what the operator typed. A different booking starts from its saved values.
   const draftBaseline = useRef({ requestId: "", draft: buildQuoteDraft(null) });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!selectedJob && selectedRequestId) return; // Keep a missing row’s draft for recovery.
     const next = buildQuoteDraft(selectedJob);
     const previous = draftBaseline.current;
@@ -252,6 +263,7 @@ export default function App() {
   }
 
   async function handleLogout() {
+    if (isSaving || !await allowDiscard()) return;
     try {
       await logout();
       lockDashboard();
@@ -667,6 +679,16 @@ export default function App() {
     return Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]));
   }, [quoteDraft, selectedJob]);
 
+  useEffect(() => {
+    if (!isDraftDirty || !isUnlocked) return;
+    function warnBeforeLeaving(event) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [isDraftDirty, isUnlocked]);
+
   const toggleFocus = useCallback(() => {
     withTransition(() => setIsFocused((focused) => !focused));
   }, []);
@@ -694,6 +716,10 @@ export default function App() {
   const selectJob = useStableCallback(async (requestId, destination = "operations") => {
     if (!requestId || isSaving || isLoading || dataError || !selectBooking(jobs, requestId)) return false;
     if (requestId !== selectedRequestId && !await allowDiscard()) return false;
+    if (requestId !== selectedRequestId) {
+      setActionError("");
+      setOutcome("");
+    }
     if (!filteredJobs.some((job) => job.requestId === requestId)) setStatusFilter("all");
     if (!visibleJobs.some((job) => job.requestId === requestId)) setSearch("");
     setSelectedRequestId(requestId);
@@ -720,10 +746,11 @@ export default function App() {
       if (!shortcutsOn || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
       const key = event.key.toLowerCase();
       if (key === "r" && !isLoading && !isSaving) setReloadKey((value) => value + 1);
-      else if (key === "f" && selectedJob) toggleFocus();
+      else if (viewRef.current !== "operations") return;
+      else if (key === "f" && visibleJobs.includes(selectedJob)) toggleFocus();
       else if (key === "/" && !isFocused) searchRef.current?.focus();
       else if (/^[1-9]$/.test(key) && Number(key) <= JOB_TABS.length) setActiveTab(JOB_TABS[Number(key) - 1][0]);
-      else if ((key === "j" || key === "k") && viewRef.current === "operations" && visibleJobs.length && !isDraftDirty && !isSaving) {
+      else if ((key === "j" || key === "k") && visibleJobs.length && !isDraftDirty && !isSaving) {
         const index = visibleJobs.findIndex((job) => job.requestId === selectedJob?.requestId);
         const next = visibleJobs[Math.min(Math.max(index + (key === "j" ? 1 : -1), 0), visibleJobs.length - 1)];
         if (next) selectJob(next.requestId);
@@ -739,16 +766,12 @@ export default function App() {
 
   // Actions the palette offers beyond jumping. They navigate or reload; none of them writes a record.
   const paletteCommands = useMemo(() => [
-    { id: "refresh", label: "Refresh jobs", hint: "R", run: () => { if (!isSaving && !isLoading) setReloadKey((key) => key + 1); } },
-    ...(selectedJob ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
-    { id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) },
-  ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading]);
+    ...(!isSaving && !isLoading ? [{ id: "refresh", label: "Refresh jobs", hint: "R", run: () => setReloadKey((key) => key + 1) }] : []),
+    ...(view === "operations" && visibleJobs.includes(selectedJob) ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
+    ...(view === "operations" && !isFocused && mobileView === "list" ? [{ id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) }] : []),
+  ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading, view, visibleJobs, mobileView]);
 
   const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }), []);
-  // Workspaces: the dock switches the whole page. ?view= lets a link open one directly.
-  const [view, setViewRaw] = useState(() => { const v = new URLSearchParams(window.location.search).get("view"); return ["week", "dispatch", "operations", "pipeline", "finances"].includes(v) ? v : "operations"; });
-  const viewRef = useRef(view);
-  useEffect(() => { viewRef.current = view; }, [view]);
   const setView = useCallback((next) => {
     // Overdrive: moving between workspaces slides in the direction of the dock order (a view transition, off under reduced motion).
     const order = ["week", "dispatch", "operations", "pipeline", "finances"];

@@ -42,7 +42,7 @@
 .week__nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .week__range { min-width: 12ch; text-align: center; font-family: var(--mono); font-size: var(--text-sm); font-weight: 500; }
 .week__jump { display: flex; align-items: center; gap: var(--space-2); }
-.week__jump input { width: 150px; min-height: var(--target); padding: 0 8px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--text); font-family: var(--mono); }
+.week__jump input { width: 150px; min-height: var(--target); padding: 0 8px; border: 1px solid var(--field-border); background: var(--bg); color: var(--text); font-family: var(--mono); }
 .week__grid { display: grid; grid-template-columns: 52px repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--surface); }
 .week__axis-body { position: relative; }
 .week__axis-body span { position: absolute; right: 8px; translate: 0 -50%; color: var(--faint); font-family: var(--mono); font-size: var(--text-xs); }
@@ -150,7 +150,7 @@
 .daypick__day:hover { background: var(--hover-wash); }
 .daypick__day[aria-pressed="true"] { background: var(--gold-soft); box-shadow: var(--underline-active); color: var(--gold); }
 .daypick__jump { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 150px; padding: 0 var(--space-3); margin-left: auto; }
-.daypick__jump input { min-height: 36px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--text); font-family: var(--mono); padding: 0 6px; }
+.daypick__jump input { min-height: 36px; border: 1px solid var(--field-border); background: var(--bg); color: var(--text); font-family: var(--mono); padding: 0 6px; }
 .dispatch__split { display: grid; grid-template-columns: minmax(300px, 440px) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
 .dispatch__map { position: sticky; top: var(--space-3); }
 .dispatch__map .route-map svg { aspect-ratio: 1.25; }
@@ -222,7 +222,7 @@
 @media (min-width: 721px) and (max-width: 1099px) { .board__lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ---------- Finances ---------- */
-.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--surface); }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); background: var(--surface); }
 .kpi { position: relative; display: grid; align-content: start; gap: 2px; min-width: 0; padding: var(--space-3) var(--space-4); border-top: 2px solid var(--line-strong); }
 .kpi + .kpi { border-left: 1px solid var(--line); }
 .kpi--green { border-top-color: var(--green); }
@@ -232,12 +232,6 @@
 .kpi__value { font-family: var(--mono); font-size: var(--text-3xl); font-weight: 500; letter-spacing: var(--track-display); font-variant-numeric: tabular-nums; line-height: 1.15; }
 .kpi--gold .kpi__value { color: var(--gold); }
 .kpi__note { color: var(--muted); font-size: var(--text-xs); }
-.delta { display: block; font-family: var(--mono); font-style: normal; }
-.delta--up { color: var(--green); }
-.delta--down { color: var(--red); }
-.spark { width: 100%; height: 28px; margin-top: var(--space-2); fill: none; }
-.spark polyline { stroke: var(--green); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.spark--gold polyline { stroke: var(--gold); }
 .fgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); align-items: start; }
 .fcard { min-width: 0; border: 1px solid var(--line); background: var(--surface); }
 .fcard--wide { grid-column: span 2; }
@@ -303,9 +297,9 @@
 .ledger-lite__age { color: var(--muted); font-size: var(--text-xs); font-family: var(--mono); }
 .ledger-lite__age.is-late { color: var(--red); }
 .ledger-lite__money, .activity__amt { font-family: var(--mono); font-variant-numeric: tabular-nums; }
-.activity button { grid-template-columns: 11.5rem minmax(0, 1fr) auto 6.5rem; }
+.activity button { grid-template-columns: 11.5rem minmax(0, 1fr) auto; }
 .activity__main { display: grid; }
-.activity__main span, .activity__when { color: var(--muted); font-size: var(--text-xs); }
+.activity__main span { color: var(--muted); font-size: var(--text-xs); }
 .activity__amt { text-align: right; }
 .src { display: inline-flex; align-items: center; gap: var(--space-tight); font-family: var(--mono); font-size: var(--text-xs); letter-spacing: var(--track-caps); text-transform: uppercase; }
 .src--square { color: var(--green); }
@@ -363,12 +357,11 @@
   .aging__bucket:nth-child(n + 3) { border-top: 1px solid var(--line); }
   .activity button { grid-template-columns: minmax(0, 1fr) auto; }
   .activity .src { grid-column: 1 / -1; }
-  .activity__when { display: none; }
   .ledger-lite button { grid-template-columns: minmax(0, 1fr) auto; }
   .ledger-lite__age { display: none; }
   .funnel li { grid-template-columns: 5.5rem 1fr 2ch 4ch; }
   .cap__bar { height: 70px; }
-  .daypick__jump { display: none; }
+  .daypick__jump input { min-height: var(--target-touch); }
   .route-facts { grid-template-columns: 1fr; }
   .route-facts div + div { border-left: 0; border-top: 1px solid var(--line); }
   .pipe .board__chips { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-tight); }
@@ -633,3 +626,16 @@ summary { min-height: var(--target-compact); }
 }
 .booking-load-error p { flex: 1 1 24ch; overflow-wrap: anywhere; }
 .booking-load-error button, .queue-more { min-height: var(--target-touch); }
+
+.finance-extra summary { cursor: pointer; padding-block: var(--space-3); color: var(--soft); min-height: var(--target-touch); }
+.finance-extra .kpi__value { font-size: var(--text-xl); }
+.kpi__value, .activity__main { overflow-wrap: anywhere; }
+.weekly-values { overflow-x: auto; max-width: 100%; }
+.weekly-values table { border-collapse: collapse; width: 100%; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.weekly-values th, .weekly-values td { padding: var(--space-2); border-bottom: 1px solid var(--line); text-align: right; }
+.weekly-values th:first-child { text-align: left; }
+.timeline-hint { display: none; }
+@media (max-width: 860px) {
+  .timeline-hint { display: block; color: var(--muted); font-size: var(--text-sm); }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+}

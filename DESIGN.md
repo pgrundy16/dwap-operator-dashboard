@@ -7,6 +7,7 @@ colors:
   surface-raised: "#181b1e"
   hairline: "#2a2f34"
   hairline-strong: "#444c54"
+  field-border: "#68747f"
   text: "#edeff1"
   text-muted: "#98a1a9"
   text-soft: "#c4c9ce"
@@ -191,7 +192,7 @@ Five pages share one header, one dock and one set of tokens.
 - **Operations**: the queue on the left, the booking on the right. Booking controls are shared with the Pipeline drawer. The queue starts with 40 cards and expands to show a selected booking.
 - **Pipeline**: four lanes (New request, Quote recorded, Confirmed, Done and closed). Lane titles are small caps labels, cards are the same job card summary, tinted by status. Draws 40 cards per lane, then "Show more". A card opens the full booking in a drawer.
 - **Week** and **Dispatch**: the schedule by day and the route for one day. Travel time is a hatched block with a text label.
-- **Finances**: six headline figures, revenue by week, money by stage, owed by week. Sample history is hatched and labelled; real figures are solid.
+- **Finances**: three headline figures, with quote and pipeline figures in a disclosure, revenue by week, money by stage, owed by week. Sample history is hatched and labelled. The expandable table provides weekly values and identifies sample rows. Cancelled deposits are excluded from Collected. Booking dates never stand in for payment dates.
 
 ### Demo chip
 One chip in the header identifies demo mode. Week and Dispatch also label illustrative travel or crew data in live mode. It opens a short list of what is sample data and what is not built yet. Label individual sample metrics where they appear.

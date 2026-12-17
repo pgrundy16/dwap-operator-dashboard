@@ -64,6 +64,14 @@ function DispatchPageContent({ jobs, onOpenJob }) {
   const shown = mode === "booked" ? booked : best;
   const saves = booked && best ? booked.drive - best.drive : 0;
   const strip = Array.from({ length: 16 }, (_, i) => addDays(today, i - 3));
+  function chooseDay(event, index) {
+    const target = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: strip.length - 1 }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const next = Math.max(0, Math.min(strip.length - 1, target));
+    setDate(strip[next]);
+    event.currentTarget.parentElement.querySelectorAll(".daypick__day")[next]?.focus();
+  }
   const orderedJobs = shown ? shown.rows : [];
   const stopsFlat = orderedJobs.flatMap(({ job }) => dayStops([job]));
   const stops = stopsFlat.map((s, i) => ({ ...s, n: i + 1, tag: i === 0 || s.kind === "pickup" ? undefined : undefined }));
@@ -74,10 +82,12 @@ function DispatchPageContent({ jobs, onOpenJob }) {
     <section className="page dispatch" aria-label="Dispatch">
       <h2 className="visually-hidden">Dispatch</h2>
       <div className="daypick" role="group" aria-label="Choose a day">
-        {strip.map((d) => {
+        {strip.map((d, index) => {
           const count = (byDate.get(d) || []).length;
           return (
-            <button type="button" key={d} className="daypick__day" aria-pressed={d === date} onClick={() => setDate(d)}>
+            <button type="button" key={d} className="daypick__day"
+              tabIndex={d === (strip.includes(date) ? date : today) ? 0 : -1}
+              onKeyDown={(event) => chooseDay(event, index)} aria-pressed={d === date} onClick={() => setDate(d)}>
               <span>{d === today ? "Today" : fmtDay(d, { weekday: "short" })}</span>
               <strong>{fmtDay(d, { day: "numeric" })}</strong>
               <em>{count ? `${count} ${count === 1 ? "job" : "jobs"}` : "–"}</em>
@@ -91,17 +101,17 @@ function DispatchPageContent({ jobs, onOpenJob }) {
         <>
           <div className="tiles">
             <div className="tile"><span>Jobs</span><strong>{list.length}</strong><em>{list.filter(isCommitted).length} committed</em></div>
-            <div className="tile"><span>Driving</span><strong>{minutesLabel(shown.drive)}</strong><em>{shown.km} km with depot legs</em></div>
+            <div className="tile"><span>Estimated driving</span><strong>{minutesLabel(shown.drive)}</strong><em>{shown.km} km with depot legs</em></div>
             <div className="tile"><span>Downtime</span><strong>{minutesLabel(shown.idle)}</strong><em>{mode === "booked" ? "gaps between jobs" : "none after reordering"}</em></div>
             <div className="tile"><span>Day length</span><strong>{minutesLabel(span)}</strong><em>{clockShort(shown.leave)} to {clockShort(shown.home)}</em></div>
           </div>
           <div className="segmented" role="group" aria-label="Route order">
             <button type="button" aria-pressed={mode === "booked"} onClick={() => setMode("booked")}>Booked times</button>
-            <button type="button" aria-pressed={mode === "best"} onClick={() => setMode("best")}>Best route (demo)</button>
+            <button type="button" aria-pressed={mode === "best"} onClick={() => setMode("best")}>Suggested order (demo)</button>
           </div>
           {mode === "best" ? (
-            <PageNote>{saves > 0 ? `Reordering saves about ${minutesLabel(saves)} of driving` : "The booked order is already the shortest drive"}{moved ? `, but moves ${moved} customer ${moved === 1 ? "time" : "times"}. Nothing is changed.` : ". No customer times move."}</PageNote>
-          ) : saves > 0 && list.length > 1 ? <PageNote>A different order could save about {minutesLabel(saves)} of driving. See Best route.</PageNote> : null}
+            <PageNote>{saves === 0 ? "Estimated driving time is unchanged" : `Estimated driving time is ${minutesLabel(Math.abs(saves))} ${saves > 0 ? "shorter" : "longer"}`}{moved ? `. This would move ${moved} customer ${moved === 1 ? "time" : "times"}. Nothing is changed.` : ". No customer times move."}</PageNote>
+          ) : saves > 0 && list.length > 1 ? <PageNote>A different order could save about {minutesLabel(saves)} of driving. See Suggested order.</PageNote> : null}
           <div className="dispatch__split">
             <ol className="route-list">
               <li className="route-list__depot"><span className="route-list__pin">D</span><span><strong>Leave depot</strong>{clockShort(shown.leave)}</span></li>

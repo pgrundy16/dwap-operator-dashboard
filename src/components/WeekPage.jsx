@@ -48,11 +48,11 @@ function WeekPageContent({ jobs, onOpenJob }) {
   const [anchor, setAnchor] = useState(weekStart(today));
   const [day, setDay] = useState(null);
   const lastDay = useRef(null);
-  const openDay = (d) => { if (d) lastDay.current = d; setDay(d); };
+  const openDay = (d, trigger) => { if (d) lastDay.current = trigger; setDay(d); };
   const wasDay = useRef(false);
   useEffect(() => {
     // Back from a day returns focus to the day button that opened it.
-    if (!day && wasDay.current && lastDay.current) document.querySelector(`.week__head[data-day="${lastDay.current}"]`)?.focus();
+    if (!day && wasDay.current && lastDay.current) document.getElementById(lastDay.current)?.focus();
     wasDay.current = Boolean(day);
   }, [day]);
   const byDate = useMemo(() => jobsByDate(jobs), [jobs]);
@@ -99,7 +99,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
           const isToday = d === today;
           return (
             <div key={d} className={`week__day${isToday ? " is-today" : ""}${list.length ? "" : " is-empty"}`}>
-              <button type="button" className="week__head" onClick={() => openDay(d)} data-day={d}>
+              <button type="button" className="week__head" id={`week-header-${d}`} onClick={(event) => openDay(d, event.currentTarget.id)} data-day={d}>
                 <span className="week__dow">{fmtDay(d, { weekday: "short" })}</span>{" "}
                 <span className="week__date">{fmtDay(d, { day: "numeric" })}</span>{" "}
                 <span className="week__meta">{list.length ? `${list.length} ${list.length === 1 ? "job" : "jobs"} · ${formatCurrency(stats.value + stats.pending)}` : "Open day"}</span>
@@ -114,7 +114,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
                   const payment = paymentStatus(job);
                   const height = Math.max(((end - start) / 60) * px - 3, 34);
                   return (
-                    <button type="button" key={job.requestId} onClick={() => setDay(d)}
+                    <button type="button" key={job.requestId} id={`week-block-${job.requestId}`} onClick={(event) => openDay(d, event.currentTarget.id)}
                       className={`wblock wblock--${job.status.toLowerCase()}${isCommitted(job) ? " is-committed" : " is-open"}${height < 84 ? " is-compact" : ""}${lanes > 1 ? " is-narrow" : ""}`}
                       style={{ top: `${((start - axis.start) / 60) * px}px`, height: `${height}px`, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)`, right: "auto" }}>
                       <span className="wblock__time">{clockShort(start)} – {clockShort(end)}</span>
@@ -136,12 +136,12 @@ function WeekPageContent({ jobs, onOpenJob }) {
           const list = byDate.get(d) || [];
           return (
             <section key={d} className={`agenda-day${d === today ? " is-today" : ""}`}>
-              <button type="button" className="agenda-day__head" onClick={() => setDay(d)}>
+              <button type="button" className="agenda-day__head" id={`week-agenda-${d}`} onClick={(event) => openDay(d, event.currentTarget.id)}>
                 <span><strong>{fmtDay(d, { weekday: "long" })}</strong> {fmtDay(d, { month: "short", day: "numeric" })}</span>
                 <span>{list.length ? `${list.length} ${list.length === 1 ? "job" : "jobs"}` : "Open"}<Icon name="chevronRight" size={16} /></span>
               </button>
               {list.map((job) => { const { start, end } = jobSpan(job); return (
-                <button type="button" key={job.requestId} onClick={() => setDay(d)} className={`agenda-job ${isCommitted(job) ? "is-committed" : "is-open"} agenda-job--${job.status.toLowerCase()}`}>
+                <button type="button" key={job.requestId} id={`week-row-${job.requestId}`} onClick={(event) => openDay(d, event.currentTarget.id)} className={`agenda-job ${isCommitted(job) ? "is-committed" : "is-open"} agenda-job--${job.status.toLowerCase()}`}>
                   <span className="agenda-job__time">{clockShort(start)}<br />{clockShort(end)}</span>
                   <span className="agenda-job__main"><strong>{job.customerName}</strong><span>{job.serviceType}</span></span>
                   <Commit job={job} />
@@ -194,8 +194,9 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
         <div className="tile"><span>Downtime (demo)</span><strong>{minutesLabel(stats.idle)}</strong><em>between jobs</em></div>
       </div>
       <Legend />
+      {list.length > 0 && <p className="timeline-hint">Scroll sideways to see later hours.</p>}
       {list.length === 0 ? <PageNote kind="empty">No bookings on this day. Open days can take new work.</PageNote> : (
-        <div className="tl" style={{ "--ticks": hoursTicks(axis).length - 1 }}>
+        <div className="tl" tabIndex={0} role="region" aria-label="Day timeline" style={{ "--ticks": hoursTicks(axis).length - 1 }}>
           <div className="tl__axis" aria-hidden="true">
             {hoursTicks(axis, 60).map((m) => <span key={m} style={{ left: pos(m) }}>{clockShort(m)}</span>)}
           </div>

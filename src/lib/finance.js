@@ -13,8 +13,9 @@ export function collected(job) {
   const ev = paymentEvidence(job);
   const deposit = ev.depositVerified || job.depositPaid ? n(job.depositAmount) : 0;
   const balance = ev.balanceVerified || job.balanceCollected ? n(job.balanceDue) : 0;
-  const verified = ev.depositVerified || ev.balanceVerified;
-  return { deposit, balance, total: deposit + balance, source: verified ? "square" : deposit || balance ? "operator" : "none" };
+  const mixed = deposit > 0 && balance > 0 && ev.depositVerified !== ev.balanceVerified;
+  const source = mixed ? "mixed" : (deposit && ev.depositVerified) || (balance && ev.balanceVerified) ? "square" : deposit || balance ? "operator" : "none";
+  return { deposit, balance, total: deposit + balance, source };
 }
 
 export function summarise(jobs) {
@@ -88,11 +89,11 @@ export function activity(jobs) {
   const out = [];
   jobs.forEach((j) => {
     const ev = paymentEvidence(j);
-    const when = j.completedAt || j.confirmedAt || j.depositSentAt || j.submittedAt || j.preferredDate;
-    if (["CONFIRMED", "DONE", "CANCELLED"].includes(j.status) && (ev.depositVerified || j.depositPaid)) out.push({ id: `${j.requestId}:d`, job: j, kind: "Deposit", amount: n(j.depositAmount), source: ev.depositVerified ? "square" : "operator", when: j.confirmedAt || when });
-    if (["CONFIRMED", "DONE"].includes(j.status) && (ev.balanceVerified || j.balanceCollected)) out.push({ id: `${j.requestId}:b`, job: j, kind: "Balance", amount: n(j.balanceDue), source: ev.balanceVerified ? "square" : "operator", when: j.completedAt || when });
+    // Booking dates do not establish payment dates. Keep the evidence source per amount.
+    if (["CONFIRMED", "DONE", "CANCELLED"].includes(j.status) && (ev.depositVerified || j.depositPaid)) out.push({ id: `${j.requestId}:d`, job: j, kind: "Deposit", amount: n(j.depositAmount), source: ev.depositVerified ? "square" : "operator", excluded: j.status === "CANCELLED" });
+    if (["CONFIRMED", "DONE"].includes(j.status) && (ev.balanceVerified || j.balanceCollected)) out.push({ id: `${j.requestId}:b`, job: j, kind: "Balance", amount: n(j.balanceDue), source: ev.balanceVerified ? "square" : "operator", excluded: false });
   });
-  return out.sort((a, b) => String(b.when).localeCompare(String(a.when)));
+  return out.sort((a, b) => Number(a.excluded) - Number(b.excluded) || String(a.job.customerName).localeCompare(String(b.job.customerName)));
 }
 
 // Demo margin: labour and fuel at sample rates. Clearly an estimate.
