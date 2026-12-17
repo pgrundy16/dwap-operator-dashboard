@@ -1,8 +1,8 @@
 # M6.5.2 · Automated test infrastructure
 
-Original §6.1 and CI portion of §4.6. Design only, December 11, 2026. Source at 80cdb7d, planning base fcc2db9. No implementation revision, CI run or deployed proof. [Acceptance](ACCEPTANCE.md) owns the cases and result fields. This package supplies the runners and first regression cases. Each later package adds its cases before changing the behavior at risk.
+Original §6.1 and CI portion of §4.6. Original design, December 11, 2026. Source at 80cdb7d, planning base fcc2db9. See the local checkpoint below for implementation evidence. [Acceptance](ACCEPTANCE.md) owns the cases and result fields. This package supplies the runners and first regression cases. Each later package adds its cases before changing the behavior at risk.
 
-## Baseline and first change
+## Historical baseline and rollout plan
 
 The root has a lockfile and uses node --test. The booking fixture has a separate package.json with no tracked lockfile. scripts/acceptance-local.mjs summarizes Node, both builds and a working-tree whitespace check. Clean CI can miss a bad committed diff with that last check. No root lint, format, type or browser scripts exist. Keep the [historical 129-test baseline](BASELINE.md) separate from the count after M6 reconciliation.
 
@@ -33,3 +33,16 @@ Record revision, versions, suite counts, failures, duration, seed and sanitized 
 Collect V8 line and branch reports separately for Node and UI, normalize source maps and exclude generated code. Track Script behavior with explicit route/stage tables where attribution is unreliable. Start with missing critical transitions as blockers, review changed-module branch losses and set numeric floors only after stable paired samples. Include L14 workloads before optimization.
 
 **Exit** · T1–T5 runnable from clean installs with representative positive and negative cases, eight inherited suites accounted for, local/CI parity demonstrated and required job tested. Record .3 type activation and .10 protection separately. D01–D06 remain operator-launched. Next after the M6 gate is the clean baseline and lockfile change, followed by T1 before any Script moves.
+
+
+## Local foundation checkpoint
+
+December 17, 2026 · clean clone of e46e3be from 221b6d4 on codex/m6.5-hardening, macOS arm64, Node 24.24.0 and npm 11.11.0. Synthetic data only. The original checkout on Node 25.8.1 passed 231/232 before fixing URL-encoded spaces in the UI inventory test. The two original builds passed using inherited modules.
+
+- 83ab4fa used the matching locked React/Vite graph with fixture-specific package identity. Both projects passed separate offline npm ci runs without lock drift. A disposable TypeScript 5.9.2 manifest against the 5.9.3 lock failed with EUSAGE. The shared VM checks both load orders, mandatory route ownership and duplicate handlers. Intake remains separate.
+- 4c3ede3 and e46e3be added the local commands, QA manifest, browser matrix and read-only workflow. YAML parsed locally. An all-skipped disposable Node test returned exit 1. The test gate rejects skipped, pending and empty suites. Dashboard artifact upload follows the marker scan and expires after one day.
+- Clean full Node run 252/252 in 5.30 s. Subsets overlap. Contracts 181/181 in 2.13 s, React rendering and demo 28/28 in 1.19 s, Script 2/2. Four compiler targets passed, as did authored-source whitespace and revision diff checks. Separate V8 runs yielded 87.95% lines and 83.51% branches overall, 63.86% and 73.87% for the 23-test UI coverage sample. Browser API branch coverage was 75%. Prioritize session expiry and recovery branches. No numeric floor from one sample. VM and SSR attribution is incomplete.
+- Dashboard build digest `3905a73c7f4932c5e4499d627f1686c1d4acd446b35480deb7e4ec41a8c661f7`. Booking build digest `feeca490a44f8eb7734967b50c144161c6b6100cdc261d1ba2dd540001aa554e`. Both matched the working checkout and contained zero synthetic private markers. Four Script files verified against generated SHA-256 inventory.
+- Registry DNS failed for both online audits. QA bootstrap lacked cached axe, ESLint, Prettier, Vitest and other tooling. Gitleaks and Go were unavailable. A local Chromium launch exited before a page opened. Browser, accessibility, hook runner, lint, Prettier, dependency and secret scans and Actions remain unverified. No deployed results. Existing React SSR assertions are separate from Vitest and Playwright.
+
+Next use a network-enabled development environment for the [QA bootstrap](../TESTING.md#foundation-checks-on-hardening). Review the QA transitive graph and lock, switch every QA install to npm ci, include its audit, resolve lint/format findings and expand Prettier beyond manifests. Run the full local gate, then verify the PR and candidate SHA including deliberate scanner, missing-suite and failed-engine cases. Protection remains operator-owned. Complete L12–L14 browser journeys, hook races, deterministic contention and performance workloads before sign-off.

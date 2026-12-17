@@ -16,7 +16,7 @@ This contract records the **test environment** and mappings visible in source, w
 
 **Current-code caveat:** the dashboard can generate a display `jobId` from date plus a six-character Request ID prefix, but no longer fabricates a missing Request ID from Job ID. The browser skips rows missing either stable identifier and reports malformed rows. The Time Ticket code can fall back to a booking row number when Request ID is absent. Those legacy fallbacks are **not** the target contract. Reject or quarantine missing/duplicate Request IDs before production integration.
 
-**Current merge and write caveats.** Each sheet is normalized before Jobs overrides intake. Blank Jobs status can therefore override intake with NEW. The first identical Status header wins; the dashboard mirrors its transitions to the first intake Status and leaves the later automation column alone. Display IDs can change before persistence when the date changes or identity inputs are absent. Accepted M6 targets Jobs by unique Request ID, checks secondary identity, preserves unowned cells and writes untrusted text literally. Missing IDs can produce partial reads with mutations blocked. See [R1–R2](m6-acceptance-ledger.md).
+**Current merge and write caveats.** Each sheet is normalized before Jobs overrides intake. Blank or unknown Jobs status is invalid. Conflicting persisted identities and statuses require review except for a matching pending terminal handoff. The first identical Status header wins; the dashboard mirrors its transitions to the first intake Status and leaves the later automation column alone. Display IDs can change before persistence when the date changes or identity inputs are absent. Accepted M6 targets Jobs by unique Request ID, checks secondary identity, preserves unowned cells and writes untrusted text literally. Missing IDs can produce partial reads with mutations blocked. See [R1–R2](m6-acceptance-ledger.md).
 
 ## Booking intake (`Sheet1`)
 
@@ -55,7 +55,7 @@ The Time Ticket test config currently points to header row 1, date B (2), projec
 
 ## Dashboard operator updates (`Jobs` tab)
 
-The dashboard Apps Script creates `Jobs` if absent and appends missing canonical headers without moving existing columns. It merges `Jobs` over booking rows using Request ID, with Job ID as a fallback. The source of truth for canonical header names and order is `CANONICAL_HEADERS` in [Code.gs](../apps-script/Code.gs). Check actual header positions in the target workbook.
+The dashboard requires both sheets for reads and appends missing optional canonical headers on save without moving existing columns. It merges `Jobs` over booking rows only by exact Request ID. A supplied display ID must match. The source of truth for canonical header names and order is `CANONICAL_HEADERS` in [Code.gs](../apps-script/Code.gs). Check actual header positions in the target workbook.
 
 | Group | Fields | Meaning |
 | --- | --- | --- |

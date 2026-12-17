@@ -48,7 +48,7 @@ For session, request validation and credential boundaries, see the [architecture
 
 ## Apps Script
 
-Create a **standalone Apps Script project**, add [Code.gs](apps-script/Code.gs), [Billing.gs](apps-script/Billing.gs) and [appsscript.json](apps-script/appsscript.json), and deploy it as a Web App. Set the workbook, calendars and token in **Project Settings → Script Properties**. Configure Square Sandbox separately before using billing. External setup, credential changes, deployments and testing are performed manually by the operator.
+Run `npm run check:gas` and verify the [four-file inventory](docs/m6.5/VALIDATION.md#local-implementation). For an approved isolated Web App, copy **all** files from `outputs/gas/` into a standalone Apps Script project, including generated `Contracts.gs`. Set the workbook, calendars and token in **Project Settings → Script Properties**. Configure Square Sandbox separately before using billing. External setup, credential changes, deployments and testing are performed manually by the operator.
 
 The manifest enables the Google Calendar advanced service as `Calendar` (v3). In an existing editor-managed test project, add it under **Services → Add a service → Google Calendar API**. If the project uses a standard Google Cloud project, enable the Calendar API there too. Deploy a new web-app version and authorize the required scopes. Confirmation checks the lead event's Calendar status before and after removal, including cancelled events.
 

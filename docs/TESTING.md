@@ -8,12 +8,12 @@ From the repository root, use a Node version compatible with the locked Vite pac
 
 | Check | Command |
 | --- | --- |
-| All automated checks | `npm test` |
-| Compact full output | `npm test -- --test-reporter=dot` |
+| Full Node regression | `npm test` |
+| Compact full output | `node --test --test-reporter=dot "tests/*.test.js"` |
 | Selected suites | `node --test tests/security.test.js`, `node --test tests/apps-script-security.test.js`, or `node --test tests/calendar-sync.test.js` |
 | One scenario | `node --test --test-name-pattern='confirmation blocks conflicting' tests/calendar-sync.test.js` |
 | Both builds plus regression and unstaged whitespace | `node scripts/acceptance-local.mjs` |
-| Booking fixture production build | `npm --prefix test-fixtures/booking-site run build` after root install. Identical dependency ranges currently resolve from the root. Independent locked install pending .2. |
+| Booking fixture production build | `npm --prefix test-fixtures/booking-site run build` after `npm ci --prefix test-fixtures/booking-site`. |
 | Production bundle | `npm run build` |
 | Frontend smoke | `npm run dev` and open the printed URL with `?demo=1` |
 | Built demo smoke | `npm run preview` after building, then open the printed URL with `?demo=1` |
@@ -25,13 +25,13 @@ The [manifest of scripts](../package.json) configures Node's built-in test runne
 ## Automated coverage and gaps
 
 - [Gateway and client helpers](../tests/security.test.js) exercise authenticated reads, signed/expiring sessions, same-origin writes, validation, malformed/failed upstream replies, and browser parsing, links, dates and metrics. The handlers and helpers run against mocks.
-- [Apps Script validation](../tests/apps-script-security.test.js) loads `Code.gs` in a Node VM with service stubs. Covers HTTP entry points, token and input handling, normalization, typed Sheet cells, status, schedule and event IDs.
+- [Apps Script validation](../tests/apps-script-security.test.js) loads all dashboard scripts in a Node VM with service stubs. Covers HTTP entry points, token and input handling, normalization, typed Sheet cells, status, schedule and event IDs.
 - [Calendar and Sheet scenarios](../tests/calendar-sync.test.js) mock Google dependencies for lifecycle, matching and duplicate events, retries, conflicts, rescheduling, rollback and DST edge cases. Tests check behavior and resulting state.
 - [Square deposit scenarios](../tests/square-deposit.test.js) exercise Apps Script authorization, identity and provider validation, payment outcomes, serialization/normalization through in-memory Sheet stubs, evidence-cell-only saves, repeat refresh, failed/uncertain persistence and retry recovery. The gateway suite also checks the action's session/origin/field boundary. These are synthetic provider mocks, not real Sandbox results.
 - [Billing scenarios](../tests/square-billing.test.js) cover intent/identifier persistence, provider idempotency at each creation step, frozen amounts, invoice/payment reconciliation and recovery, archived-job webhook processing, duplicate/out-of-order delivery and an integrated gateway → Apps Script → simulated Square → signed webhook → Sheet flow. [Webhook tests](../tests/square-webhook.test.js) cover raw-byte signatures, URL/merchant/body checks, safe forwarding and retryable failures. Expired-order recovery scenarios cover complete pagination, missing IDs, mismatched provider records, lost responses and recovery readback failures. Date scenarios cover Toronto/UTC/location calendar boundaries, a provider-rejected legacy schedule, correction readback failure, lost response using the revised invoice key, and refusal to revise ambiguous failures. All use synthetic stubs; external deployment/settings/credentials and actual Sandbox testing are operator-owned.
 - Manual communication tests cover gateway session/origin/allowlist checks and Apps Script Request ID, duplicate/pending/sent/failed retry rules. Local tests do not prove provider delivery.
 - Terminal workflow tests cover validated reasons, LOST/CANCELLED transitions, calendar release, staged Jobs-event cleanup, retries after Calendar/Sheet failure, blocked reactivation, reason correction and Square reconciliation after terminal status.
-- The [reconciled baseline](m6.5/BASELINE.md) passed 172/172 and both builds. `action-recovery.test.js` checks durable readback and `pending-terminal-ui.test.js` checks terminal guards. The integrated local test covers a missing Request ID in either Sheet, successful load and refresh, blocked mutations, and recovery after restoring the ID. Earlier local demo browser smoke confirmed synthetic LOST/CANCELLED counts, Closed filter, read-only controls, history and financial review render. There are no configured lint, TypeScript checks, CI workflows, browser/component suite or automated deployed end-to-end suite. The [M6 acceptance ledger](m6-acceptance-ledger.md) records completed live acceptance and the limits of automated evidence.
+- The [reconciled baseline](m6.5/BASELINE.md) passed 172/172 and both builds. `action-recovery.test.js` checks durable readback and `pending-terminal-ui.test.js` checks terminal guards. The integrated local test covers a missing Request ID in either Sheet, successful load and refresh, blocked mutations, and recovery after restoring the ID. Earlier local demo browser smoke confirmed synthetic LOST/CANCELLED counts, Closed filter, read-only controls, history and financial review render. See the foundation checks below for the current runners and open CI gates. The [M6 acceptance ledger](m6-acceptance-ledger.md) records completed live acceptance and the limits of automated evidence.
 
 ## Manual and deployed checks
 
