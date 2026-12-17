@@ -8,7 +8,7 @@ The five workspaces share a dock, status indicators and a command palette. [DESI
 - Explicit selection uses Request ID. Hidden or unavailable targets must never resolve to another row. Booking edits require confirmation before switching targets.
 - Incomplete reads suppress overview totals and secondary workspace conclusions. Operations shows valid rows with edits disabled until the source is corrected.
 - Operations initially shows 40 cards and expands to reveal the selected booking. Pipeline pages each lane independently. Estimates for tax, margin, capacity and payouts are demo-only.
-- Local checks cover rendering and synthetic workflows. Browser, device, screen reader, isolated API and provider acceptance remain open under [ACCEPTANCE.md](ACCEPTANCE.md).
+- Local checks cover rendering and synthetic workflows. See the [handoff](../HANDOFF.md) for browser smoke coverage. Full browser, device, screen reader, isolated API and provider acceptance remain open under [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## M6.5.6 · React architecture and custom hooks
 

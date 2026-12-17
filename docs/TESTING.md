@@ -2,6 +2,8 @@
 
 ## Local checks
 
+For the redesigned workspaces, run `node --test tests/workspace-states.test.js tests/demo-simulation.test.js tests/action-recovery.test.js`. This covers isolated data loading, explicit booking identity, queue rendering, collection totals, sample-only estimates, route controls and demo resets. Repeat browser checks for changed interactions before release.
+
 From the repository root, use a Node version compatible with the locked Vite package (20.19+ on Node 20, or 22.12+). Install with `npm ci` when setting up or when dependencies change.
 
 | Check | Command |
