@@ -18,3 +18,36 @@ export function validAppsScriptUrl(value) {
     return null;
   }
 }
+
+/** @param {string} url @param {string} body @returns {Promise<unknown>} */
+export async function dispatchScript(url, body) {
+  if (!validAppsScriptUrl(url) || Buffer.byteLength(body) > 16384) throw Error("Invalid dispatch");
+  const signal = AbortSignal.timeout(15000);
+  let response = await fetch(url, {
+    method: "POST", headers: { Accept: "application/json", "Content-Type": "text/plain;charset=utf-8" },
+    body, redirect: "manual", signal,
+  });
+  // ContentService redirects to a single-use read URL. Never forward the POST body.
+  if (response.status === 302 || response.status === 303) {
+    const target = new URL(response.headers.get("location") || "");
+    if (target.origin !== "https://script.googleusercontent.com" || target.username || target.password ||
+        target.pathname !== "/macros/echo" || target.hash) throw Error("Invalid redirect");
+    response = await fetch(target, { method: "GET", redirect: "error", signal });
+  }
+  if (!response.ok) throw Error("Upstream failure");
+  if (!response.body) return response.json();
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  while (true) {
+    const next = await reader.read();
+    if (next.done) break;
+    total += next.value.byteLength;
+    if (total > 4 * 1024 * 1024) {
+      await reader.cancel();
+      throw Error("Response too large");
+    }
+    chunks.push(next.value);
+  }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)));
+}

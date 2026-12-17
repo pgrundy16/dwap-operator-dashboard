@@ -69,3 +69,29 @@ test("a corrupt overlay suppresses its intake without suppressing an unrelated b
   assert.deepEqual(result.jobs?.map(job => job.requestId), ["REQ-2"]);
   assert.equal(result.identityIssueCount, 1);
 });
+
+test("Script redirects never forward credentials and malformed responses fail closed", async t => {
+  const { dispatchScript } = await import("../server/appsScript.js");
+  const url = "https://script.google.com/macros/s/synthetic/exec";
+  const live = globalThis.fetch;
+  t.after(() => { globalThis.fetch = live; });
+  for (const target of ["https://foreign.invalid/macros/echo", "https://script.googleusercontent.com/macros/echo?test=1"]) {
+    const calls = [];
+    globalThis.fetch = async (dest, init) => {
+      calls.push(init);
+      return calls.length === 1 ? Response.redirect(target, 302) : Response.json({ ok: true });
+    };
+    if (target.includes("foreign")) {
+      await assert.rejects(dispatchScript(url, "{}"));
+      assert.equal(calls.length, 1);
+    } else {
+      assert.deepEqual(await dispatchScript(url, "{}"), { ok: true });
+      assert.equal(calls[1].method, "GET");
+      assert.equal(calls[1].body, undefined);
+    }
+  }
+  for (const reply of ["", "{", " ".repeat(4194305) + "{}"]) {
+    globalThis.fetch = async () => new Response(reply);
+    await assert.rejects(dispatchScript(url, "{}"));
+  }
+});

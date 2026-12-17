@@ -477,10 +477,10 @@ function verifySquareDeposit_(payload) {
     var amount = payment.amount_money.amount;
     var refund = payment.refunded_money ? payment.refunded_money.amount : 0;
     var statuses = ["APPROVED", "PENDING", "COMPLETED", "CANCELED", "FAILED"];
-    if (!Number.isSafeInteger(amount) || amount <= 0 || !Number.isSafeInteger(refund) || refund < 0 || refund > amount ||
+    if (payment.refunded_money === null || !Number.isSafeInteger(amount) || amount <= 0 || amount > 10000000000 || !Number.isSafeInteger(refund) || refund < 0 || refund > amount ||
         (payment.refunded_money && payment.refunded_money.currency !== "CAD") ||
         (payment.refund_ids !== undefined && (!Array.isArray(payment.refund_ids) || payment.refund_ids.some(function(id) { return typeof id !== "string"; }))) ||
-        statuses.indexOf(payment.status) === -1 || typeof payment.updated_at !== "string" || isNaN(Date.parse(payment.updated_at)) ||
+        statuses.indexOf(payment.status) === -1 || !DashboardContracts.instant(payment.updated_at) ||
         [payment.customer_id, payment.order_id].some(function(id) { return id !== undefined && (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,192}$/.test(id)); })) {
       throw new Error("Square deposit response was invalid.");
     }

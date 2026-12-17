@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { noStore } from "../server/auth.js";
-import { validAppsScriptUrl } from "../server/appsScript.js";
+import { dispatchScript, validAppsScriptUrl } from "../server/appsScript.js";
 
 // Square signs the exact bytes; never let the platform parse/re-serialize them.
 export const config = { api: { bodyParser: false } };
@@ -65,20 +65,19 @@ export default async function handler(req, res) {
   if (!event || typeof event !== "object" || Array.isArray(event) || event.merchant_id !== settings.merchantId || typeof event.event_id !== "string" || !ID.test(event.event_id)) {
     return res.status(403).json({ ok: false, error: "Square event was rejected." });
   }
+  if (typeof event.type !== "string" || !/^[a-z][a-z0-9_.]{1,127}$/.test(event.type)) return res.status(400).json({ ok: false, error: "Invalid event type." });
   if (!EVENTS.has(event.type)) return res.status(200).json({ ok: true, ignored: true });
   const resourceType = event.type.split(".")[0];
   // Refund notifications name the object payment_refund; use the signed data ID.
   const resourceId = event.data?.id;
   if (typeof resourceId !== "string" || !ID.test(resourceId)) return res.status(400).json({ ok: false, error: "Invalid resource ID." });
   try {
-    const upstream = await fetch(settings.url, {
-      method: "POST", headers: { Accept: "application/json", "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "squareWebhook", token: settings.token, eventId: event.event_id, resourceType, resourceId }),
-      redirect: "follow", signal: AbortSignal.timeout(15000),
-    });
-    if (!upstream.ok) throw Error("upstream");
-    const result = await upstream.json();
-    if (result?.ok !== true) throw Error("reconciliation");
+    const result = await dispatchScript(settings.url, JSON.stringify({
+      action: "squareWebhook", token: settings.token, eventId: event.event_id, resourceType, resourceId,
+    }));
+    const processed = result?.processed === true && (result.duplicate === undefined || result.duplicate === true) && result.ignored === undefined;
+    const ignored = result?.processed === false && result.ignored === "unlinkedRefund" && resourceType === "refund" && result.duplicate === undefined;
+    if (result?.ok !== true || (!processed && !ignored)) throw Error("reconciliation");
     return res.status(200).json({ ok: true });
   } catch {
     // Acknowledge only after the durable readback; Square can retry failures.

@@ -299,13 +299,13 @@ function validateBillingOrder_(order, job, config, amounts, expectedOrderId) {
 }
 
 function validateBillingInvoice_(invoice, state, config, amounts) {
-  if (!invoice || invoice.id !== state.invoiceId || invoice.order_id !== state.orderId || invoice.location_id !== config.locationId || !squareId_(invoice.primary_recipient && invoice.primary_recipient.customer_id) || invoice.primary_recipient.customer_id !== state.customerId || !Number.isSafeInteger(invoice.version) || !Array.isArray(invoice.payment_requests)) throw new Error("Square billing identity or amounts do not match.");
+  if (!invoice || invoice.id !== state.invoiceId || invoice.order_id !== state.orderId || invoice.location_id !== config.locationId || !squareId_(invoice.primary_recipient && invoice.primary_recipient.customer_id) || invoice.primary_recipient.customer_id !== state.customerId || !Number.isSafeInteger(invoice.version) || invoice.version < 0 || !Array.isArray(invoice.payment_requests)) throw new Error("Square billing identity or amounts do not match.");
   var requests = invoice.payment_requests;
   var split = amounts.deposit > 0 && amounts.deposit < amounts.quote;
   if (requests.length !== (split ? 2 : 1)) throw new Error("Square billing identity or amounts do not match.");
   var deposit = 0, balance = 0, types = {};
   requests.forEach(function(r) {
-    if (types[r.request_type] || ["DEPOSIT", "BALANCE"].indexOf(r.request_type) === -1 || !/^\d{4}-\d{2}-\d{2}$/.test(r.due_date)) throw new Error("Square billing identity or amounts do not match.");
+    if (types[r.request_type] || ["DEPOSIT", "BALANCE"].indexOf(r.request_type) === -1 || !DashboardContracts.dateOnly(r.due_date)) throw new Error("Square billing identity or amounts do not match.");
     if (r.due_date !== (r.request_type === "DEPOSIT" ? state.intent.depositDueDate : state.intent.balanceDueDate)) throw new Error("Square billing identity or amounts do not match.");
     types[r.request_type] = true;
     if (r.request_type === "DEPOSIT") deposit = squareMoney_(r.computed_amount_money);
@@ -347,8 +347,8 @@ function reconcileBilling_(job, state, config, amounts, extraPaymentId, eventId)
   });
   var payments = ids.map(function(id) {
     var p = squareRead_(config, "payments/" + encodeURIComponent(id)).payment;
-    if (!p || p.id !== id || p.order_id !== state.orderId || p.location_id !== config.locationId || (p.reference_id && p.reference_id !== job.requestId) || typeof p.source_type !== "string" || !/^[A-Z_]{1,40}$/.test(p.source_type) || ["APPROVED", "PENDING", "COMPLETED", "CANCELED", "FAILED"].indexOf(p.status) === -1 || typeof p.updated_at !== "string" || p.updated_at.length > 64 || isNaN(Date.parse(p.updated_at))) throw new Error("Square billing identity or amounts do not match.");
-    var amount = squareMoney_(p.amount_money), refund = p.refunded_money ? squareMoney_(p.refunded_money) : 0;
+    if (!p || p.id !== id || p.order_id !== state.orderId || p.location_id !== config.locationId || (p.reference_id && p.reference_id !== job.requestId) || typeof p.source_type !== "string" || !/^[A-Z_]{1,40}$/.test(p.source_type) || ["APPROVED", "PENDING", "COMPLETED", "CANCELED", "FAILED"].indexOf(p.status) === -1 || typeof p.updated_at !== "string" || p.updated_at.length > 64 || !DashboardContracts.instant(p.updated_at)) throw new Error("Square billing identity or amounts do not match.");
+    var amount = squareMoney_(p.amount_money), refund = p.refunded_money === undefined ? 0 : squareMoney_(p.refunded_money);
     var priorPayment = (state.payments || []).filter(function(previous) { return previous.paymentId === id; })[0];
     if (priorPayment) {
       var observedAt = Date.parse(p.updated_at), priorAt = Date.parse(priorPayment.updatedAt);
@@ -422,7 +422,7 @@ function handleSquareWebhook_(payload) {
       if (payload.resourceType === "refund") {
         var refund = squareRead_(config, "refunds/" + encodeURIComponent(payload.resourceId)).refund;
         if (!refund || refund.id !== payload.resourceId) throw new Error("Square billing response is invalid.");
-        if (refund.unlinked === true && (refund.payment_id == null || refund.payment_id === "")) return { ok: true, processed: false };
+        if (refund.unlinked === true && (refund.payment_id == null || refund.payment_id === "")) return { ok: true, processed: false, ignored: "unlinkedRefund" };
         if (refund.unlinked === true || !squareId_(refund.payment_id)) throw new Error("Square billing response is invalid.");
         paymentId = refund.payment_id;
         refundId = refund.id;

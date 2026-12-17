@@ -105,3 +105,10 @@ test("wrong environment, missing secrets, unsafe destinations and unsupported me
   }
   assert.equal(forwarded.length, 0);
 });
+
+test("a generic or contradictory Script acknowledgement cannot retire a signed event", async () => {
+  for (const reply of [{ ok: true }, { ok: true, processed: false }, { ok: true, processed: true, duplicate: "true" }]) {
+    globalThis.fetch = async () => Response.json(reply);
+    assert.equal((await send()).code, 503);
+  }
+});
