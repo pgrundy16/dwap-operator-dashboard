@@ -50,6 +50,7 @@ jobs:
             export PATH="$(go env GOPATH)/bin:$PATH"
             npm run scan
             git diff "$BASE" "$HEAD_SHA" | gitleaks stdin --redact=100 --no-banner
+            npm install --prefix qa --ignore-scripts --package-lock-only --no-audit
             npm run audit:locks
           fi
       - shell: bash

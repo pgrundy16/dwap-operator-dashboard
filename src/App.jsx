@@ -777,7 +777,7 @@ export default function App() {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, isDraftDirty, selectedJob, visibleJobs, toggleFocus]);
+  }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, isDraftDirty, selectedJob, visibleJobs, toggleFocus, selectJob]);
 
   // Ctrl/Cmd+K toggles the jump palette once the dashboard is unlocked.
   useJumpShortcut(isUnlocked, useCallback(() => setPaletteOpen((value) => !value), []));

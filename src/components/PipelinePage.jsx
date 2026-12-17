@@ -1,5 +1,5 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { PageNote, BookingLoadState } from "./PageNote";
+import { BookingLoadState } from "./PageNote";
 import { StatusPill } from "./StatusPill";
 import { Icon } from "./icons";
 import { formatCurrency, formatJobTime } from "../lib/formatters";

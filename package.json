@@ -18,7 +18,7 @@
     "check:build": "node scripts/build-check.mjs",
     "scan": "gitleaks git --redact=100 --no-banner --log-opts=--all",
     "scan:staged": "gitleaks git --redact=100 --no-banner --staged",
-    "audit:locks": "npm audit --include=dev && npm audit --prefix test-fixtures/booking-site --include=dev",
+    "audit:locks": "npm audit --include=dev && npm audit --prefix test-fixtures/booking-site --include=dev && npm audit --prefix qa --include=dev",
     "coverage:ui": "node --experimental-test-coverage --test-coverage-include=\"src/**\" --test tests/confirm-sheet.test.js tests/dashboard-parity.test.js tests/workspace-states.test.js tests/demo-simulation.test.js",
     "test:hooks": "qa/node_modules/.bin/vitest run --config qa/vitest.config.js",
     "typecheck": "tsc && tsc -p tsconfig.browser.json && tsc -p tsconfig.server.json && npm run build:gas && tsc -p tsconfig.gas.json",
@@ -32,7 +32,7 @@
     "@types/node": "25.9.2",
     "@vitejs/plugin-react": "^6.1.2",
     "typescript": "5.9.3",
-    "vite": "^8.3.5"
+    "vite": "8.3.7"
   },
   "packageManager": "npm@11.11.0"
 }

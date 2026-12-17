@@ -1,3 +1,4 @@
+/* global document, innerWidth */
 import assert from "node:assert/strict";
 import { resolve, sep } from "node:path";
 import { existsSync } from "node:fs";
@@ -33,8 +34,15 @@ for (const engine of process.argv[2] ? [process.argv[2]] : Object.keys(engines))
       await page.keyboard.press("Escape");
       await dialog.waitFor({ state: "hidden" });
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.evaluate(async () => { await document.fonts.ready; });
+      await page.locator("body").evaluate(async body => {
+        await Promise.all(body.getAnimations({ subtree: true })
+          .filter(animation => animation.effect?.getComputedTiming().endTime !== Infinity)
+          .map(animation => animation.finished.catch(() => undefined)));
+      });
       const audit = await new AxeBuilder({ page }).analyze();
-      assert.deepEqual(audit.violations.filter(v => ["serious", "critical"].includes(v.impact)).map(v => v.id), []);
+      assert.deepEqual(audit.violations.filter(v => ["serious", "critical"].includes(v.impact)).map(v => ({ rule: v.id, selectors: v.nodes.map(node => node.target) })), [],
+        `Accessibility violations in ${engine} at ${width}px`);
       await page.reload();
       await page.waitForFunction(() => /^\(\d+\) Operator Dashboard/.test(document.title));
       assert.deepEqual(violations, []);

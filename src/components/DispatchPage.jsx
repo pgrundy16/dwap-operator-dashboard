@@ -5,7 +5,7 @@ import { RouteMap } from "./RouteMap";
 import { formatCurrency } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
 import {
-  DEPOT, addDays, clockShort, dayStops, dayTimeline, driveKm, driveMinutes, fmtDay, isCommitted, jobSpan, jobsByDate,
+  DEPOT, addDays, clockShort, dayStops, driveKm, driveMinutes, fmtDay, isCommitted, jobSpan, jobsByDate,
   minutesLabel, place, torontoToday,
 } from "../lib/schedule";
 
@@ -58,7 +58,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
   const byDate = useMemo(() => jobsByDate(jobs), [jobs]);
   const [date, setDate] = useState(() => { for (let i = 0; i < 14; i += 1) { if (byDate.has(addDays(today, i))) return addDays(today, i); } return today; });
   const [mode, setMode] = useState("booked");
-  const list = byDate.get(date) || [];
+  const list = useMemo(() => byDate.get(date) || [], [byDate, date]);
   const booked = useMemo(() => plan(list, true), [list]);
   const best = useMemo(() => plan(optimise(list), false), [list]);
   const shown = mode === "booked" ? booked : best;

@@ -112,9 +112,9 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
   const ar = useMemo(() => receivables(jobs, today), [jobs, today]);
   const svc = useMemo(() => byService(jobs), [jobs]);
   const feed = useMemo(() => activity(jobs), [jobs]);
-  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
-  const cap = useMemo(() => capacity(jobs, days), [jobs]);
-  const km = useMemo(() => { let total = 0; const by = jobsByDate(jobs); days.forEach((d) => { const l = by.get(d); if (l) total += dayTimeline(l).driveTotal * 0.55; }); return total; }, [jobs]);
+  const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(today, i)), [today]);
+  const cap = useMemo(() => capacity(jobs, days), [jobs, days]);
+  const km = useMemo(() => { let total = 0; const by = jobsByDate(jobs); days.forEach((d) => { const l = by.get(d); if (l) total += dayTimeline(l).driveTotal * 0.55; }); return total; }, [jobs, days]);
   const mg = useMemo(() => margin(jobs, km), [jobs, km]);
   const forward = weekly.filter((w) => w.start >= weekly.find((x) => x.current).start);
   const funnelMax = Math.max(...s.funnel.map((f) => f[1]), 1);

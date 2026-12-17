@@ -14,7 +14,7 @@ export const TerminalPanel = memo(function TerminalPanel({ job, isSaving, isRead
   const last = job.terminalState?.history?.at(-1);
   const [reasonCode, setReasonCode] = useState(choices[0][0]);
   const [reasonNote, setReasonNote] = useState("");
-  useEffect(() => { setReasonCode(pending?.reasonCode || last?.reasonCode || (action === "markLost" ? "PRICE" : "CUSTOMER_REQUEST")); setReasonNote(pending?.reasonNote || last?.reasonNote || ""); }, [job.requestId, job.status, pending?.startedAt, last?.at, action]);
+  useEffect(() => { setReasonCode(pending?.reasonCode || last?.reasonCode || (action === "markLost" ? "PRICE" : "CUSTOMER_REQUEST")); setReasonNote(pending?.reasonNote || last?.reasonNote || ""); }, [job.requestId, job.status, pending?.startedAt, pending?.reasonCode, pending?.reasonNote, last?.at, last?.reasonCode, last?.reasonNote, action]);
   const displayedReasonCode = pending?.reasonCode ?? reasonCode;
   const displayedReasonNote = pending?.reasonNote ?? reasonNote;
   const valid = displayedReasonNote.trim().length >= 5 && displayedReasonNote.length <= 500;
