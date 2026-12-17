@@ -1,3 +1,4 @@
+import { command } from "../contracts/scalars.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { harness } from "./helpers/square-harness.js";
@@ -15,6 +16,8 @@ test("Script accepts all v0 action shapes and rejects forged attribution", () =>
     ...["markLost", "cancelBooking", "correctTerminalReason"].map(action => ({ action, reasonCode: "OTHER", reasonNote: "Synthetic" })),
   ]) {
     const valid = { requestId: "REQ-1", ...body };
+    assert(command(valid));
+    assert(context.DashboardContracts.command(valid));
     context.validateDashboardPayload_(body.action, valid);
     assert.throws(() => context.validateDashboardPayload_(body.action, { ...valid, actor: "operator" }));
   }
@@ -93,5 +96,57 @@ test("Script redirects never forward credentials and malformed responses fail cl
   for (const reply of ["", "{", " ".repeat(4194305) + "{}"]) {
     globalThis.fetch = async () => new Response(reply);
     await assert.rejects(dispatchScript(url, "{}"));
+  }
+});
+
+test("client rejects invalid envelopes, expired sign-ins, malformed records and wrong receipts", async t => {
+  const api = await import("../src/lib/api.js");
+  const saved = globalThis.fetch;
+  t.after(() => { globalThis.fetch = saved; });
+  const job = { jobId: "J", requestId: "R", status: "NEW" };
+  for (const data of [{}, { jobs: [] }, { ok: true, jobs: [], identityIssueCount: -1 }, { ok: true, version: 1, jobs: [] }]) {
+    globalThis.fetch = async () => Response.json(data);
+    await assert.rejects(api.fetchJobs());
+  }
+  globalThis.fetch = async () => Response.json({ ok: true, expiresAt: 1 });
+  await assert.rejects(api.login("synthetic"));
+  globalThis.fetch = async () => Response.json({ ok: true, job });
+  await assert.rejects(api.updateBooking({ requestId: "other", operatorNotes: "safe" }));
+  for (const patch of [{ requestId: " R" }, { status: "UNKNOWN" }, { balanceCollected: "false" },
+    { communications: { history: [null] } }, { terminalState: [] }, { quoteTotal: 1.005 },
+    { squareBilling: { depositOutcome: "VERIFIED" } }, { depositLink: "https://user:pass@example.invalid" }]) {
+    globalThis.fetch = async () => Response.json({ ok: true, jobs: [{ ...job, ...patch }] });
+    assert.equal((await api.fetchJobs()).rejectedCount, 1);
+  }
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw Error(); };
+  await assert.rejects(api.completeJob({ requestId: "R", actualDurationHours: 0 }));
+  await assert.rejects(api.updateBooking({ requestId: "R", actor: "admin" }));
+  assert.equal(calls, 0);
+});
+
+test("the public reader accepts all demo jobs and strips provider-only state", async () => {
+  const { decodeJob, decodeList } = await import("../contracts/jobs.js");
+  const { demoJobs } = await import("../src/lib/demoJobs.js");
+  const result = decodeList({ jobs: demoJobs });
+  assert.equal(result.jobs.length, demoJobs.length);
+  const paid = structuredClone(demoJobs.find(job => job.status === "DONE"));
+  paid.squareBilling.intent.key = "private";
+  paid.squareBilling.eventIds = ["private"];
+  assert(!JSON.stringify(decodeJob(paid)).includes("private"));
+  paid.squareBilling.payments[0].refundedCents = 1;
+  assert.equal(decodeJob(paid), null);
+});
+
+test("internal fields cannot be supplied in public identity-only commands", async () => {
+  const { context } = harness();
+  for (const action of ["confirmBooking", "createBilling", "reconcileBilling"]) {
+    const valid = { action, requestId: "REQ-1" };
+    for (const parse of [command, context.DashboardContracts.command]) {
+      assert(parse(valid));
+      for (const extra of [{ role: "admin" }, { version: 1 }, { requestId: " x " }, JSON.parse('{"__proto__":{}}')]) {
+        assert(!parse({ ...valid, ...extra }));
+      }
+    }
   }
 });

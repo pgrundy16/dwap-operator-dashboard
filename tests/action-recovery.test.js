@@ -14,13 +14,14 @@ import { fetchJobs, recordCommunication, updateBooking } from "../src/lib/api.js
 test("client readback after a lost or blank save response clears only matching durable state", async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
-  const before = { jobId: "JOB-1", requestId: "REQ-1", operatorNotes: "Original",
-    communications: { history: [{ id: "message-1", status: "PENDING_EXTERNAL" }] } };
+  const approval = { kind: "CONFIRMATION", language: "en", channel: "EMAIL", approvedAt: "2026-10-01T10:00:00Z" };
+  const before = { status: "CONFIRMED", jobId: "JOB-1", requestId: "REQ-1", operatorNotes: "Original",
+    communications: { history: [{ ...approval, id: "message-1", status: "PENDING_EXTERNAL" }] } };
   const booking = { ...before, operatorNotes: "Updated" };
-  const communication = { ...before, communications: { history: [{ id: "message-1", status: "SENT" }] } };
+  const communication = { ...before, communications: { history: [{ ...approval, resolvedAt: "2026-10-01T11:00:00Z", id: "message-1", status: "SENT" }] } };
   for (const scenario of [
     { write: updateBooking, after: booking, matches: item => matchesExpectedFields(item, { operatorNotes: "Updated" }), mismatch: { ...booking, operatorNotes: "Other notes" } },
-    { write: recordCommunication, after: communication, matches: item => hasCommunicationOutcome(item, "message-1", "SENT"), mismatch: { ...communication, communications: { history: [{ id: "other-message", status: "SENT" }] } } },
+    { write: recordCommunication, after: communication, matches: item => hasCommunicationOutcome(item, "message-1", "SENT"), mismatch: { ...communication, communications: { history: [{ ...approval, resolvedAt: "2026-10-01T11:00:00Z", id: "other-message", status: "SENT" }] } } },
   ]) {
     for (const [fault, persisted] of [["lost", scenario.after], ["failed", before], ["mismatch", scenario.mismatch]]) {
       let stored = before;
@@ -30,9 +31,9 @@ test("client readback after a lost or blank save response clears only matching d
           if (fault === "lost") throw Error("Connection lost following persistence");
           return new Response('{"ok":false,"error":""}', { status: 502 });
         }
-        return Response.json({ jobs: [stored] });
+        return Response.json({ ok: true, jobs: [stored] });
       };
-      await assert.rejects(scenario.write({ requestId: before.requestId }), /Could not reach the server|Request failed \(502\)/);
+      await assert.rejects(scenario.write({ requestId: before.requestId, ...(scenario.write === updateBooking ? { operatorNotes: "Updated" } : { operation: "resolve", messageId: "message-1", deliveryStatus: "SENT" }) }), /Could not reach the server|Request failed \(502\)/);
       const recovered = await recoverSavedJob(async () => (await fetchJobs()).jobs[0], scenario.matches);
       assert.equal(Boolean(recovered), fault === "lost");
     }

@@ -1,3 +1,4 @@
+import { decodeJob } from "../contracts/jobs.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import jobsHandler from "../api/jobs.js";
@@ -721,7 +722,9 @@ test("authenticated reconciliation and signed webhook retry, duplicate and older
     assert.equal(evidence.balanceOutcome, "VERIFIED");
     assert.equal(evidence.cardPaidCents, 50000);
     assert.equal(evidence.invoiceVersion, h.provider.invoice.version);
-    assert.deepEqual(evidence.eventIds, ["EVENT-INTEGRATED", "EVENT-OLDER"]);
+    assert.equal(evidence.eventIds, undefined);
+    assert.equal(evidence.intent.key, undefined);
+    assert.deepEqual(Array.from(h.context.billingJob_("REQ-1").squareBilling.eventIds), ["EVENT-INTEGRATED", "EVENT-OLDER"]);
     assert.deepEqual(h.provider.created, { customers: 1, orders: 1, invoices: 1, publish: 1 });
   } finally {
     globalThis.fetch = originalFetch;
@@ -1251,7 +1254,7 @@ test("interrupted LOST and CANCELLED protect both authenticated boundaries and r
       assert.deepEqual(Object.values(f.events).map(event => event.deleted), [1, 1]);
       const settledSheets = JSON.stringify(h.sheets);
       const settledCalendarCalls = f.calendarCalls();
-      assert.deepEqual((await api(f.terminal)).body.job, closed);
+      assert.deepEqual((await api(f.terminal)).body.job, decodeJob(closed));
       assert.equal(JSON.stringify(h.sheets), settledSheets);
       assert.equal(f.calendarCalls(), settledCalendarCalls);
       assert.equal(h.state.calls.length, squareCalls);

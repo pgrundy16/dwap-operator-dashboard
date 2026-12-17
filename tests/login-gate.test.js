@@ -48,7 +48,7 @@ test("client sign-in posts only the entered passphrase, same-origin and uncached
   const calls = [];
   globalThis.fetch = async (url, options) => {
     calls.push({ url, options });
-    return { ok: true, status: 200, json: async () => ({ ok: true, expiresAt: 2_000_000_000 }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, expiresAt: Math.floor(Date.now() / 1000) + 3600 }) };
   };
   await login("  synthetic value  ");
   assert.equal(calls.length, 1);

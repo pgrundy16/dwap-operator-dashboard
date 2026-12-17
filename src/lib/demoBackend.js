@@ -58,10 +58,11 @@ export function createDemoBackend({ delayMs = 220, seed = seedJobs, now = nowIso
         throw fail("Square Sandbox has no payment with that ID. Demo payment IDs start with pay-demo-, for example pay-demo-006.", 404);
       }
       job.squareDepositEvidence = {
+        requestId: job.requestId, schemaVersion: 1, environment: "sandbox", currency: "CAD",
+        amountCents: cents(job.depositAmount), refundedCents: 0, status: "COMPLETED", squareUpdatedAt: now(),
         paymentId, outcome: "VERIFIED", expectedDepositCents: cents(job.depositAmount),
         paidCents: cents(job.depositAmount), checkedAt: now(),
       };
-      job.depositPaid = true;
       return job;
     },
     createBilling(payload) {
@@ -69,7 +70,7 @@ export function createDemoBackend({ delayMs = 220, seed = seedJobs, now = nowIso
       requireStatus(job, ["DEPOSIT_SENT", "CONFIRMED", "DONE"], "Billing needs a recorded quote.");
       if (job.squareBilling?.invoiceId) return handlers.reconcileBilling(payload);
       job.squareBilling = {
-        requestId: job.requestId, status: "UNPAID", invoiceId: `inv:${job.jobId}`, orderId: `order-${job.jobId.toLowerCase()}`,
+        schemaVersion: 1, requestId: job.requestId, status: "UNPAID", invoiceId: `inv:${job.jobId}`, orderId: `order-${job.jobId.toLowerCase()}`,
         customerId: `customer-${job.jobId.toLowerCase()}`, environment: "sandbox", createdAt: now(),
         intent: { quoteCents: cents(job.quoteTotal), depositCents: cents(job.depositAmount), depositDueDate: job.preferredDate, balanceDueDate: job.preferredDate, locationTimezone: "America/Toronto" },
         depositOutcome: "UNPAID", balanceOutcome: "UNPAID", cardPaidCents: 0, outstandingCents: cents(job.quoteTotal), refundedCents: 0,

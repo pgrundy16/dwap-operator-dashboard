@@ -18,7 +18,7 @@ export type Booking = Readonly<{ requestId: RequestId }> & Omit<Schedule, "estim
   pickupAddress: string; dropoffAddress: string; submittedAt: string;
   additionalNotes: string; serviceDetails: Record<string, unknown>;
 };
-export type Outcome = "NOT_REQUIRED" | "PENDING" | "PARTIAL" | "UNPAID" | "VERIFIED" | "REFUND_REVIEW" | "RECONCILIATION_REQUIRED" | "AMOUNT_MISMATCH";
+export type Outcome = "NOT_REQUIRED" | "PENDING" | "PARTIAL" | "UNPAID" | "VERIFIED" | "REFUND_REVIEW" | "RECONCILIATION_REQUIRED" | "AMOUNT_MISMATCH" | "FAILED" | "CANCELED";
 export type Payment = {
   paymentId: Id<"payment">; amountCents: number; refundedCents: number;
   status: string;

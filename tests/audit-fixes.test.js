@@ -36,7 +36,7 @@ test("a network failure reads as a connection problem, not a raw browser error",
   const original = globalThis.fetch;
   t.after(() => { globalThis.fetch = original; });
   globalThis.fetch = async () => { throw new TypeError("Failed to fetch"); };
-  for (const call of [() => fetchJobs(), () => updateBooking({ requestId: "x" })]) {
+  for (const call of [() => fetchJobs(), () => updateBooking({ requestId: "x", operatorNotes: "test" })]) {
     await assert.rejects(call(), (error) => {
       assert.match(error.message, /Could not reach the server/);
       assert.doesNotMatch(error.message, /Failed to fetch/);

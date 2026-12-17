@@ -1,3 +1,4 @@
+import { decodeList, decodeJob } from "../contracts/jobs.js";
 import { dispatchScript, validAppsScriptUrl } from "../server/appsScript.js";
 import { isAuthenticated, noStore, sameOrigin } from "../server/auth.js";
 
@@ -82,20 +83,21 @@ export default async function handler(req, res) {
         error: safeError || "The job service rejected the request.",
       });
     }
+    if (data.version !== undefined) throw Error("Unsupported response version");
     if (req.method === "GET") {
-      if (!Array.isArray(data.jobs) || (data.identityIssueCount !== undefined &&
-          (!Number.isSafeInteger(data.identityIssueCount) || data.identityIssueCount < 0))) {
-        return res.status(502).json({ ok: false, error: "The job service returned an invalid jobs list." });
-      }
+      const list = decodeList(data);
+      if (!list) return res.status(502).json({ ok: false, error: "The job service returned an invalid jobs list." });
       return res.status(200).json({
-        ok: true, jobs: data.jobs,
-        ...(data.identityIssueCount ? { identityIssueCount: data.identityIssueCount } : {}),
+        ok: true, jobs: list.jobs,
+        ...(list.identityIssueCount ? { identityIssueCount: list.identityIssueCount } : {}),
+        ...(list.rejectedCount ? { rejectedCount: list.rejectedCount } : {}),
       });
     }
-    if (!isPlainObject(data.job)) {
+    const job = decodeJob(data.job);
+    if (!job || job.requestId !== actionPayload.requestId || (actionPayload.jobId && job.jobId !== actionPayload.jobId)) {
       return res.status(502).json({ ok: false, error: "The job service returned an invalid response." });
     }
-    return res.status(200).json({ ok: true, job: data.job });
+    return res.status(200).json({ ok: true, job });
   } catch {
     return res.status(502).json({ ok: false, error: "The job service is unavailable." });
   }

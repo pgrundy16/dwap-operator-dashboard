@@ -1,5 +1,9 @@
+// @ts-check
+import { command, object } from "../../contracts/scalars.js";
+import { decodeList, decodeJob } from "../../contracts/jobs.js";
 import { demoBackend } from "./demoBackend.js";
 
+/** @param {string} url @param {RequestInit} [options] */
 async function request(url, options = {}) {
   let response;
   try {
@@ -14,33 +18,38 @@ async function request(url, options = {}) {
     });
   } catch {
     // fetch rejects with a bare TypeError ("Failed to fetch") when the network is down or the server is unreachable.
-    const error = new Error("Could not reach the server. Check your connection and try again.");
-    error.status = 0;
-    throw error;
+    throw Object.assign(new Error("Could not reach the server. Check your connection and try again."), { status: 0 });
   }
 
+  /** @type {unknown} */
   const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.ok === false) {
-    const error = new Error(data.error || `Request failed (${response.status})`);
-    error.status = response.status;
-    throw error;
+  if (!response.ok || !object(data) || data.ok !== true || data.version !== undefined) {
+    throw Object.assign(new Error((object(data) && typeof data.error === "string" && data.error) || `Request failed (${response.status})`), { status: response.status });
   }
   return data;
 }
 
 export async function getSession() {
   const data = await request("/api/session");
-  return {
-    authenticated: data.authenticated === true,
-    expiresAt: Number.isFinite(data.expiresAt) ? data.expiresAt : null,
-  };
+  if (data.authenticated === false && data.expiresAt === null) return { authenticated: false, expiresAt: null };
+  if (data.authenticated !== true || !futureExpiry(data.expiresAt)) throw Error("Invalid session response.");
+  return { authenticated: true, expiresAt: data.expiresAt };
 }
 
+// M6 cookies and the existing countdown use epoch seconds.
+/** @param {unknown} value @returns {value is number} */
+function futureExpiry(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > Date.now() / 1000 && value < 10000000000;
+}
+
+/** @param {string} passphrase */
 export async function login(passphrase) {
-  return request("/api/session", {
+  const data = await request("/api/session", {
     method: "POST",
     body: JSON.stringify({ passphrase }),
   });
+  if (!futureExpiry(data.expiresAt) || data.authenticated === false) throw Error("Invalid session response.");
+  return { ok: true, expiresAt: data.expiresAt };
 }
 
 export async function logout() {
@@ -52,80 +61,48 @@ const isDemo = typeof window !== "undefined" && new URLSearchParams(window.locat
 
 export async function fetchJobs() {
   const data = isDemo ? await demoBackend().list() : await request("/api/jobs");
-  if (!Array.isArray(data.jobs)) throw new Error("The job service returned an invalid jobs list.");
-
-  const jobs = [];
-  let rejectedCount = 0;
-  const counts = new Map();
-  for (const record of data.jobs) {
-    const id = record?.requestId;
-    counts.set(id, (counts.get(id) || 0) + 1);
-  }
-  for (const record of data.jobs) {
-    const job = normalizeJob(record);
-    if (!job || counts.get(job.requestId) !== 1) rejectedCount += 1;
-    else jobs.push(job);
-  }
-  return { jobs, rejectedCount, identityIssueCount: data.identityIssueCount ?? 0 };
+  const result = decodeList(data);
+  if (!result) throw Error("The job service returned an invalid jobs list.");
+  return result;
 }
 
-function normalizeJob(record) {
-  if (!record || typeof record !== "object" || Array.isArray(record)) return null;
-  const textFields = ["jobId", "requestId", "status", "serviceType", "customerName", "phone", "email", "preferredDate", "preferredTime", "pickupAddress", "dropoffAddress", "submittedAt", "additionalNotes", "operatorNotes", "depositLink"];
-  if (textFields.some((field) => record[field] != null && typeof record[field] !== "string")) return null;
-  const jobId = record.jobId?.trim();
-  const requestId = record.requestId?.trim();
-  if (!jobId || !requestId) return null;
-  if (record.preferredDate) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(record.preferredDate)) return null;
-    const parsedDate = new Date(`${record.preferredDate}T12:00:00Z`);
-    if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== record.preferredDate) return null;
-  }
-  if (record.preferredTime) {
-    const time = record.preferredTime.match(/^(\d{2}):(\d{2})$/);
-    if (!time || Number(time[1]) > 23 || Number(time[2]) > 59) return null;
-  }
-
-  const numericFields = ["estimatedTimeHours", "helpersNeeded", "quoteTotal", "depositAmount", "balanceDue", "actualDurationHours"];
-  const normalized = { ...record, jobId, requestId };
-  for (const field of numericFields) {
-    const value = record[field];
-    if (value === "" || value === undefined) normalized[field] = null;
-    else if (value === null) normalized[field] = null;
-    else if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  }
-  if (typeof normalized.serviceDetails !== "object" || normalized.serviceDetails === null || Array.isArray(normalized.serviceDetails)) normalized.serviceDetails = {};
-  if (!Array.isArray(normalized.riskFlags)) normalized.riskFlags = [];
-  if (!normalized.communications || typeof normalized.communications !== "object" || !Array.isArray(normalized.communications.history)) normalized.communications = { history: [] };
-  if (!normalized.terminalState || typeof normalized.terminalState !== "object") normalized.terminalState = {};
-  for (const field of ["stairsInvolved", "elevatorAtPickup", "elevatorAtDropoff", "depositPaid", "balanceCollected"]) {
-    normalized[field] = normalized[field] === true;
-  }
-  normalized.status = (normalized.status || "NEW").trim().toUpperCase();
-  return normalized;
-}
-
+/** @param {import("../../contracts/domain.js").Command["action"]} action @param {unknown} payload */
 async function postAction(action, payload) {
-  if (isDemo) return demoBackend().act(action, payload);
-  const data = await request("/api/jobs", {
-    method: "POST",
-    body: JSON.stringify({ action, ...payload }),
-  });
-  if (!data.job) throw new Error("The server did not return an updated job.");
-  return data.job;
+  if (!object(payload) || Object.hasOwn(payload, "action")) throw Error("Invalid booking action or fields.");
+  const body = { ...payload, action };
+  if (!command(body)) throw Error("Invalid booking action or fields.");
+  const raw = isDemo ? await demoBackend().act(action, payload) :
+    (await request("/api/jobs", { method: "POST", body: JSON.stringify(body) })).job;
+  const job = decodeJob(raw);
+  if (!job || job.requestId !== payload.requestId || (payload.jobId && job.jobId !== payload.jobId)) {
+    throw Error("The server did not return a matching updated job.");
+  }
+  return job;
 }
 
+/** @param {unknown} payload */
 export const updateBooking = (payload) => postAction("updateBooking", payload);
+/** @param {unknown} payload */
 export const sendDeposit = (payload) => postAction("sendDeposit", payload);
+/** @param {unknown} payload */
 export const verifyDeposit = (payload) => postAction("verifyDeposit", payload);
+/** @param {unknown} payload */
 export const createBilling = (payload) => postAction("createBilling", payload);
+/** @param {unknown} payload */
 export const linkBilling = (payload) => postAction("linkBilling", payload);
+/** @param {unknown} payload */
 export const reconcileBilling = (payload) => postAction("reconcileBilling", payload);
+/** @param {unknown} payload */
 export const recordCommunication = (payload) => postAction("communication", payload);
+/** @param {unknown} payload */
 export const markLost = (payload) => postAction("markLost", payload);
+/** @param {unknown} payload */
 export const cancelBooking = (payload) => postAction("cancelBooking", payload);
+/** @param {unknown} payload */
 export const correctTerminalReason = (payload) => postAction("correctTerminalReason", payload);
+/** @param {unknown} payload */
 export const confirmBooking = (payload) => postAction("confirmBooking", payload);
+/** @param {unknown} payload */
 export const completeJob = (payload) => postAction("completeJob", payload);
 
 export function resetDemo() {

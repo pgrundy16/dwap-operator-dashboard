@@ -49,7 +49,7 @@ test("invoice billing actions enforce session, origin and Request-ID-only payloa
   await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
-  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1" } }) }; };
+  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "NEW" } }) }; };
   for (const action of ["createBilling", "linkBilling", "reconcileBilling"]) {
     const payload = { action, requestId: "REQ-1", ...(action === "linkBilling" ? { invoiceId: "inv:INVOICE-1" } : {}) };
     for (const [headers, body, status] of [
@@ -76,7 +76,7 @@ test("communication approvals reject forged outcomes and require a session and s
   await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
-  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1" } }) }; };
+  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "NEW" } }) }; };
   const body = { action: "communication", requestId: "REQ-1", operation: "approve", kind: "CONFIRMATION", channel: "EMAIL", language: "fr", policyConfirmed: true };
   for (const [headers, payload, expected] of [
     [sameOriginHeaders, body, 401],
@@ -99,7 +99,7 @@ test("terminal actions require session, origin, Request ID and bounded reasons",
   await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
-  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1" } }) }; };
+  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "NEW" } }) }; };
   const body = { action: "markLost", requestId: "REQ-1", reasonCode: "PRICE", reasonNote: "Quote declined" };
   for (const [headers, payload, expected] of [
     [sameOriginHeaders, body, 401],
@@ -125,7 +125,7 @@ test("Square verification requires session and origin, allowlists facts and prox
   const sent = [];
   globalThis.fetch = async (_url, options) => {
     sent.push(JSON.parse(options.body));
-    return { ok: true, json: async () => ({ ok: true, job: { requestId: body.requestId } }) };
+    return { ok: true, json: async () => ({ ok: true, job: { requestId: body.requestId, jobId: "J", status: "DEPOSIT_SENT" } }) };
   };
   for (const [headers, payload, expected] of [
     [sameOriginHeaders, body, 401],
@@ -361,7 +361,7 @@ test("booking updates validate dates, times, amounts, notes and balance state at
   let fetchCalls = 0;
   globalThis.fetch = async (_url, options) => {
     fetchCalls += 1;
-    return { ok: true, json: async () => ({ ok: true, job: JSON.parse(options.body) }) };
+    return { ok: true, json: async () => ({ ok: true, job: { ...JSON.parse(options.body), jobId: "J", status: "NEW" } }) };
   };
   const invalid = [
     { preferredDate: "" },
@@ -435,7 +435,7 @@ test("job response data is available only to an authenticated session", async ()
     fetchCalls += 1;
     return {
       ok: true,
-      json: async () => ({ ok: true, jobs: [{ customerName: "Sample Customer", email: "sample@example.com" }] }),
+      json: async () => ({ ok: true, jobs: [{ requestId: "R", jobId: "J", status: "NEW", customerName: "Sample Customer", email: "sample@example.com" }] }),
     };
   };
 

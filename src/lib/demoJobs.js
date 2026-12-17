@@ -45,7 +45,7 @@ const common = {
 };
 /** @param {string} id @param {number} quote @param {number} deposit @param {Record<string, unknown>} extra */
 const billing = (id, quote, deposit, extra) => ({
-  requestId: `demo-request-${id}`, status: "UNPAID", invoiceId: `inv:DEMO-${id}`, orderId: `order-demo-${id}`, customerId: `customer-demo-${id}`,
+  schemaVersion: 1, environment: "sandbox", requestId: `demo-request-${id}`, status: "UNPAID", invoiceId: `inv:DEMO-${id}`, orderId: `order-demo-${id}`, customerId: `customer-demo-${id}`,
   intent: { quoteCents: quote * 100, depositCents: deposit * 100, depositDueDate: torontoDay(-1), balanceDueDate: torontoDay(2), locationTimezone: "America/Toronto" },
   depositOutcome: "UNPAID", balanceOutcome: "UNPAID", cardPaidCents: 0, outstandingCents: quote * 100, refundedCents: 0,
   checkedAt: at(0, "13:00"), payments: [], ...extra,
@@ -95,7 +95,7 @@ const richDemoJobs = [{
   communications: { history: [
     { id: "msg-demo-008a", kind: "QUOTE_DEPOSIT", channel: "EMAIL", language: "en", status: "SENT", approvedAt: at(-8, "15:10"), resolvedAt: at(-8, "15:12") },
     { id: "msg-demo-008b", kind: "CONFIRMATION", channel: "EMAIL", language: "en", status: "SENT", approvedAt: at(-7, "16:00"), resolvedAt: at(-7, "16:02") },
-    { id: "msg-demo-008c", kind: "COMPLETION_BALANCE", channel: "SMS", language: "en", status: "SENT", approvedAt: at(-2, "18:10"), resolvedAt: at(-2, "18:12") },
+    { id: "msg-demo-008c", kind: "COMPLETION_BALANCE", channel: "QUO", language: "en", status: "SENT", approvedAt: at(-2, "18:10"), resolvedAt: at(-2, "18:12") },
   ] },
   squareBilling: billing("008", 540, 150, { createdAt: at(-8, "15:00"), status: "PAID", depositOutcome: "VERIFIED", balanceOutcome: "VERIFIED", cardPaidCents: 54000, outstandingCents: 0, checkedAt: at(-1, "15:00"),
     payments: [{ paymentId: "pay-demo-008a", status: "COMPLETED", amountCents: 15000, refundedCents: 0 }, { paymentId: "pay-demo-008b", status: "COMPLETED", amountCents: 39000, refundedCents: 0 }] }),
