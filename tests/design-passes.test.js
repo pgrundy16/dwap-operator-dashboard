@@ -36,3 +36,12 @@ test("an early or late job widens the axis instead of overflowing it", () => {
   assert.equal(day.end, 24 * 60);
   assert.ok(day.items.every((item) => item.left + item.width <= 100.0001));
 });
+
+test("confirmation feedback separates a simulated change from a verified calendar link", async () => {
+  const { confirmedMessage } = await import("../src/lib/outcomes.js");
+  const saved = { customerName: "Riley Sample", calendarEventId: "demo-event" };
+  assert.match(confirmedMessage(saved, true), /in this demo/);
+  assert.doesNotMatch(confirmedMessage(saved, true), /linked to/);
+  assert.match(confirmedMessage(saved, false), /linked to the Jobs calendar.*Messages/);
+  assert.doesNotMatch(confirmedMessage({ ...saved, calendarEventId: "" }, false), /linked to/);
+});

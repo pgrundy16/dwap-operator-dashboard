@@ -46,7 +46,7 @@ import { restoreFocusAfterAction } from "./lib/focusReturn";
 import { useStableCallback } from "./lib/useStable";
 import { withTransition } from "./lib/motion";
 import { formatCurrency, formatJobTime } from "./lib/formatters";
-import { doneMessage } from "./lib/outcomes";
+import { confirmedMessage, doneMessage } from "./lib/outcomes";
 import { calculateJobMetrics, calculateTodayMetrics, compareQueue, conflictMap, findConflicts, isDepositUnpaid, isScheduledToday } from "./lib/jobMetrics";
 import {
   hasCommunicationOutcome,
@@ -590,7 +590,7 @@ export default function App() {
       title: "Confirm booking",
       question: "Have you manually verified customer acceptance, payment and schedule?",
       details: [["Request ID", selectedJob.requestId], ["When", formatJobTime(quoteDraft.preferredDate, quoteDraft.preferredTime)], ["Schedule check", scheduleCheck]],
-      will: ["Set the status to Confirmed", "Create the Jobs calendar event and remove the lead event"],
+      will: ["Set the status to Confirmed", isDemoMode ? "Simulate the calendar change in memory" : "Create the Jobs calendar event and remove the lead event"],
       willNot: ["Verify payment with Square for you", "Message the customer"],
       confirmLabel: "Confirm booking",
     })) return;
@@ -602,16 +602,16 @@ export default function App() {
         jobId: selectedJob.jobId,
         requestId: selectedJob.requestId,
       });
-      await reloadAndVerifyJob(selectedJob.requestId, {
+      const confirmed = await reloadAndVerifyJob(selectedJob.requestId, {
         status: "CONFIRMED", calendarEventId: updatedJob.calendarEventId,
       });
-      setOutcome(`${selectedJob.customerName} is confirmed${updatedJob.calendarEventId ? " and linked to the Jobs calendar" : ""}.`);
+      setOutcome(confirmedMessage(confirmed, isDemoMode));
     } catch (error) {
       try {
         const persisted = await reloadJob(selectedJob.requestId);
         if (hasConfirmedCalendarEvent(persisted)) {
           setActionError("");
-          setOutcome(`${selectedJob.customerName} is confirmed and linked to the Jobs calendar.`);
+          setOutcome(confirmedMessage(persisted, isDemoMode));
           return;
         }
       } catch { /* Keep the original action failure if readback is unavailable. */ }
@@ -665,7 +665,7 @@ export default function App() {
     }
   }
 
-  const feedback = useSaveFeedback(isSaving, actionError, isUnlocked, selectedJob);
+  const feedback = useSaveFeedback(isSaving, actionError, isUnlocked && !isLoading, selectedJob);
 
   const visibleJobs = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -705,6 +705,11 @@ export default function App() {
   async function handleDemoReset() {
     if (isSaving || !await allowDiscard()) return;
     resetDemo();
+    setOutcome("");
+    setIsFocused(false);
+    setActiveTab("overview");
+    setJobs([]);
+    setIsLoading(true);
     setActionError("");
     setStatusFilter("active");
     setSearch("");

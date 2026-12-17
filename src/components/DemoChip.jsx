@@ -28,10 +28,10 @@ export function DemoChip({ view, isDemo, onReset }) {
         <span className="demo-chip__dot" aria-hidden="true" />{isDemo ? <>Demo<span className="demo-chip__more"> data</span></> : <>Partly<span className="demo-chip__more"> demo</span></>}
       </button>
       <div className="demo-chip__panel" id={panelId} hidden={!open} role="group" aria-label="About this data">
-        <p><strong>{isDemo ? "Demo mode: sample data." : "Some figures here are samples."}</strong> {isDemo ? "Nothing is sent or saved." : null}</p>
+        <p><strong>{isDemo ? "Demo mode: sample data." : "Some figures here are samples."}</strong> {isDemo ? "Changes stay in this tab until you reset or reload." : null}</p>
         <p>{note.summary}</p>
         {note.soon.length ? <><p className="demo-chip__label">Coming soon</p><ul>{note.soon.map((item) => <li key={item}>{item}</li>)}</ul></> : null}
-        {isDemo ? <p className="demo-chip__hint">Try Riley Sample, then Billing, or check payment ID <code>pay-demo-007</code> on Jamie Sample.</p> : null}
+        {isDemo ? <p className="demo-chip__hint">Use Jump to find Riley Sample. Open Billing to see a pending deposit.</p> : null}
         {isDemo && onReset ? <button type="button" className="button button--ghost" onClick={() => { onReset(); setOpen(false); }}>Reset demo</button> : null}
       </div>
     </div>

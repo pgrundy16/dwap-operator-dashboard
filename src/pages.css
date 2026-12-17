@@ -378,7 +378,7 @@
   .pipe-drawer { width: 100vw; bottom: calc(var(--dock-clear) - var(--space-2)); }
   .pipe-drawer .action-bar { bottom: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .page, .pipe-drawer { animation-name: hint; } }
+@media (prefers-reduced-motion: reduce) { .page, .pipe-drawer { animation: none; } }
 
 .wblock.is-compact .wblock__service, .wblock.is-compact .wblock__pay { display: none; }
 .wblock.is-narrow .wblock__service, .wblock.is-narrow .wblock__pay { display: none; }
@@ -583,6 +583,7 @@ summary { min-height: var(--target-compact); }
 @keyframes ws-out-back { to { opacity: 0; translate: 28px 0; } }
 @keyframes ws-in-back { from { opacity: 0; translate: -28px 0; } }
 @media (prefers-reduced-motion: no-preference) {
+  :root:active-view-transition .page { animation: none; }
   ::view-transition-old(workspace) { animation: ws-out-forward var(--fast) ease-in both; }
   ::view-transition-new(workspace) { animation: ws-in-forward var(--medium) var(--ease-out) both; }
   :root[data-nav="back"]::view-transition-old(workspace) { animation-name: ws-out-back; }
