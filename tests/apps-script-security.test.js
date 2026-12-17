@@ -1,3 +1,4 @@
+import { dashboardSource } from "./helpers/gas.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -11,7 +12,7 @@ const configuredProperties = {
   LEAD_CALENDAR_ID: "synthetic-test-lead-calendar-id",
   JOBS_CALENDAR_ID: "synthetic-test-calendar-id",
 };
-const source = readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8");
+const source = dashboardSource();
 
 function loadScript() {
   const context = vm.createContext({

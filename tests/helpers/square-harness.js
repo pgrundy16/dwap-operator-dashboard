@@ -1,9 +1,9 @@
+import { dashboardSource } from "./gas.js";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { createHash } from "node:crypto";
 
-const source = readFileSync(new URL("../../apps-script/Code.gs", import.meta.url), "utf8") + "\n" + readFileSync(new URL("../../apps-script/Billing.gs", import.meta.url), "utf8");
+const source = dashboardSource();
 const token = "synthetic-dashboard-token-at-least-32-characters";
 
 function sheet(initial) {

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
@@ -11,7 +12,7 @@ const sourceFiles = (directory) => readdirSync(directory, { withFileTypes: true,
   .map((entry) => `${entry.parentPath || entry.path}/${entry.name}`);
 
 test("no screen calls the browser's native confirm except the documented fallback", () => {
-  for (const file of sourceFiles(new URL("../src", import.meta.url).pathname)) {
+  for (const file of sourceFiles(fileURLToPath(new URL("../src", import.meta.url)))) {
     const text = readFileSync(file, "utf8");
     if (file.endsWith("ConfirmSheet.jsx")) continue;
     assert.ok(!/window\.confirm\s*\(/.test(text), `${file} uses window.confirm`);
