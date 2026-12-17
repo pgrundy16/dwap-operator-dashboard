@@ -127,7 +127,7 @@ function doGet(e) {
 function doPost(e) {
   try {
     var rawBody = e && e.postData && e.postData.contents;
-    if (String(rawBody || "").length > 16384) {
+    if (String(rawBody || "").length > 16384 || encodeURIComponent(rawBody || "").replace(/%[0-9A-F]{2}/g, "x").length > 16384) {
       return jsonResponse_({ ok: false, error: "Request body is too large." });
     }
     var payload = JSON.parse(rawBody || "{}");
@@ -222,7 +222,7 @@ function listJobs_(diagnostics) {
     row.calendarEventId = "";
     return row;
   });
-  var orphanedIntakePossible = diagnostics && diagnostics.identityIssueCount > 0;
+
   var jobsRows = readSheetRows_(spreadsheet, CONFIG.jobsSheetName, diagnostics);
   var jobsByKey = Object.create(null);
   jobsRows.forEach(function(row) { jobsByKey[row.requestId] = row; });
@@ -233,14 +233,15 @@ function listJobs_(diagnostics) {
     if (jobsRow) {
       delete jobsByKey[key];
     }
+    if (diagnostics && diagnostics.invalid && diagnostics.invalid[key]) return null;
     return normalizeJobRecord_(mergeObjects_(bookingRow, jobsRow || {}));
   });
 
   var orphanCount = Object.keys(jobsByKey).length;
-  if (orphanCount && !orphanedIntakePossible) throw new Error("Jobs Request ID has no intake row. Reconcile manually.");
+  if (orphanCount && !diagnostics) throw new Error("Jobs Request ID has no intake row. Reconcile manually.");
   if (diagnostics) diagnostics.identityIssueCount += orphanCount;
 
-  return merged.filter(shouldIncludeJob_).sort(compareJobs_);
+  return merged.filter(Boolean).filter(shouldIncludeJob_).sort(compareJobs_);
 }
 
 function assertStatus_(job, statuses, action) {
@@ -264,6 +265,9 @@ function updateBooking_(payload) {
     ["preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"].forEach(function(field) {
       if (Object.prototype.hasOwnProperty.call(payload, field)) patch[field] = payload[field];
     });
+    if (patch.balanceCollected === true && !job.balanceCollected && job.status !== "DONE") {
+      throw new Error("Balance may only be marked collected when the job is complete.");
+    }
     if (patch.quoteTotal !== undefined || patch.depositAmount !== undefined) {
       var quote = patch.quoteTotal !== undefined ? patch.quoteTotal : job.quoteTotal;
       var deposit = patch.depositAmount !== undefined ? patch.depositAmount : job.depositAmount;
@@ -272,7 +276,7 @@ function updateBooking_(payload) {
       }
       if (quote === null && deposit !== null) throw new Error("A quote is required before recording a deposit.");
       if (quote !== null && deposit !== null && deposit > quote) throw new Error("Deposit cannot exceed quote.");
-      patch.balanceDue = quote === null ? null : Math.max(quote - (deposit || 0), 0);
+      patch.balanceDue = quote === null ? null : (DashboardContracts.cents(quote) - DashboardContracts.cents(deposit || 0)) / 100;
     }
     var updated = mergeObjects_(job, patch);
     var scheduleChanged = updated.preferredDate !== job.preferredDate ||
@@ -398,10 +402,9 @@ function updateJobForDeposit_(payload) {
   assertStatus_(job, ["NEW"], "record deposit");
   var quoteTotal = parseNumber_(payload.quoteTotal);
   var depositAmount = parseNumber_(payload.depositAmount);
+  if (!isValidMoneyAmount_(quoteTotal) || !isValidMoneyAmount_(depositAmount)) throw new Error("Quote and deposit amounts are required.");
   if (depositAmount > quoteTotal) throw new Error("Deposit cannot exceed quote.");
-  if (quoteTotal === null || depositAmount === null) throw new Error("Quote and deposit amounts are required.");
-  if (depositAmount > quoteTotal) throw new Error("Deposit cannot exceed quote.");
-  var balanceDue = Math.max(quoteTotal - depositAmount, 0);
+  var balanceDue = (DashboardContracts.cents(quoteTotal) - DashboardContracts.cents(depositAmount)) / 100;
   var requestedBalanceDue = parseNumber_(payload.balanceDue);
   if (requestedBalanceDue === null || Math.round(requestedBalanceDue * 100) !== Math.round(balanceDue * 100)) {
     throw new Error("Balance due must equal quote total minus deposit amount.");
@@ -831,7 +834,7 @@ function updateCommunication_(payload) {
     if (!job.requestId || !payload.requestId || job.requestId !== payload.requestId) throw new Error("Communication requires an exact Request ID.");
     var state = job.communications && typeof job.communications === "object" ? job.communications : {};
     var history = Array.isArray(state.history) ? state.history : [];
-    if (history.length > 100) throw new Error("Communication history needs review.");
+    if (history.length > 100 || (history.length === 100 && payload.operation === "approve")) throw new Error("Communication history needs review.");
     if (payload.operation === "approve") {
       if (payload.policyConfirmed !== true) throw new Error("Communication policy check is required.");
       var permitted = {
@@ -1095,11 +1098,54 @@ function restoreBookingSchedule_(snapshot) {
   }
 }
 
+function validateStoredRecord_(record, isIntake) {
+  var error = new Error("Stored booking data needs review.");
+  if (record.jobId && !isValidDashboardId_(record.jobId)) throw error;
+  if (!DashboardContracts.status(normalizeStatus_(record.status)) && !(isIntake && !record.status)) throw error;
+  if (record.preferredDate && !DashboardContracts.dateOnly(record.preferredDate)) throw error;
+  if (record.preferredTime && !/^([01]?\d|2[0-3]):[0-5]\d$/.test(record.preferredTime)) throw error;
+  ["quoteTotal", "depositAmount", "balanceDue", "estimatedTimeHours", "actualDurationHours"].forEach(function(field) {
+    var raw = record[field];
+    if (raw === undefined || raw === null || raw === "") return;
+    if (field === "estimatedTimeHours") {
+      if (!DashboardContracts.hours(parseDurationHours_(raw), 24)) throw error;
+    } else if (field === "actualDurationHours" ? !DashboardContracts.hours(raw, 1000) : DashboardContracts.cents(raw) === null) throw error;
+  });
+  ["depositPaid", "balanceCollected", "stairsInvolved", "elevatorAtPickup", "elevatorAtDropoff"].forEach(function(field) {
+    var raw = record[field];
+    if (raw != null && raw !== "" && !/^(true|yes|y|1|false|no|n|0)$/i.test(String(raw))) throw error;
+  });
+  ["squareBilling", "squareDepositEvidence", "communications", "terminalState", "serviceDetails", "riskFlags"].forEach(function(field) {
+    var raw = record[field];
+    if (raw == null || raw === "") return;
+    if (typeof raw !== "string" || raw.length > 50000) throw error;
+    var data;
+    try { data = JSON.parse(raw); } catch (ignored) { throw error; }
+    if (!DashboardContracts.safeTree(data) || (field === "riskFlags" ? !Array.isArray(data) : !DashboardContracts.object(data))) throw error;
+    if (field === "riskFlags" || field === "serviceDetails") return;
+    if (data.schemaVersion !== undefined && data.schemaVersion !== 1) throw error;
+    if (field === "communications" && (!DashboardContracts.messageHistory(data.history) ||
+        data.history.some(function(item) { return typeof item.fingerprint !== "string" || !item.fingerprint; }))) throw error;
+    if (field === "terminalState" && ((!data.pending && !Array.isArray(data.history)) ||
+        (data.pending && ["LOST", "CANCELLED"].indexOf(data.pending.target) === -1) ||
+        (data.history !== undefined && (!Array.isArray(data.history) || data.history.some(function(item) {
+          return !item || ["LOST", "CANCELLED"].indexOf(item.target) === -1 || !item.reasonCode;
+        }))))) throw error;
+    if (field === "squareBilling" || field === "squareDepositEvidence") {
+      if (data.schemaVersion !== 1 || data.requestId !== record.requestId || data.environment !== "sandbox" || data.source !== "square") throw error;
+      if (field === "squareBilling" && (!DashboardContracts.object(data.intent) || !Number.isSafeInteger(data.intent.quoteCents) ||
+          !Number.isSafeInteger(data.intent.depositCents) || !Array.isArray(data.paymentIds) || !Array.isArray(data.eventIds))) throw error;
+      if (field === "squareDepositEvidence" && (!data.paymentId || !DashboardContracts.instant(data.squareUpdatedAt) || data.currency !== "CAD" ||
+          !Number.isSafeInteger(data.amountCents) || !Number.isSafeInteger(data.refundedCents) || data.refundedCents < 0 ||
+          data.refundedCents > data.amountCents)) throw error;
+    }
+    record[field] = data;
+  });
+}
+
 function readSheetRows_(spreadsheet, sheetName, diagnostics) {
   var sheet = spreadsheet.getSheetByName(sheetName);
-  if (!sheet || sheet.getLastRow() < 2) {
-    return [];
-  }
+  if (!sheet || sheet.getLastRow() < 1) throw new Error("Missing Sheet or headers.");
 
   var values = sheet.getDataRange().getValues();
   var headers = values[0];
@@ -1112,6 +1158,14 @@ function readSheetRows_(spreadsheet, sheetName, diagnostics) {
   if (headers.filter(function(header) { return HEADER_ALIASES.requestId.indexOf(header) !== -1; }).length !== 1) {
     throw new Error("Missing or ambiguous Request ID column.");
   }
+  var intake = sheetName === CONFIG.bookingsSheetName;
+  var mapped = headers.map(findCanonicalField_);
+  mapped.forEach(function(field, index) {
+    if (!field || mapped.indexOf(field) === index) return;
+    if (intake && field === "status" && headers[index] === "Status" && headers[mapped.indexOf(field)] === "Status" && mapped.filter(function(key) { return key === field; }).length === 2) return;
+    if (intake && field === "leadCalendarEventId" && headers.indexOf("Booking Calendar Event ID") !== -1 && headers.indexOf("Lead Calendar Event ID") !== -1 && mapped.filter(function(key) { return key === field; }).length === 2) return;
+    throw new Error("Ambiguous workbook column.");
+  });
   return values.slice(1).map(function(row) {
     var record = {};
 
@@ -1135,12 +1189,29 @@ function readSheetRows_(spreadsheet, sheetName, diagnostics) {
       diagnostics.identityIssueCount++;
       return false;
     }
+    if (diagnostics && seen[record.requestId]) {
+      diagnostics.invalid = diagnostics.invalid || Object.create(null);
+      diagnostics.invalid[record.requestId] = true;
+      diagnostics.identityIssueCount++;
+      return false;
+    }
     if (!isValidDashboardId_(record.requestId) || seen[record.requestId]) {
       throw new Error("Missing or duplicate Request ID. Reconcile manually.");
     }
     seen[record.requestId] = true;
     return true;
-  }).map(normalizeJobRecord_);
+  }).map(function(record) {
+    try {
+      validateStoredRecord_(record, intake);
+      return normalizeJobRecord_(record);
+    } catch (error) {
+      if (!diagnostics) throw error;
+      diagnostics.invalid = diagnostics.invalid || Object.create(null);
+      diagnostics.invalid[record.requestId] = true;
+      diagnostics.identityIssueCount++;
+      return null;
+    }
+  }).filter(Boolean);
 }
 
 function normalizeJobRecord_(record) {
@@ -1163,7 +1234,7 @@ function normalizeJobRecord_(record) {
     normalized.quoteTotal !== null &&
     normalized.depositAmount !== null
   ) {
-    normalized.balanceDue = Math.max(normalized.quoteTotal - normalized.depositAmount, 0);
+    normalized.balanceDue = (DashboardContracts.cents(normalized.quoteTotal) - DashboardContracts.cents(normalized.depositAmount)) / 100;
   }
 
   return normalized;
@@ -1357,8 +1428,7 @@ function parseNumber_(value) {
 }
 
 function isValidMoneyAmount_(value) {
-  return typeof value === "number" && isFinite(value) && value >= 0 && value <= 100000000 &&
-    Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
+  return DashboardContracts.cents(value) !== null;
 }
 
 function parseDurationHours_(value) {
@@ -1410,7 +1480,7 @@ function getLeadCalendar_() {
 function calendarPeriod_(job) {
   var start = parseTorontoLocalDateTime_(job.preferredDate, job.preferredTime);
   var hours = parseNumber_(job.estimatedTimeHours);
-  if (hours === null || hours <= 0 || hours > 24) {
+  if (!DashboardContracts.hours(hours, 24)) {
     throw new Error("Calendar requires a valid estimated duration (0–24 hours).");
   }
   return { start: start, end: new Date(start.getTime() + hours * 3600000) };
@@ -1891,11 +1961,12 @@ function validateDashboardPayload_(action, payload) {
   });
 
   if (action === CONFIG.actions.updateBooking) {
+    if (!Object.keys(payload).some(function(key) { return ["action", "requestId", "jobId", "token"].indexOf(key) < 0; })) throw new Error("No changes supplied.");
     var date = payload.preferredDate;
     if (date !== undefined && (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + "T12:00:00Z").getTime()) || new Date(date + "T12:00:00Z").toISOString().slice(0,10) !== date)) throw new Error("Invalid proposed date.");
     if (payload.preferredTime !== undefined && (typeof payload.preferredTime !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(payload.preferredTime))) throw new Error("Invalid proposed time.");
-    if (payload.estimatedTimeHours !== undefined && (typeof payload.estimatedTimeHours !== "number" || !isFinite(payload.estimatedTimeHours) || payload.estimatedTimeHours <= 0 || payload.estimatedTimeHours > 24)) throw new Error("Invalid estimated duration.");
-    if (payload.operatorNotes !== undefined && (typeof payload.operatorNotes !== "string" || payload.operatorNotes.length > 5000)) throw new Error("Invalid notes.");
+    if (payload.estimatedTimeHours !== undefined && !DashboardContracts.hours(payload.estimatedTimeHours, 24)) throw new Error("Invalid estimated duration.");
+    if (payload.operatorNotes !== undefined && (typeof payload.operatorNotes !== "string" || payload.operatorNotes.length > 5000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(payload.operatorNotes))) throw new Error("Invalid notes.");
     if (payload.actualDurationHours !== undefined && payload.actualDurationHours !== null && payload.actualDurationHours <= 0) throw new Error("Explicit actual duration required.");
     if (payload.balanceCollected !== undefined && typeof payload.balanceCollected !== "boolean") throw new Error("Invalid balance state.");
     ["quoteTotal", "depositAmount", "actualDurationHours"].forEach(function(field) {
@@ -1930,21 +2001,13 @@ function validateDashboardPayload_(action, payload) {
     }
   }
 
-  if (action === CONFIG.actions.completeJob && payload.actualDurationHours !== undefined) {
-    if (typeof payload.actualDurationHours !== "number" ||
-        !isFinite(payload.actualDurationHours) ||
-        payload.actualDurationHours < 0 ||
-        payload.actualDurationHours > 1000) {
-      throw new Error("Invalid actual duration.");
-    }
+  if (action === CONFIG.actions.completeJob && !DashboardContracts.hours(payload.actualDurationHours, 1000)) {
+    throw new Error("Explicit actual duration required.");
   }
 }
 
 function isValidDashboardId_(value) {
-  return typeof value === "string" &&
-    value === value.trim() && value.length > 0 &&
-    value.length <= 128 &&
-    !/[\u0000-\u001f\u007f]/.test(value);
+  return DashboardContracts.requestId(value);
 }
 
 function jsonResponse_(payload) {

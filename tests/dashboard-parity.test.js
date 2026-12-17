@@ -53,7 +53,11 @@ test("redesigned booking views keep every original field, message and control st
       assert.ok(detail.buttons.some(([text, now]) => text.includes(label) && now === state), `${name} button: ${label} ${state}`);
     }
     const remaining = [...detail.controls];
-    for (const control of before[name].detail.controls) {
+    const expectedControls = [...before[name].detail.controls];
+    // M6.5.4 permits a new balance attestation only after completion.
+    const checkbox = expectedControls.indexOf("input:checkbox:on");
+    if (job.status !== "DONE" && checkbox >= 0) expectedControls[checkbox] = "input:checkbox:off";
+    for (const control of expectedControls) {
       const index = remaining.indexOf(control);
       assert.notEqual(index, -1, `${name} control: ${control}`);
       remaining.splice(index, 1);

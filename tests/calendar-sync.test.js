@@ -486,10 +486,12 @@ test("extending a confirmed job into a conflict leaves its duration and event un
   assert.equal(h.events[0].getEndTime().toISOString(), "2026-11-05T17:00:00.000Z");
 });
 
-test("balance collected may be saved before completion as an operator attestation", () => {
+test("new balance collection attestations require completion", () => {
   const h = harness({ status: "DEPOSIT_SENT" });
-  assert.equal(h.context.updateBooking_({ ...key, balanceCollected: true }).balanceCollected, true);
+  assert.throws(() => h.context.updateBooking_({ ...key, balanceCollected: true }), /only be marked collected/);
   assert.equal(h.getRecord().status, "DEPOSIT_SENT");
+  h.setRecord({ ...h.getRecord(), status: "DONE" });
+  assert.equal(h.context.updateBooking_({ ...key, balanceCollected: true }).balanceCollected, true);
 });
 
 test("failed unconfirmed booking save rolls intake schedule and lead event back", () => {

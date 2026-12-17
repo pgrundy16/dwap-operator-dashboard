@@ -360,7 +360,7 @@ export function JobDetail({
               <input type="url" value={quoteDraft.depositLink} onChange={(event) => onQuoteChange("depositLink", event.target.value)} disabled={editsDisabled} placeholder="https://square.link/..." />
             </label>
             <label className="quote-grid__wide quote-grid__check">
-              <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={editsDisabled} />
+              <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={editsDisabled || job.status !== "DONE"} />
               Balance collected (operator-verified; not Square verified)
             </label>
           </div>

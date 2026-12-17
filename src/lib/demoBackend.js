@@ -34,6 +34,7 @@ export function createDemoBackend({ delayMs = 220, seed = seedJobs, now = nowIso
     updateBooking(payload) {
       const job = find(payload.requestId);
       requireStatus(job, ["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"], "Closed bookings cannot be edited.");
+      if (payload.balanceCollected && !job.balanceCollected && job.status !== "DONE") throw fail("Complete the job before marking the balance collected.");
       for (const field of ["preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "actualDurationHours", "operatorNotes", "balanceCollected"]) {
         if (field in payload) job[field] = payload[field];
       }

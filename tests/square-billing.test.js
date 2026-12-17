@@ -797,6 +797,8 @@ test("independently appended billing columns survive later booking saves without
   const h = billingHarness(); assertOk(h.action());
   const headers = [...h.sheets.Jobs.cells[0]], values = [...h.sheets.Jobs.cells[1]];
   const second = [...values]; second[headers.indexOf("requestId")] = "REQ-2"; second[headers.indexOf("jobId")] = "JOB-2";
+  // A second job must not inherit the first booking's provider identity.
+  second[headers.indexOf("squareBilling")] = "";
   h.sheets.Jobs.cells.push(second);
   const job = h.context.billingJob_("REQ-1"); job.operatorNotes = "Synthetic note after billing";
   h.context.saveJobRecord_(job);
