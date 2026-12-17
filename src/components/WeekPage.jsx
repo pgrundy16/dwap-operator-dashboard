@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PageNote, LoadingNote } from "./PageNote";
+import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
 import { StatusPill } from "./StatusPill";
 import { formatCurrency } from "../lib/formatters";
@@ -38,7 +38,12 @@ function dayStats(list) {
   };
 }
 
-export function WeekPage({ jobs, onOpenJob, isLoading }) {
+export function WeekPage(props) {
+  if (props.isLoading || props.dataError) return <BookingLoadState {...props} />;
+  return <WeekPageContent {...props} />;
+}
+
+function WeekPageContent({ jobs, onOpenJob }) {
   const today = torontoToday();
   const [anchor, setAnchor] = useState(weekStart(today));
   const [day, setDay] = useState(null);
@@ -81,7 +86,6 @@ export function WeekPage({ jobs, onOpenJob, isLoading }) {
         <p><strong>{formatCurrency(weekValue)}</strong> booked value</p>
         <Legend />
       </div>
-      {isLoading ? <LoadingNote /> : null}
 
       <div className="week__grid" style={{ "--hours": axis.span / 60, "--px": `${px}px` }}>
         <div className="week__axis" aria-hidden="true">

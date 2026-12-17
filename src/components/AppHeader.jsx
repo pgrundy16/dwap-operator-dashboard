@@ -60,10 +60,10 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
             </div>
           </div>
         </div>
-        <p className="month" title="Quoted totals of jobs completed this month. This is not a record of collected payment.">
+        {monthRevenue != null && <p className="month" title="Quoted totals of jobs completed this month. This is not a record of collected payment.">
           <span>{monthName} revenue</span> <strong><AnimatedNumber value={monthRevenue} format={formatCurrency} /></strong>
           <span>Completed</span> <strong><AnimatedNumber value={monthCompleted} /></strong>
-        </p>
+        </p>}
       </div>
     </header>
   );

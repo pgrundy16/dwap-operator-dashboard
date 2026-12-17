@@ -36,6 +36,10 @@ export function CommandPalette({ open, jobs, commands = [], onClose, onSelectJob
 
   useEffect(() => setCursor(0), [query]);
 
+  useEffect(() => {
+    if (open) document.getElementById(`palette-${cursor}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, cursor]);
+
   function choose(item) {
     if (!item) return;
     if (item.kind === "job") onSelectJob(item.id);
@@ -45,7 +49,7 @@ export function CommandPalette({ open, jobs, commands = [], onClose, onSelectJob
   }
 
   function onKeyDown(event) {
-    if (event.key === "ArrowDown") setCursor((value) => Math.min(value + 1, results.length - 1));
+    if (event.key === "ArrowDown") setCursor((value) => Math.max(0, Math.min(value + 1, results.length - 1)));
     else if (event.key === "ArrowUp") setCursor((value) => Math.max(value - 1, 0));
     else if (event.key === "Enter") choose(results[cursor]);
     else return;

@@ -38,12 +38,6 @@
 .auth__panel p,
 .auth__panel h1 { margin: 0; }
 .auth__brand-mark { width: 72px; color: var(--gold); }
-.auth__brand .auth__company {
-  margin-top: var(--space-4);
-  font-size: var(--text-xl);
-  font-weight: 600;
-  text-wrap: balance;
-}
 .auth__brand .auth__purpose {
   max-width: 30ch;
   margin-top: var(--space-5);

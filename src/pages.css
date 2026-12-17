@@ -620,3 +620,16 @@ summary { min-height: var(--target-compact); }
 .lane__more { width: 100%; justify-content: center; }
 /* Polish: the header tools stay on one row on desktop; they only wrap where space is short. */
 @media (min-width: 1100px) { .app-header__tools { flex-wrap: nowrap; } }
+
+.booking-load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-inline-start: 3px solid var(--red);
+  background: var(--red-soft);
+  color: var(--red-text);
+}
+.booking-load-error p { flex: 1 1 24ch; overflow-wrap: anywhere; }
+.booking-load-error button, .queue-more { min-height: var(--target-touch); }

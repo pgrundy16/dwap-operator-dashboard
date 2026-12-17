@@ -20,7 +20,6 @@ import {
 } from "./lib/api";
 import { LoginGate } from "./components/LoginGate";
 import { StatCard } from "./components/StatCard";
-import { JobCard } from "./components/JobCard";
 import { JobDetail, JOB_TABS } from "./components/JobDetail";
 import { AppHeader } from "./components/AppHeader";
 import { AnimatedNumber } from "./components/AnimatedNumber";
@@ -713,11 +712,12 @@ export default function App() {
     if (!isUnlocked) return undefined;
     function onKey(event) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
         if (isFocused) toggleFocus();
         return;
       }
-      if (!shortcutsOn || document.querySelector("dialog[open]") || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (!shortcutsOn || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
       const key = event.key.toLowerCase();
       if (key === "r" && !isLoading && !isSaving) setReloadKey((value) => value + 1);
       else if (key === "f" && selectedJob) toggleFocus();
@@ -744,7 +744,7 @@ export default function App() {
     { id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) },
   ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading]);
 
-  const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: "smooth" }), []);
+  const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }), []);
   // Workspaces: the dock switches the whole page. ?view= lets a link open one directly.
   const [view, setViewRaw] = useState(() => { const v = new URLSearchParams(window.location.search).get("view"); return ["week", "dispatch", "operations", "pipeline", "finances"].includes(v) ? v : "operations"; });
   const viewRef = useRef(view);
@@ -754,13 +754,13 @@ export default function App() {
     const order = ["week", "dispatch", "operations", "pipeline", "finances"];
     document.documentElement.dataset.nav = order.indexOf(next) >= order.indexOf(viewRef.current) ? "forward" : "back";
     withTransition(() => {
-      if (viewRef.current === next && next === "operations") window.scrollTo({ top: 0, behavior: "smooth" });
+      if (viewRef.current === next && next === "operations") goHome();
       else window.scrollTo({ top: 0 });
       setViewRaw(next);
       setIsFocused(false);
       setMobileView("list");
     });
-  }, []);
+  }, [goHome]);
   // "g" then a letter jumps between workspaces, like the other shortcuts it only navigates.
   useEffect(() => {
     if (!isUnlocked || !shortcutsOn) return undefined;
@@ -809,16 +809,23 @@ export default function App() {
     return <LoginGate onUnlock={handleUnlock} errorMessage={loginError} />;
   }
 
+  const partial = malformedCount > 0 || identityIssueCount > 0;
+  const available = !isLoading && !dataError;
+  const complete = available && !partial;
+  const loadProps = {
+    isLoading, dataError: dataError || (partial ? "Some rows could not be read. Resolve the data warnings before using this workspace." : ""),
+    onRetry: () => setReloadKey((key) => key + 1),
+  };
   const status = isLoading
-    ? "Syncing live jobs..."
+    ? "Loading bookings…"
     : isSaving
-      ? "Saving live job updates..."
+      ? isDemoMode ? "Updating sample booking…" : "Saving booking…"
       : dataError
         ? "Unable to load jobs"
-        : "Jobs loaded";
+        : partial ? "Incomplete booking list" : "Jobs loaded";
   const monthName = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", month: "long" }).format(new Date());
   const showDetail = Boolean(selectedJob) && !isLoading && !dataError;
-  const focused = isFocused && showDetail && visibleJobs.includes(selectedJob);
+  const focused = view === "operations" && isFocused && showDetail && visibleJobs.includes(selectedJob);
   const saveState = feedback.requestId === selectedJob?.requestId ? feedback.state : "idle";
 
   const query = search.trim();
@@ -854,7 +861,7 @@ export default function App() {
             onConfirm={stable.onConfirm}
             onComplete={stable.onComplete}
             isSaving={isSaving}
-            isReadOnly={identityIssueCount > 0}
+            isReadOnly={partial}
             tab={activeTab}
             onTabChange={setActiveTab}
             isFocused={focused}
@@ -872,13 +879,13 @@ export default function App() {
         dock={<Dock variant="header" current={view} onSelect={setView} shortcutsOn={shortcutsOn} />}
         title={WORKSPACES.find((w) => w.id === view)?.name}
         demo={<DemoChip view={view} isDemo={isDemoMode} onReset={isDemoMode ? handleDemoReset : null} />}
-        owed={owed}
+        owed={complete ? owed : null}
         onOpenFinances={() => setView("finances")}
         status={status}
         hasError={Boolean(dataError)}
         isBusy={isLoading || isSaving}
         monthName={monthName}
-        monthRevenue={todayStats.monthRevenue}
+        monthRevenue={complete ? todayStats.monthRevenue : null}
         monthCompleted={todayStats.monthCompleted}
         onRefresh={() => setReloadKey((key) => key + 1)}
         isRefreshDisabled={isLoading || isSaving}
@@ -888,19 +895,19 @@ export default function App() {
         onOpenPalette={() => setPaletteOpen(true)}
       />
       <span id="page-start" tabIndex={-1} />
-      {view === "pipeline" || view === "finances" ? null : <NextUp jobs={jobs} onOpen={openInOperations} skipToday={view === "operations"} />}
+      {!complete || view === "pipeline" || view === "finances" ? null : <NextUp jobs={jobs} onOpen={openInOperations} skipToday={view === "operations"} />}
       <div className={`scan${isLoading || isSaving ? " scan--on" : ""}`} aria-hidden="true" />
 
-      <CommandPalette open={paletteOpen} jobs={jobs} commands={paletteCommands} onClose={() => setPaletteOpen(false)} onSelectJob={selectJob} onTab={setActiveTab} />
+      <CommandPalette open={paletteOpen} jobs={available ? jobs : []} commands={paletteCommands} onClose={() => setPaletteOpen(false)} onSelectJob={selectJob} onTab={(tab) => { setActiveTab(tab); if (selectedJob) selectJob(selectedJob.requestId); }} />
       <div className="dashboard-notices">
-        {malformedCount ? <p role="alert">Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
+        {malformedCount ? <p role="alert">Partial list. Changes are disabled. Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
         {identityIssueCount ? <p role="alert">Skipped {identityIssueCount} Sheet row{identityIssueCount === 1 ? "" : "s"} with missing or unmatched Request IDs. Saved job details may be incomplete. Restore the original Request IDs in the workbook, then refresh to enable changes.</p> : null}
         {actionError ? <p role="alert">Could not save job: {actionError}</p> : null}
         {outcome ? <p className="notice--verified" role="status"><span className="notice__text"><Icon name="check" size={16} />{outcome}</span> <button type="button" className="button button--ghost" onClick={() => setOutcome("")}>Dismiss</button></p>
           : feedback.state === "success" && saveState === "idle" ? <p className="notice--verified" role="status">Saved and verified for {feedback.name}.</p> : null}
       </div>
 
-      <section className="overview" aria-label="Today" data-mobile={mobileView} hidden={view !== "operations"}>
+      {complete && <section className="overview" aria-label="Today" data-mobile={mobileView} hidden={view !== "operations"}>
         <div className="stats-grid">
           <StatCard label="Jobs today" value={<AnimatedNumber value={todayStats.jobsToday} />} helper="Confirmed or done today" pressed={quickFilter === "today"} onToggle={() => toggleQuick("today")} />
           <StatCard label="New requests" value={<AnimatedNumber value={stats.pending} />} helper="Needs quote and deposit" accent={stats.pending ? "gold" : ""} pressed={quickFilter === "new"} onToggle={() => toggleQuick("new")} />
@@ -916,18 +923,18 @@ export default function App() {
             <li>Customer messages are approved here and sent by you from email or Quo; record the result afterwards.</li>
           </ul>
         </details>
-      </section>
+      </section>}
 
       <PageBoundary resetKey={view}>
       <Suspense fallback={<p className="page-loading" role="status">Loading…</p>}>
-      {view === "week" ? <WeekPage jobs={jobs} onOpenJob={openInOperations} isLoading={isLoading} /> : null}
-      {view === "dispatch" ? <DispatchPage jobs={jobs} onOpenJob={openInOperations} isLoading={isLoading} /> : null}
-      {view === "finances" ? <FinancesPage jobs={jobs} onOpenJob={openInOperations} isLoading={isLoading} isDemo={isDemoMode} /> : null}
-      {view === "pipeline" ? <PipelinePage jobs={jobs} selectedRequestId={selectedJob?.requestId} onSelect={(id) => selectJob(id, "pipeline")} detail={detailEl} onOpenJob={openInOperations} isLoading={isLoading} dataError={dataError} /> : null}
+      {view === "week" ? <WeekPage jobs={jobs} onOpenJob={openInOperations} {...loadProps} /> : null}
+      {view === "dispatch" ? <DispatchPage jobs={jobs} onOpenJob={openInOperations} {...loadProps} /> : null}
+      {view === "finances" ? <FinancesPage jobs={jobs} onOpenJob={openInOperations} {...loadProps} isDemo={isDemoMode} /> : null}
+      {view === "pipeline" ? <PipelinePage jobs={jobs} selectedRequestId={selectedJob?.requestId} onSelect={(id) => selectJob(id, "pipeline")} detail={detailEl} onOpenJob={openInOperations} {...loadProps} /> : null}
       </Suspense>
       </PageBoundary>
 
-      <section className="dashboard-grid" data-mobile={mobileView} hidden={view !== "operations"}>
+      {view === "operations" && <section className="dashboard-grid" data-mobile={showDetail ? mobileView : "list"}>
         <aside className="list-panel">
           <div className="panel-heading">
             <div>
@@ -958,18 +965,18 @@ export default function App() {
           <div className="job-list" data-key={shortcutsOn ? "J / K" : undefined} aria-busy={isLoading || undefined}>
             {isLoading ? <><p role="status">Loading jobs…</p>{[0, 1, 2].map((n) => <div key={n} className="job-card job-card--skeleton" aria-hidden="true"><i /><i /><i /></div>)}</> : null}
             {!isLoading && dataError ? <div role="alert"><p>Jobs could not be loaded: {dataError}</p><button type="button" className="button button--secondary" onClick={() => setReloadKey((key) => key + 1)}>Retry</button></div> : null}
-            {!isLoading && !dataError && filteredJobs.length === 0 ? (
+            {complete && filteredJobs.length === 0 ? (
               <p role="status">{jobs.length ? "No bookings match this filter." : <>No bookings yet. New requests appear here as customers submit them, starting under “Needs a quote”. Want to look around first? <a href="?demo=1">Open the sample data</a>.</>}</p>
             ) : null}
             {!isLoading && !dataError && filteredJobs.length > 0 && visibleJobs.length === 0 ? <p role="status">No bookings match this search.</p> : null}
-            {!isLoading && !dataError && statusFilter === "active" && !quickFilter && !search && jobs.length > 0 && !jobs.some((job) => ["NEW", "DEPOSIT_SENT"].includes(job.status))
+            {complete && statusFilter === "active" && !quickFilter && !search && jobs.length > 0 && !jobs.some((job) => ["NEW", "DEPOSIT_SENT"].includes(job.status))
               ? <p className="queue-clear" role="status"><Icon name="check" size={14} /> Nothing is waiting on a quote or a deposit.</p> : null}
             {!isLoading && !dataError ? <QueueList jobs={visibleJobs} selectedRequestId={selectedJob?.requestId} onSelect={selectJob} conflicts={conflicts} /> : null}
           </div>
         </aside>
 
-        {view === "operations" ? detailEl : null}
-      </section>
+        {available ? detailEl : null}
+      </section>}
       <Dock variant="float" current={view} onSelect={setView} showLabels />
     </main>
   );

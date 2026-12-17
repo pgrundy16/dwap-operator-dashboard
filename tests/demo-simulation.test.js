@@ -120,7 +120,29 @@ test("sign-in offers password managers one fixed account name and the brand is c
   assert.match(username, /aria-hidden="true"/);
   assert.match(username, /tabindex="-1"/i);
   assert.match(html, /autoComplete="current-password"/i);
-  assert.ok(html.includes(BRAND.companyName.replaceAll("&", "&amp;")));
+  assert.ok(!html.includes(BRAND.companyName.replaceAll("&", "&amp;")), "sign-in stays company-neutral");
   assert.equal(COMPANY_NAME, BRAND.companyName);
   assert.doesNotMatch(BRAND.companyName, /PLACEHOLDER|\[|\]/);
+});
+
+test("demo API reads, quotes and resets in memory without fetching a live endpoint", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  });
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("Unexpected network call"); };
+  globalThis.window = { location: { search: "?demo=1&view=pipeline" } };
+  const api = await import("../src/lib/api.js?demo-isolation");
+  api.resetDemo();
+  const { requestId } = byStatus((await api.fetchJobs()).jobs, "NEW");
+  const status = async () => (await api.fetchJobs()).jobs.find((job) => job.requestId === requestId).status;
+  await api.sendDeposit({ requestId, quoteTotal: 500, depositAmount: 100, balanceDue: 400, depositLink: "" });
+  assert.equal(await status(), "DEPOSIT_SENT");
+  api.resetDemo();
+  assert.equal(await status(), "NEW");
+  assert.equal(calls, 0);
 });

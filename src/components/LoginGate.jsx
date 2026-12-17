@@ -45,7 +45,6 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
       <div className="auth__card">
         <section className="auth__brand" aria-label="About this dashboard">
           <BrandMark className="auth__brand-mark" />
-          <p className="auth__company">{BRAND.companyName}</p>
           <p className="auth__purpose">
             Your operator dashboard for reviewing requests, recording quotes and deposits,
             scheduling jobs, and keeping customers informed.
@@ -104,7 +103,7 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
                     <span aria-live="polite">{isPending ? "Signing in…" : "Sign in"}</span>
                   </button>
                 </form>
-                <p className="auth__help">Locked out? Ask whoever set up this dashboard for the password.</p>
+                <p className="auth__help">Locked out? Contact your dashboard administrator to restore access.</p>
               </>
             )}
           </div>

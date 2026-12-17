@@ -8,3 +8,13 @@ export function PageNote({ kind = "info", children }) {
 }
 
 export function LoadingNote() { return <PageNote kind="loading">Loading jobs…</PageNote>; }
+
+export function BookingLoadState({ isLoading, dataError, onRetry }) {
+  if (isLoading) return <LoadingNote />;
+  return (
+    <div className="booking-load-error" role="alert">
+      <p>Bookings unavailable. {dataError}</p>
+      <button type="button" className="button button--secondary" onClick={onRetry}>Retry</button>
+    </div>
+  );
+}

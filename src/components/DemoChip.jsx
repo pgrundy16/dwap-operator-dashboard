@@ -7,7 +7,7 @@ export function DemoChip({ view, isDemo, onReset }) {
   const wrap = useRef(null);
   const panelId = useId();
   const note = DEMO_NOTES[view] || DEMO_NOTES.operations;
-  const partly = !isDemo && note.soon.length > 0;
+  const partly = !isDemo && ["week", "dispatch"].includes(view);
   useEffect(() => {
     if (!open) return undefined;
     const close = (event) => {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { PageNote, LoadingNote } from "./PageNote";
+import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
 import { RouteMap } from "./RouteMap";
 import { formatCurrency } from "../lib/formatters";
@@ -48,7 +48,12 @@ function plan(list, keepTimes) {
   return { rows, drive, km: Math.round(km * 10) / 10, idle, back, backKm: driveKm(at, DEPOT), leave: rows[0].start - rows[0].leg, home: clock + back };
 }
 
-export function DispatchPage({ jobs, onOpenJob, isLoading }) {
+export function DispatchPage(props) {
+  if (props.isLoading || props.dataError) return <BookingLoadState {...props} />;
+  return <DispatchPageContent {...props} />;
+}
+
+function DispatchPageContent({ jobs, onOpenJob }) {
   const today = torontoToday();
   const byDate = useMemo(() => jobsByDate(jobs), [jobs]);
   const [date, setDate] = useState(() => { for (let i = 0; i < 14; i += 1) { if (byDate.has(addDays(today, i))) return addDays(today, i); } return today; });
@@ -81,7 +86,6 @@ export function DispatchPage({ jobs, onOpenJob, isLoading }) {
         })}
         <label className="daypick__jump">Any date<input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
       </div>
-      {isLoading ? <LoadingNote /> : null}
 
       {!shown ? <PageNote kind="empty">No bookings on {fmtDay(date, { weekday: "long", month: "long", day: "numeric" })}. Pick a day with jobs to see its route.</PageNote> : (
         <>

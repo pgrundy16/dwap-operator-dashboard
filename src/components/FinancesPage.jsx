@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PageNote, LoadingNote } from "./PageNote";
+import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { formatCurrency } from "../lib/formatters";
@@ -96,7 +96,12 @@ function Capacity({ rows, today }) {
   );
 }
 
-export function FinancesPage({ jobs, onOpenJob, isLoading, isDemo }) {
+export function FinancesPage(props) {
+  if (props.isLoading || props.dataError) return <BookingLoadState {...props} />;
+  return <FinancesPageContent {...props} />;
+}
+
+function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
   const today = torontoToday();
   const s = useMemo(() => summarise(jobs), [jobs]);
   const weekly = useMemo(() => weeklyRevenue(jobs, isDemo), [jobs, isDemo]);
@@ -115,7 +120,6 @@ export function FinancesPage({ jobs, onOpenJob, isLoading, isDemo }) {
     <section className="page fin" aria-label="Finances">
       <h2 className="visually-hidden">Finances</h2>
       <p className="page-caption">As of {todayLabel}, in CAD.</p>
-      {isLoading ? <LoadingNote /> : null}
       <div className="kpis">
         <Kpi label="Booked value" value={s.bookedValue} note="Confirmed and done" tone="green" spark={series?.map((v) => v + 0.5)} delta={isDemo ? 12 : 0} />
         <Kpi label="Collected" value={s.collected} note="Deposits and balances in" tone="green" spark={series} delta={isDemo ? 8 : 0} />
@@ -145,7 +149,7 @@ export function FinancesPage({ jobs, onOpenJob, isLoading, isDemo }) {
           <p className="fcard__foot">{s.lost} lost, {s.cancelled} cancelled, not counted</p>
         </Card>
 
-        <Card title="Request to completed" sub="How requests turn into paid work">
+        <Card title="Request to completed" sub="How requests progress to completion">
           <ol className="funnel">
             {s.funnel.map(([name, count], i) => (
               <li key={name}><span>{name}</span><i style={{ width: `${(count / funnelMax) * 100}%` }} /><strong>{count}</strong>{i ? <em>{s.funnel[i - 1][1] ? Math.round((count / s.funnel[i - 1][1]) * 100) : 0}%</em> : null}</li>
@@ -158,10 +162,10 @@ export function FinancesPage({ jobs, onOpenJob, isLoading, isDemo }) {
           <p className="fcard__foot">Collect on the day or invoice through Square.</p>
         </Card>
 
-        <Card title="Crew load, next 14 days" flag="Demo capacity">
+        {isDemo && <Card title="Crew load, next 14 days" flag="Demo capacity">
           <Capacity rows={cap} today={today} />
           <p className="fcard__foot">Crew-hours booked against three sample crews of eight hours. Darker means committed.</p>
-        </Card>
+        </Card>}
 
         <Card title="What customers still owe" sub="Booked work, by age" wide>
           <div className="aging">
@@ -195,12 +199,13 @@ export function FinancesPage({ jobs, onOpenJob, isLoading, isDemo }) {
           ) : <PageNote kind="empty">No payments recorded yet.</PageNote>}
         </Card>
 
+        {isDemo && <>
         <Card title="Square payout" flag="Sample">
-          <p className="bigfig">{money(s.collected * 0.97)}</p>
-          <p className="fcard__foot">Next payout, after an assumed 2.9% card fee. Arrives Friday. Real payouts will come from Square.</p>
+          <p className="bigfig">{money(s.collected * 0.971)}</p>
+          <p className="fcard__foot">Illustration only. Assumes a 2.9% fee on all collections. No payout is scheduled here.</p>
         </Card>
 
-        <Card title="HST to set aside" sub={`${Math.round(HST * 100)}% on booked value`}>
+        <Card title="HST to set aside" flag={`Sample · ${Math.round(HST * 100)}%`}>
           <p className="bigfig">{money(s.hst)}</p>
           <p className="fcard__foot">Estimate only. Confirm your filing rules and whether quotes include tax.</p>
         </Card>
@@ -209,6 +214,7 @@ export function FinancesPage({ jobs, onOpenJob, isLoading, isDemo }) {
           <p className="bigfig">{Math.round(mg.pct * 100)}%</p>
           <dl className="fcard__dl"><div><dt>Booked</dt><dd>{money(mg.revenue)}</dd></div><div><dt>Crew labour</dt><dd>-{money(mg.labour)}</dd></div><div><dt>Fuel</dt><dd>-{money(mg.fuel)}</dd></div><div className="is-total"><dt>Left over</dt><dd>{money(mg.profit)}</dd></div></dl>
         </Card>
+        </>}
       </div>
     </section>
   );

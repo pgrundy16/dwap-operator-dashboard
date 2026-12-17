@@ -1,5 +1,5 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { PageNote, LoadingNote } from "./PageNote";
+import { PageNote, BookingLoadState } from "./PageNote";
 import { StatusPill } from "./StatusPill";
 import { Icon } from "./icons";
 import { formatCurrency, formatJobTime } from "../lib/formatters";
@@ -36,7 +36,12 @@ const PipeCard = memo(function PipeCard({ job, isActive, onSelect }) {
 
 // Pipeline: every booking as a card in its stage. A secondary view of the same jobs; selecting a card opens the full
 // booking in a side drawer, so every Operations control is still available.
-export function PipelinePage({ jobs, selectedRequestId, onSelect, detail, onOpenJob, isLoading, dataError }) {
+export function PipelinePage(props) {
+  if (props.isLoading || props.dataError) return <BookingLoadState {...props} />;
+  return <PipelinePageContent {...props} />;
+}
+
+function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpenJob }) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [showClosed, setShowClosed] = useState(true);
@@ -93,8 +98,6 @@ export function PipelinePage({ jobs, selectedRequestId, onSelect, detail, onOpen
         <button type="button" className="toggle-chip" aria-pressed={showClosed} onClick={() => setShowClosed((v) => !v)}>Show closed</button>
       </div>
       </div>
-      {dataError ? <PageNote kind="error">Jobs could not be loaded: {dataError}</PageNote> : null}
-      {isLoading ? <LoadingNote /> : null}
       <div className="board__chips" role="group" aria-label="Pipeline stage">
         {lanes.map(({ key, label, list }) => <button type="button" key={key} aria-pressed={lane === key} onClick={() => setLane(key)}>{label} <span>{list.length}</span></button>)}
       </div>
