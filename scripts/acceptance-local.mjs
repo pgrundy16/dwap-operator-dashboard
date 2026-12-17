@@ -1,13 +1,10 @@
-// Local synthetic evidence only. Never contacts a deployed service.
-import { spawnSync } from 'node:child_process';
-const revision = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
-console.log(`Candidate ${revision}; LOCAL evidence; ${new Date().toISOString()}`);
-let failed = false;
-for (const [command, args] of [['npm', ['test']], ['npm', ['run', 'build']], ['npm', ['run', 'build', '--prefix', 'test-fixtures/booking-site']], ['git', ['diff', '--check']]]) {
-  const result = spawnSync(command, args, { encoding: 'utf8' });
+// No provider requests. Advisory checks need access to the npm registry.
+import { spawnSync } from "node:child_process";
+const revision = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).stdout.trim();
+console.log(`Candidate ${revision} LOCAL ${new Date().toISOString()}`);
+for (const script of ["lint", "format:check", "typecheck", "check:gas", "test", "test:contracts", "test:ui", "test:hooks", "check:build", "test:e2e", "scan", "scan:staged", "audit:locks"]) {
+  const result = spawnSync("npm", ["run", script], { encoding: "utf8", timeout: 300000 });
   const pass = result.status === 0;
-  failed ||= !pass;
-  console.log(`${pass ? 'PASS' : 'FAIL'} ${command} ${args.join(' ')}`);
-  if (!pass) console.log('Inspect this command locally; output omitted to avoid sharing configuration.');
+  if (!pass) process.exitCode = 1;
+  console.log(pass ? "PASS" : "FAIL", script);
 }
-process.exitCode = failed ? 1 : 0;

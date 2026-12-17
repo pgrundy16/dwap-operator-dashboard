@@ -11,13 +11,23 @@
     "test:contracts": "node --test tests/security.test.js tests/apps-script-security.test.js tests/calendar-sync.test.js \"tests/square-*.test.js\" tests/contracts.test.js",
     "test:ui": "node --test tests/app-hooks.test.js tests/confirm-sheet.test.js tests/dashboard-parity.test.js tests/workspace-states.test.js tests/demo-simulation.test.js tests/login-gate.test.js",
     "coverage": "node --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"api/**\" --test-coverage-include=\"server/**\" --test-coverage-include=\"contracts/**\" --test \"tests/*.test.js\"",
-    "check:gas": "node --test tests/gas.test.js"
+    "check:gas": "node --test tests/gas.test.js",
+    "lint": "qa/node_modules/.bin/eslint -c qa/eslint.config.js src server api tests scripts apps-script contracts qa test-fixtures/booking-site",
+    "format:check": "qa/node_modules/.bin/prettier --check package.json qa/package.json test-fixtures/booking-site/package.json && git diff --check",
+    "test:e2e": "node qa/browser.js",
+    "check:build": "node scripts/build-check.mjs",
+    "scan": "gitleaks git --redact=100 --no-banner --log-opts=--all",
+    "scan:staged": "gitleaks git --redact=100 --no-banner --staged",
+    "audit:locks": "npm audit --include=dev && npm audit --prefix test-fixtures/booking-site --include=dev",
+    "coverage:ui": "node --experimental-test-coverage --test-coverage-include=\"src/**\" --test tests/confirm-sheet.test.js tests/dashboard-parity.test.js tests/workspace-states.test.js tests/demo-simulation.test.js",
+    "test:hooks": "qa/node_modules/.bin/vitest run --config qa/vitest.config.js"
   },
   "dependencies": {
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@types/node": "25.9.2",
     "@vitejs/plugin-react": "^6.1.2",
     "typescript": "5.9.3",
     "vite": "^8.3.5"
