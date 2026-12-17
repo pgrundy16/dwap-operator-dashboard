@@ -1,12 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { gasFiles } from "../../scripts/gas-build.mjs";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import ts from "typescript";
 
-const root = new URL("../../apps-script/", import.meta.url);
-export const files = ["Billing.gs", "Code.gs", "appsscript.json"];
-assert.deepEqual(readdirSync(root).filter(name => /\.(gs|json)$/.test(name)).sort(), files);
-export const inventory = Object.fromEntries(files.map(name => [name, readFileSync(new URL(name, root), "utf8")]));
+export const inventory = gasFiles();
 export const digest = createHash("sha256").update(JSON.stringify(inventory)).digest("hex");
 
 export function dashboardSource(entries = Object.entries(inventory)) {

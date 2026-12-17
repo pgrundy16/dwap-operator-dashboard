@@ -1,12 +1,16 @@
+// @ts-check
+/** @typedef {import("../../contracts/domain.js").Job} Job */
 import { paymentEvidence } from "./paymentStatus.js";
 import { formatClock, toMinutes } from "./dayStrip.js";
 
+/** @param {Date} value */
 function torontoDate(value) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit",
   }).format(value);
 }
 
+/** @param {Job[]} jobs */
 export function calculateJobMetrics(jobs, today = new Date()) {
   const todayToronto = torontoDate(today);
   const pending = jobs.filter((job) => job.status === "NEW").length;
@@ -21,10 +25,12 @@ export function calculateJobMetrics(jobs, today = new Date()) {
 }
 
 // Shared definitions, so a tile's number and the queue it filters always agree.
+/** @param {Job} job */
 export function isScheduledToday(job, today = new Date()) {
   return ["CONFIRMED", "DONE"].includes(job.status) && job.preferredDate === torontoDate(today);
 }
 
+/** @param {Job} job */
 export function isDepositUnpaid(job) {
   return ["DEPOSIT_SENT", "CONFIRMED"].includes(job.status) &&
     Number(job.depositAmount) > 0 && !job.depositPaid && !paymentEvidence(job).depositVerified;
@@ -32,6 +38,7 @@ export function isDepositUnpaid(job) {
 
 // Queue order: what needs the operator first (new, then waiting on deposit, then confirmed), earliest date first.
 const QUEUE_RANK = { NEW: 0, DEPOSIT_SENT: 1, CONFIRMED: 2, DONE: 3, LOST: 4, CANCELLED: 5 };
+/** @param {Job} a @param {Job} b */
 export function compareQueue(a, b) {
   const rank = (QUEUE_RANK[a.status] ?? 6) - (QUEUE_RANK[b.status] ?? 6);
   if (rank) return rank;
@@ -39,6 +46,7 @@ export function compareQueue(a, b) {
 }
 
 // Today and month figures for the header and lead metrics. Only jobs in the loaded list are counted.
+/** @param {Job[]} jobs */
 export function calculateTodayMetrics(jobs, today = new Date()) {
   const todayToronto = torontoDate(today);
   const month = todayToronto.slice(0, 7);
@@ -63,6 +71,7 @@ export const QUEUE_GROUPS = [
   ["closed", "Closed"],
 ];
 
+/** @param {Job} job */
 export function queueGroup(job, today = new Date()) {
   switch (job.status) {
     case "NEW": return "needs-quote";
@@ -78,6 +87,7 @@ export function queueGroup(job, today = new Date()) {
 }
 
 // How long a lead has been waiting on the operator, as whole Toronto calendar days. Only open leads age.
+/** @param {Job} job */
 export function waitingDays(job, today = new Date()) {
   const since = job.status === "NEW" ? job.submittedAt : job.status === "DEPOSIT_SENT" ? (job.depositSentAt || job.submittedAt) : "";
   const start = since ? new Date(since) : null;
@@ -90,6 +100,7 @@ export function waitingDays(job, today = new Date()) {
 // on its own date, in Toronto wall time. Only open bookings take part: closed and finished ones no longer hold a slot.
 const HOLDS_A_SLOT = ["NEW", "DEPOSIT_SENT", "CONFIRMED"];
 
+/** @param {Job} job */
 export function bookingWindow(job) {
   const start = toMinutes(job.preferredTime);
   if (!job.preferredDate || start === null) return null;
@@ -100,6 +111,7 @@ export function bookingWindow(job) {
 
 // Who overlaps `subject`. "hard" means the other booking is already confirmed, so the slot is taken. "soft" means the
 // other one is still only a request, so the operator is choosing between them. `subject` may be an unsaved draft.
+/** @param {Job} subject @param {Job[]} jobs */
 export function findConflicts(subject, jobs) {
   if (!HOLDS_A_SLOT.includes(subject.status)) return [];
   const mine = bookingWindow(subject);
@@ -120,7 +132,9 @@ export function findConflicts(subject, jobs) {
 }
 
 // requestId -> conflicts, for every booking that has any. One pass per date, so a long queue stays cheap.
+/** @param {Job[]} jobs */
 export function conflictMap(jobs) {
+  /** @type {Map<string, Job[]>} */
   const byDate = new Map();
   for (const job of jobs) {
     if (!HOLDS_A_SLOT.includes(job.status) || !job.preferredDate) continue;
@@ -137,6 +151,7 @@ export function conflictMap(jobs) {
   return map;
 }
 
+/** @param {{level:string}[] | null} conflicts */
 export function conflictLevel(conflicts) {
   return !conflicts?.length ? null : conflicts.some((item) => item.level === "hard") ? "hard" : "soft";
 }

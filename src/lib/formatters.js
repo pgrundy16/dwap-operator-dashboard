@@ -1,3 +1,5 @@
+// @ts-check
+/** @param {unknown} value */
 export function formatCurrency(value) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) {
     return "Not set";
@@ -11,6 +13,7 @@ export function formatCurrency(value) {
   }).format(Number(value));
 }
 
+/** @param {string} dateString */
 export function isPastTorontoDate(dateString, now = new Date()) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString || "")) return false;
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
@@ -19,6 +22,7 @@ export function isPastTorontoDate(dateString, now = new Date()) {
   return dateString < `${parts.year}-${parts.month}-${parts.day}`;
 }
 
+/** @param {string} dateString */
 export function formatDate(dateString) {
   if (!dateString) return "Not scheduled";
   const date = /^\d{4}-\d{2}-\d{2}$/.test(dateString)
@@ -32,6 +36,7 @@ export function formatDate(dateString) {
   }).format(date);
 }
 
+/** @param {string} dateString */
 export function formatDateTime(dateString) {
   if (!dateString) return "Pending";
   const date = new Date(dateString);
@@ -44,6 +49,7 @@ export function formatDateTime(dateString) {
   }).format(date);
 }
 
+/** @param {string} dateString @param {string} timeString */
 export function formatJobTime(dateString, timeString) {
   if (!dateString) return "Not set";
   const date = localTorontoInstant(dateString, timeString || "00:00");
@@ -57,9 +63,10 @@ export function formatJobTime(dateString, timeString) {
   }).format(date);
 }
 
+/** @param {string} dateString @param {string} timeString */
 function localTorontoInstant(dateString, timeString) {
-  const [year, month, day] = dateString.split("-").map(Number);
-  const [hour, minute] = timeString.split(":").map(Number);
+  const [year = NaN, month = NaN, day = NaN] = dateString.split("-").map(Number);
+  const [hour = NaN, minute = NaN] = timeString.split(":").map(Number);
   const target = Date.UTC(year, month - 1, day, hour, minute);
   let instant = target;
   const formatter = new Intl.DateTimeFormat("en-CA", {
@@ -74,6 +81,7 @@ function localTorontoInstant(dateString, timeString) {
   return new Date(instant);
 }
 
+/** @param {unknown} hours */
 export function formatHours(hours) {
   if (hours === null || hours === undefined || hours === "") return "Pending";
   const value = Number(hours);

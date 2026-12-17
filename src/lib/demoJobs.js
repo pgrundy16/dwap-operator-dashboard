@@ -1,3 +1,4 @@
+// @ts-check
 // Synthetic portfolio records. Used only with ?demo=1.
 const baseDemoJobs = [{
   jobId: "DEMO-2026-001", requestId: "demo-request-001", status: "NEW",
@@ -30,16 +31,19 @@ const baseDemoJobs = [{
 }];
 
 // Dates for the richer records are relative to today (Toronto) so the "today" tiles always have something to show.
+/** @param {number} offsetDays */
 const torontoDay = (offsetDays) => {
   const date = new Date(Date.now() + offsetDays * 86400000);
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 };
+/** @param {number} offsetDays */
 const at = (offsetDays, time = "14:00") => `${torontoDay(offsetDays)}T${time}:00Z`;
 const common = {
   stairsInvolved: false, elevatorAtPickup: true, elevatorAtDropoff: true, additionalNotes: "Synthetic demonstration record.",
   operatorNotes: "", serviceDetails: {}, riskFlags: [], depositLink: "", depositPaid: false, balanceCollected: false,
   actualDurationHours: null, communications: { history: [] }, terminalState: {},
 };
+/** @param {string} id @param {number} quote @param {number} deposit @param {Record<string, unknown>} extra */
 const billing = (id, quote, deposit, extra) => ({
   requestId: `demo-request-${id}`, status: "UNPAID", invoiceId: `inv:DEMO-${id}`, orderId: `order-demo-${id}`, customerId: `customer-demo-${id}`,
   intent: { quoteCents: quote * 100, depositCents: deposit * 100, depositDueDate: torontoDay(-1), balanceDueDate: torontoDay(2), locationTimezone: "America/Toronto" },
@@ -98,9 +102,10 @@ const richDemoJobs = [{
 }];
 
 // The three original records get relative dates too, so no record ever looks months overdue.
+/** @type {[number, number, string][]} */
 const rebase = [[4, -1, "2026-11-12"], [6, -4, "2026-11-13"], [-3, -7, "2026-11-14"]];
 baseDemoJobs.forEach((job, index) => {
-  const [due, submitted] = rebase[index];
+  const [due, submitted] = rebase[index] ?? [0, 0];
   job.preferredDate = torontoDay(due);
   job.submittedAt = at(submitted);
 });

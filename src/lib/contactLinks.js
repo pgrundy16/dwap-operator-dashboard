@@ -1,3 +1,5 @@
+// @ts-check
+/** @param {unknown} value */
 export function phoneHref(value) {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -7,6 +9,7 @@ export function phoneHref(value) {
   return `tel:${trimmed.startsWith("+") ? "+" : ""}${digits}`;
 }
 
+/** @param {unknown} value */
 export function emailHref(value) {
   if (typeof value !== "string") return null;
   const email = value.trim();

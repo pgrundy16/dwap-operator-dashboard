@@ -1,4 +1,7 @@
+// @ts-check
+/** @param {unknown} value */
 export function validAppsScriptUrl(value) {
+  if (typeof value !== "string") return null;
   try {
     const url = new URL(value);
     return url.protocol === "https:" &&

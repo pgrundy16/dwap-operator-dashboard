@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx"
+  },
+  "include": ["src/lib/contactLinks.js", "src/lib/formatters.js", "src/lib/jobMetrics.js", "src/lib/demoJobs.js"]
+}
