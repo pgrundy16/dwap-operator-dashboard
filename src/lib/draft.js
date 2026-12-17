@@ -1,3 +1,4 @@
+import { draftBalance } from "../../contracts/scalars.js";
 // The editable fields of a booking, and how a refreshed copy of the booking is folded into what the operator is typing.
 export function buildQuoteDraft(job) {
   const quoteTotal = job?.quoteTotal ?? "";
@@ -5,7 +6,7 @@ export function buildQuoteDraft(job) {
   return {
     quoteTotal,
     depositAmount,
-    balanceDue: quoteTotal === "" ? "" : Math.max(Number(quoteTotal) - Number(depositAmount || 0), 0),
+    balanceDue: draftBalance(quoteTotal, depositAmount),
     depositLink: job?.depositLink ?? "",
     preferredDate: job?.preferredDate ?? "",
     preferredTime: job?.preferredTime ?? "",
@@ -33,6 +34,6 @@ export function mergeDraft(previousSaved, nextSaved, current) {
     const landed = sameValue(current[key], nextSaved[key]);
     if (!untouched && !landed) merged[key] = current[key];
   }
-  merged.balanceDue = merged.quoteTotal === "" ? "" : Math.max(Number(merged.quoteTotal) - Number(merged.depositAmount || 0), 0);
+  merged.balanceDue = draftBalance(merged.quoteTotal, merged.depositAmount);
   return merged;
 }

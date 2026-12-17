@@ -174,3 +174,20 @@ test("CAD edits operate on integer cents, preserve omissions and clear explicitl
   assert.equal(update({ operatorNotes: "untouched" }).job.balanceDue, 0.2);
   assert.equal(update({ quoteTotal: null, depositAmount: null }).job.balanceDue, null);
 });
+
+test("draft arithmetic does not leak binary residues or accept partial CAD input", async () => {
+  const { buildQuoteDraft, mergeDraft } = await import("../src/lib/draft.js");
+  const { decimal } = await import("../contracts/scalars.js");
+  const draft = buildQuoteDraft({ quoteTotal: 0.3, depositAmount: 0.1 });
+  assert.equal(draft.balanceDue, 0.2);
+  assert.equal(mergeDraft(draft, draft, { ...draft, quoteTotal: "0.70" }).balanceDue, 0.6);
+  for (const invalid of ["0x10", "1e2", "12 dollars", "1.001", " ", "", "-1"]) assert(Number.isNaN(decimal(invalid)));
+  assert.equal(decimal(".50"), 0.5);
+  assert.equal(decimal("0"), 0);
+});
+
+test("contact links refuse header controls even at trimmed edges", async () => {
+  const { phoneHref, emailHref } = await import("../src/lib/contactLinks.js");
+  for (const value of ["a@example.invalid\r", "a%0A@example.invalid", "a%0d@example.invalid"]) assert.equal(emailHref(value), null);
+  assert.equal(phoneHref("514\n5550100"), null);
+});

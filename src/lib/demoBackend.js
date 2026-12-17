@@ -1,3 +1,4 @@
+import { draftBalance } from "../../contracts/scalars.js";
 // Local, throwaway stand-in for the booking backend. It exists only for ?demo=1: every action runs in memory in
 // this browser tab, nothing is sent over the network, and a reload (or Reset demo) restores the seed records.
 // It mirrors the real action contract closely enough that the dashboard's own verification (read back, compare
@@ -35,10 +36,14 @@ export function createDemoBackend({ delayMs = 220, seed = seedJobs, now = nowIso
       const job = find(payload.requestId);
       requireStatus(job, ["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"], "Closed bookings cannot be edited.");
       if (payload.balanceCollected && !job.balanceCollected && job.status !== "DONE") throw fail("Complete the job before marking the balance collected.");
+      const quote = "quoteTotal" in payload ? payload.quoteTotal : job.quoteTotal;
+      const deposit = "depositAmount" in payload ? payload.depositAmount : job.depositAmount;
+      if (deposit != null && (quote == null || deposit > quote)) throw fail("Check the quote and deposit.");
+      if (job.squareBilling?.intent && (quote !== job.quoteTotal || deposit !== job.depositAmount)) throw fail("Invoice amounts are locked.");
       for (const field of ["preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "actualDurationHours", "operatorNotes", "balanceCollected"]) {
         if (field in payload) job[field] = payload[field];
       }
-      job.balanceDue = job.quoteTotal === null || job.quoteTotal === undefined ? null : Math.max(job.quoteTotal - (job.depositAmount || 0), 0);
+      job.balanceDue = job.quoteTotal === null || job.quoteTotal === undefined ? null : draftBalance(job.quoteTotal, job.depositAmount);
       return job;
     },
     sendDeposit(payload) {

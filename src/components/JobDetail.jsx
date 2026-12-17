@@ -1,3 +1,4 @@
+import { decimal } from "../../contracts/scalars.js";
 import { useEffect, useMemo, useState } from "react";
 import { formatCurrency, formatDateTime, formatHours, formatJobTime, isPastTorontoDate } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
@@ -89,11 +90,11 @@ export function JobDetail({
   const squareOutcome = evidence?.outcome
     ? depositEvidenceStale ? "Deposit changed — recheck required" : evidence.outcome.replaceAll("_", " ")
     : "Not checked";
-  const quote = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
-  const deposit = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
-  const quoteError = requiredAction === "quote" && quote === null ? "Enter the quote total." : quote !== null && (!Number.isFinite(quote) || quote < 0) ? "Enter a nonnegative quote." : "";
+  const quote = quoteDraft.quoteTotal === "" ? null : decimal(quoteDraft.quoteTotal);
+  const deposit = quoteDraft.depositAmount === "" ? null : decimal(quoteDraft.depositAmount);
+  const quoteError = requiredAction === "quote" && quote === null ? "Enter the quote total." : quote !== null && (!Number.isFinite(quote) || quote < 0) ? "Enter a nonnegative CAD quote with up to two decimal places." : "";
   const depositError = requiredAction === "quote" && deposit === null ? "Enter the deposit amount." : deposit !== null && (!Number.isFinite(deposit) || deposit < 0)
-    ? "Enter a nonnegative deposit."
+    ? "Enter a nonnegative CAD deposit with up to two decimal places."
     : deposit !== null && quote !== null && deposit > quote ? "Deposit cannot exceed the quote." : "";
   const actualError = quoteDraft.actualDurationHours === ""
     ? (requiredAction === "done" ? "Enter actual duration before marking done." : "")
@@ -125,6 +126,14 @@ export function JobDetail({
   const pendingMessage = (job.communications?.history || []).some((item) => item.status === "PENDING_EXTERNAL");
 
   function run(name, handler) {
+    const needsTerms = name === "quote" && (quote === null || deposit === null);
+    const needsHours = name === "done" && !Number(quoteDraft.actualDurationHours);
+    if (needsTerms || (quote !== null && quoteError) || (deposit !== null && depositError) || needsHours || (quoteDraft.actualDurationHours !== "" && actualError) || estimateError) {
+      setTouched({ quote: true, deposit: true });
+      showTab(needsTerms || quoteError || depositError ? "billing" : "schedule");
+      window.requestAnimationFrame(() => document.querySelector('input[aria-invalid="true"]:not(:disabled)')?.focus());
+      return;
+    }
     setActiveAction(name);
     handler();
   }
@@ -337,7 +346,7 @@ export function JobDetail({
           <div className="quote-grid">
             <label>
               Quote Total (CAD)
-              <input type="number" inputMode="decimal" value={quoteDraft.quoteTotal}
+              <input type="number" step="0.01" inputMode="decimal" value={quoteDraft.quoteTotal}
                 onChange={(event) => onQuoteChange("quoteTotal", event.target.value)}
                 onBlur={() => setTouched((current) => ({ ...current, quote: true }))}
                 aria-invalid={Boolean(touched.quote && quoteError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="" />
@@ -345,7 +354,7 @@ export function JobDetail({
             </label>
             <label>
               Deposit Amount (CAD)
-              <input type="number" inputMode="decimal" value={quoteDraft.depositAmount}
+              <input type="number" step="0.01" inputMode="decimal" value={quoteDraft.depositAmount}
                 onChange={(event) => onQuoteChange("depositAmount", event.target.value)}
                 onBlur={() => setTouched((current) => ({ ...current, deposit: true }))}
                 aria-invalid={Boolean(touched.deposit && depositError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="" />
@@ -353,7 +362,7 @@ export function JobDetail({
             </label>
             <label>
               Balance Due
-              <input type="number" inputMode="decimal" value={quoteDraft.balanceDue} readOnly aria-label="Calculated balance due" disabled={editsDisabled} placeholder="" />
+              <input type="number" step="0.01" inputMode="decimal" value={quoteDraft.balanceDue} readOnly aria-label="Calculated balance due" disabled={editsDisabled} placeholder="" />
             </label>
             <label className="quote-grid__wide">
               Deposit Link

@@ -1,3 +1,4 @@
+import { decimal, draftBalance } from "../contracts/scalars.js";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   completeJob,
@@ -300,7 +301,7 @@ export default function App() {
     setQuoteDraft((current) => {
       const next = { ...current, [key]: value };
       if (key === "quoteTotal" || key === "depositAmount") {
-        next.balanceDue = next.quoteTotal === "" ? "" : Math.max(Number(next.quoteTotal) - Number(next.depositAmount || 0), 0);
+        next.balanceDue = draftBalance(next.quoteTotal, next.depositAmount);
       }
       return next;
     });
@@ -308,8 +309,8 @@ export default function App() {
 
   async function handleSave(confirmSave = true) {
     if (!selectedJob) return;
-    const quoteTotal = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
-    const depositAmount = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
+    const quoteTotal = quoteDraft.quoteTotal === "" ? null : decimal(quoteDraft.quoteTotal);
+    const depositAmount = quoteDraft.depositAmount === "" ? null : decimal(quoteDraft.depositAmount);
     const actualDurationHours = quoteDraft.actualDurationHours === "" ? null : Number(quoteDraft.actualDurationHours);
     const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
     if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
@@ -354,7 +355,7 @@ export default function App() {
       ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
       quoteTotal: payload.quoteTotal,
       depositAmount: payload.depositAmount,
-      balanceDue: quoteTotal === null ? null : Math.max(quoteTotal - (depositAmount || 0), 0),
+      balanceDue: quoteTotal === null ? null : draftBalance(quoteTotal, depositAmount),
       operatorNotes: payload.operatorNotes,
       actualDurationHours: payload.actualDurationHours,
       balanceCollected: payload.balanceCollected,
@@ -375,8 +376,8 @@ export default function App() {
     if (quoteDraft.quoteTotal === "" || quoteDraft.depositAmount === "") {
       setActionError("Enter both the quote total and the deposit amount (0 if none)."); return;
     }
-    const quoteTotal = Number(quoteDraft.quoteTotal);
-    const depositAmount = Number(quoteDraft.depositAmount);
+    const quoteTotal = decimal(quoteDraft.quoteTotal);
+    const depositAmount = decimal(quoteDraft.depositAmount);
     if (![quoteTotal, depositAmount].every((value) => Number.isFinite(value) && value >= 0 && value <= 100_000_000)) {
       setActionError("Enter the quote and deposit as dollar amounts, 0 or more."); return;
     }
@@ -392,7 +393,7 @@ export default function App() {
       }
     }
     const balanceDue =
-      Math.max(quoteTotal - depositAmount, 0);
+      draftBalance(quoteTotal, depositAmount);
     const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
     if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
       setActionError("Estimated hours must be more than 0 and no more than 24."); return;
@@ -402,7 +403,7 @@ export default function App() {
     if (!await confirm({
       title: "Record quote and deposit",
       question: "Record these as manually sent?",
-      details: [["Quote", formatCurrency(Number(quoteDraft.quoteTotal))], ["Deposit", formatCurrency(Number(quoteDraft.depositAmount))]],
+      details: [["Quote", formatCurrency(decimal(quoteDraft.quoteTotal))], ["Deposit", formatCurrency(decimal(quoteDraft.depositAmount))]],
       will: ["Save the schedule and notes shown", "Set the status to Quote recorded"],
       willNot: ["Send anything to the customer", "Create a Square invoice or charge a card"],
       confirmLabel: "Record quote and deposit",

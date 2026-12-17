@@ -128,3 +128,19 @@ export function command(body) {
     default: return false;
   }
 }
+
+/** @param {unknown} input */
+export function decimal(input) {
+  if (typeof input === "string" && !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(input)) return NaN;
+  const amount = typeof input === "string" ? Number(input) : input;
+  const minor = cents(amount);
+  return minor === null ? NaN : minor / 100;
+}
+
+/** @param {unknown} quote @param {unknown} deposit */
+export function draftBalance(quote, deposit) {
+  if (quote === "") return "";
+  const total = cents(decimal(quote));
+  const paid = cents(decimal(deposit === "" || deposit == null ? 0 : deposit));
+  return total === null || paid === null ? "" : Math.max(0, total - paid) / 100;
+}
