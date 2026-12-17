@@ -32,7 +32,7 @@ test("client readback after a lost or blank save response clears only matching d
         }
         return Response.json({ jobs: [stored] });
       };
-      await assert.rejects(scenario.write({ requestId: before.requestId }), /Connection lost|Request failed \(502\)/);
+      await assert.rejects(scenario.write({ requestId: before.requestId }), /Could not reach the server|Request failed \(502\)/);
       const recovered = await recoverSavedJob(async () => (await fetchJobs()).jobs[0], scenario.matches);
       assert.equal(Boolean(recovered), fault === "lost");
     }

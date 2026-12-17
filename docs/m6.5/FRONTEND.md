@@ -63,3 +63,64 @@ Use effects only to synchronize external resources. Declare full dependencies, s
 - Start with React state/reducers and typed pure selectors. A single scoped list and bounded draft do not yet justify TanStack Query or React Hook Form. Reconsider after measuring duplicate fetches across independent consumers or repeated dynamic field logic. Require a small comparison of bundle cost, invalidation, focus and failure tests. Keep payment/notification hooks deferred until a second consumer shares an actual lifecycle.
 
 **Exit** · Run F1–F6 with controlled promises and real component interactions, then [L04–L08, L12–L14, D01, D04 and M02–M03](ACCEPTANCE.md). Compare commands and saved states before/after each extraction. Record accessibility and bundle deltas, remaining browser gaps and revisions. Revert an individual extraction on parity loss. Next write characterization tests for collisions, draft refresh, account change and ambiguous saves before moving session code.
+
+### Increment 3 · Critique quick wins and confirmation sheet (December 16, 2026)
+
+Presentation and interaction only. No handler, payload, endpoint or lifecycle rule changed. Awaiting operator review.
+
+- **Confirmation sheet.** All eight `window.confirm` prompts (save, record quote and deposit, create or associate invoice, confirm, done, approve or resolve a message, lost, cancel, correct reason) now use `ConfirmSheet` (`useConfirm`). Each lists the Request ID or amounts, what the action will do and what it will not do. Cancel is focused first, Esc and a backdrop click cancel, and focus returns to the opener. Shortcuts are ignored while the sheet is open. Without a provider the hook falls back to the native prompt.
+- **Action bar.** The next lifecycle step stays the single gold primary in the header, with a one-line explanation. The three always-disabled ghost lifecycle buttons are no longer rendered. The bar keeps "Save booking edits" and adds "Mark lead lost…" or "Cancel booking…", which opens the Activity tab. A line in the bar says why an action is unavailable.
+- **Copy and cards.** Queue count reads "1 booking"/"3 bookings". Routes use a real arrow. Service-detail keys are shown as readable labels. Queue cards show Quote and Balance only once a quote exists.
+- **Test changes.** `dashboard-parity.test.js` records these as explicit, documented replacements: renamed lines, retired card lines, and disabled lifecycle buttons that are no longer rendered. An enabled control may still never be removed. `pending-terminal-ui.test.js` now treats a control as unavailable when it is disabled or absent. `confirm-sheet.test.js` is new and covers the sheet, the native-confirm ban and the per-state action bar.
+- **Evidence.** 176 tests: the four UI files (parity, login, pending terminal, confirm sheet) pass in a Linux container and the build succeeds; the remaining 172 pass on the Mac folder. A browser check of the sheet at 1440 and 375px confirmed focus, Esc, backdrop and confirm results. Still pending: real devices, a screen reader, and a Sandbox run of each confirmed action.
+
+### Increment 4 · Remaining critique fixes (December 16, 2026)
+
+Presentation and interaction only; no handler, payload, endpoint or lifecycle rule changed. Awaiting operator review.
+
+- **Billing tab.** A payment timeline (Quote, Deposit, Balance) leads the tab. Each step carries a chip: Square verified, Operator marked, Operator recorded, Not paid, Needs review, or Not set/quoted, with a glyph so colour is not the only signal. The three duplicate tiles under the quote form are gone. The legacy single-payment lookup and the Square invoice identifiers sit in disclosures. Until an invoice exists the tab says so instead of showing a dozen "Not checked" tiles. All previous fields remain in the markup.
+- **Navigation.** The Day, Dispatch, Pipeline and Finances dock items and the Map tab are not shown. The dock reappears when two or more workspaces are marked `live` in `AppHeader.jsx`. The Map placeholder (Route and drive time) was removed with its tab; restore it with the routing work.
+- **Wording.** DEPOSIT_SENT now reads "Quote recorded" because it only records details. The journey steps read New, Quote recorded, Confirmed, Done. Eyebrows read Queue and Booking.
+- **Queue.** Ordered by what needs the operator: new, quote recorded, confirmed, done, lost, cancelled, earliest date first. The four tiles filter the queue (toggle, with a "Showing … Clear" line); each tile and its filter share one definition in `jobMetrics.js`.
+- **Type and touch.** Text sizes snap to a six-step scale with a 12px floor. At 860px and below, controls are at least 44px tall.
+- **Phones.** The queue and one booking are shown one at a time, with a "Bookings" back control. The action bar stays pinned at the bottom.
+- **Demo.** `?demo=1` now has eight synthetic records across every lifecycle state, with dates relative to today so the "today" tiles are populated. The demo stays read-only, as `AGENTS.md` requires.
+- **Test changes.** `dashboard-parity.test.js` lists each rename and retired line. New `ui-polish.test.js` covers queue order, filter definitions, the payment timeline, hidden dead destinations, status wording, demo coverage and the 12px floor.
+- **Not changed, by design.** The sign-in screen (operator-directed, no username exists), the placeholder company name (a brand decision) and an interactive demo (conflicts with the read-only rule).
+
+## Increment 5: playable demo, queue grouping, white-label brand
+
+- `?demo=1` now runs every action (save, quote, billing, deposit check, messages, confirm, done, lost, cancel) against `src/lib/demoBackend.js`, an in-memory copy of the synthetic records. `src/lib/api.js` routes to it only when `?demo=1`; no network call is made, nothing persists, and "Reset demo" or a reload restores the seed. It refuses the same impossible transitions as the backend, and the dashboard's own read-back verification runs unchanged. Demo payment IDs start with `pay-demo-`.
+- Demo records use dates relative to today (Toronto).
+- The queue is grouped like a dispatch board (Needs a quote, Awaiting deposit, Past date, Today, Upcoming, Completed, Closed) with counts, and open leads show how long they have waited. Grouping and age live in `src/lib/jobMetrics.js` (`queueGroup`, `waitingDays`).
+- `src/lib/brand.js` is the single white-label file: company name, product name and the account name offered to password managers. The default is a fictional company (Harbourline Moving & Delivery). The brand mark stays in `components/BrandMark.jsx`.
+- Sign-in has a visually hidden, read-only username field (`autocomplete="username"`) so password managers can save the shared password; it is never sent to the API.
+- Added a favicon (`public/favicon.svg`), removed the redundant "Queue" and "Booking" eyebrow labels and the gold side bar on the active card.
+- Tests: `tests/demo-simulation.test.js` (new); the customer-message subject in `tests/pending-terminal-ui.test.js` and `tests/fixtures/dashboard-inventory.json` now uses the brand name.
+
+## Increment 6: audit fixes (A1 to A14)
+
+- A1: `src/lib/draft.js` `mergeDraft` folds a refreshed booking into what the operator typed field by field, so a failed save or reload no longer discards edits. `buildQuoteDraft` moved there.
+- A2: the queue is a memoised `QueueList`; `JobCard`, `BillingPanel`, `CommunicationPanel`, `TerminalPanel` and `PaymentTimeline` are memoised; `App` passes stable handlers (`src/lib/useStable.js`). Typing cost is about 5 ms a key at 60 and 300 jobs (was about 32 and 130 in the dev server).
+- A3, A13: 44 px targets at 860 px and below and on touch screens; tablet portrait (721 to 860 px) keeps queue and booking side by side with the booking in one column; the single-screen phone layout starts at 720 px.
+- A4: one alert for a load failure (the one with Retry). A5: network failures read "Could not reach the server..." (`src/lib/api.js`). A6: `src/lib/focusReturn.js` restores focus after a confirmed action.
+- A7: loading shows placeholders and `aria-busy`. A8: root font size is a percentage. A9: reduced motion fades instead of sliding or sweeping, with no global `!important` override. A10: text and state colours are tokens in `:root`. A11: journey steps are not tab stops; "Step details" is one disclosure. A12: shorter action-bar hint. A14: no backdrop blur in the workspace (the sign-in screen keeps its glass).
+- Tests: `tests/audit-fixes.test.js`; parity and polish tests updated.
+
+## Increment 7: design passes
+
+Nine passes on the finished workspace, each kept as a patch (see the `m6.5-design-passes` folder in the project files). Layout: compact queue cards and a 4px spacing scale. Typeset: type-role tokens, prose measure, balanced and pretty wrapping. Colorize: queue group markers and waiting-age colour. Distill: shorter workflow help, facts on hairlines, quieter Focus mode. Animate: selection crossfade, capped list arrival, press feedback. Delight: outcome notices that name the next step, a "nothing waiting" line. Overdrive: the Today strip, jobs on a Toronto-time axis (`src/lib/dayStrip.js`, `components/TodayStrip.jsx`). Polish: SVG icons in place of text glyphs, dead CSS removed, small targets fixed. Extract: all tokens moved to `src/tokens.css`, `Field` extracted. Document: `DESIGN.md` at the root.
+
+## Increment 8: design passes, round 2
+
+Four more passes on top of increment 7, each a separate patch (`11` to `14`). Typeset: shared tracking tokens for caps labels and display figures, a calmer message preview and consent label, `font-synthesis: none`. Animate: one `--ease-out` token, a gold selection bar that grows on the active booking card. Delight: the tick draws itself on completed actions and an empty queue, and the browser tab shows how many new requests need a quote. Overdrive: a Ctrl/Cmd+K jump palette (`components/CommandPalette.jsx`) that opens a booking or a tab by typing; it only navigates and never writes. Tests: `tests/round2.test.js`.
+
+## Increment 9: design passes, round 3
+
+Typeset (`15`): fluid display sizes, tabular figures in meta text, `text-wrap: pretty` on short notices, optical trim on buttons where supported. Animate (`16`): tab underline slides in, stat values rise when they change, Today blocks reveal left to right; reduced motion keeps a plain fade or nothing. Overdrive (`17`): a live "Now" line on the Today strip (Toronto clock, hidden outside the 7 a.m. to 7 p.m. axis and on phones), narrow blocks drop their status pill so names fit, the jump palette also offers Refresh, Focus mode and Search, and the header has a Jump button. Tests: `tests/round2.test.js`.
+
+## Increment 10: extract, document and final changes
+
+Extract (`18`): `src/lib/hooks.js` holds the tab-title count and the Ctrl/Cmd+K shortcut. Document: `DESIGN.md` refreshed for rounds 2 and 3 and the items below. Dock (`20`): `components/Dock.jsx`, a floating rounded dock fixed at the bottom centre, showing only Operations; it hides in focus mode and, on phones, while a booking is open. Queue filter (`21`): a menu beside Active, Closed, All (New requests, Awaiting deposit, Deposit not paid, Jobs today, Conflicts), sharing state with the headline tiles. Schedule conflicts (`21`, `22`): `findConflicts` and `conflictMap` in `lib/jobMetrics.js`; a booking holds its start plus its estimate (two hours if none), red when a confirmed booking holds the slot and gold when another request wants it; shown on the job card, the Scheduled fact, the Schedule tab (live against the unsaved date and time, with a button to open the other booking), the Today strip and the confirm sheet. Activity (`23`): `lib/activity.js` builds a numbered timeline (submitted, quote recorded, invoice created, invoice sent, deposit paid, confirmed, job complete, balance paid, closures) from what the record holds; messages sit inside the event that caused them. Events the record does not prove are not listed, an unstamped event says "Time not recorded", and Square evidence shows "Last checked", never a payment time. The demo data gained a conflict (Morgan and Jamie), messages on Casey and Avery, and a paid invoice on Avery. Tests: `tests/activity-conflicts.test.js`; parity, pending-terminal and audit tests updated (the three empty date cards were replaced by the timeline, navigation buttons may open a booking, and blur is allowed only on the dock).
+
+Dock revision (`24`): tiles no longer grow on hover. On desktop the dock sits in the header between the brand and the tools; on phones (720px and below) it floats at the bottom. `Dock` takes `variant="header"` or `"float"`, both are rendered and CSS shows one. `--dock-clear` is 0 on desktop and 96px on phones.

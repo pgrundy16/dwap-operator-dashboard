@@ -1,27 +1,58 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatCurrency, formatDateTime, formatHours, formatJobTime, isPastTorontoDate } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
 import { emailHref, phoneHref } from "../lib/contactLinks";
 import { BillingPanel } from "./BillingPanel";
+import { PaymentTimeline } from "./PaymentTimeline";
 import { CommunicationPanel } from "./CommunicationPanel";
 import { TerminalPanel } from "./TerminalPanel";
 import { JourneyLine } from "./JourneyLine";
+import { Field } from "./Field";
+import { ActivityTimeline } from "./ActivityTimeline";
 import { Icon } from "./icons";
+import { RouteMap } from "./RouteMap";
+import { DEPOT, driveKm, driveMinutes, minutesLabel, place } from "../lib/schedule";
 import { paymentStatus } from "../lib/paymentStatus";
+import { conflictLevel, findConflicts } from "../lib/jobMetrics";
 
-export const JOB_TABS = [["overview", "Overview"], ["schedule", "Schedule"], ["billing", "Billing"], ["messages", "Messages"], ["activity", "Activity"], ["map", "Map"]];
+// One plain sentence for what to do next on the Billing tab, so the Square tools below can stay out of the way.
+function billingNext(job) {
+  if (!(job.quoteTotal > 0) || !(job.depositAmount > 0)) return "Record the quote total and deposit amount.";
+  if (job.status === "NEW" || job.status === "QUOTE_SENT") return "Send the quote and deposit request from the Messages tab.";
+  if (job.status === "DEPOSIT_SENT") return "Waiting on the deposit. Confirm it once Square or the customer shows payment.";
+  if (job.status === "CONFIRMED") return "Deposit is in. Collect the balance after the job and mark it done.";
+  if (job.status === "DONE") return job.balanceCollected ? "Nothing left to bill." : "Mark the balance as collected once it is paid.";
+  return "Nothing left to bill.";
+}
 
-function Field({ label, value, className = "" }) {
-  return (
-    <div className={`detail-field ${className}`.trim()}>
-      <span>{label}</span>
-      <strong>{value || "Not set"}</strong>
-    </div>
-  );
+export const JOB_TABS = [["overview", "Overview"], ["schedule", "Schedule"], ["route", "Route"], ["billing", "Billing"], ["messages", "Messages"], ["activity", "Activity"]];
+
+function humanizeKey(key) {
+  const spaced = String(key).replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+const NEXT_STEP_HINT = {
+  quote: "Record the quote and deposit you prepared. Nothing is sent to the customer.",
+  confirm: "Confirm once acceptance, payment and schedule are checked.",
+  done: "Mark done after the work, with the actual duration entered.",
+};
+
+// Moves the reader to the cancel / lost-lead form after the Activity tab opens.
+function focusTerminalPanel() {
+  window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+    const field = document.querySelector(".terminal-panel select, .terminal-panel textarea");
+    if (!field) return;
+    field.scrollIntoView({ block: "center", behavior: "smooth" });
+    field.focus({ preventScroll: true });
+  }));
 }
 
 export function JobDetail({
+  onBack,
   job,
+  jobs = [],
+  onOpenJob,
   quoteDraft,
   onQuoteChange,
   onSendDeposit,
@@ -40,6 +71,7 @@ export function JobDetail({
   onToggleFocus,
   saveState = "idle",
   shortcutsOn = false,
+  actionError = "",
 }) {
   const [ownTab, setOwnTab] = useState("overview");
   const [activeAction, setActiveAction] = useState("");
@@ -68,6 +100,12 @@ export function JobDetail({
     : Number(quoteDraft.actualDurationHours) <= 0 ? "Actual duration must be greater than zero." : "";
   const estimateError = quoteDraft.estimatedTimeHours !== "" && Number(quoteDraft.estimatedTimeHours) <= 0 ? "Estimated duration must be greater than zero." : "";
   const pastDate = isPastTorontoDate(quoteDraft.preferredDate);
+  // Conflicts follow the schedule as it is typed, not only as it was last saved.
+  const conflicts = useMemo(() => findConflicts(
+    { ...job, preferredDate: quoteDraft.preferredDate, preferredTime: quoteDraft.preferredTime, estimatedTimeHours: quoteDraft.estimatedTimeHours },
+    jobs,
+  ), [job, jobs, quoteDraft.preferredDate, quoteDraft.preferredTime, quoteDraft.estimatedTimeHours]);
+  const conflictTone = conflictLevel(conflicts);
   const accessSummary = [
     job.elevatorAtPickup ? "Elevator at pickup" : "No pickup elevator",
     job.elevatorAtDropoff ? "Elevator at dropoff" : "No dropoff elevator",
@@ -77,6 +115,13 @@ export function JobDetail({
   const payment = paymentStatus(job);
   const closed = ["LOST", "CANCELLED"].includes(job.status);
   const nextAction = { NEW: "quote", DEPOSIT_SENT: "confirm", CONFIRMED: "done" }[job.status];
+  // Say why lifecycle actions are unavailable instead of leaving them silently disabled.
+  const lockHint = isReadOnly ? "Read-only: changes are turned off in this view."
+    : pendingTerminal ? "A lost or cancelled change is waiting to finish. Retry it from the Activity tab."
+    : closed ? "This booking is closed, so lifecycle actions are unavailable."
+    : job.status === "NEW" ? "Confirm and Done unlock once the quote is recorded."
+    : job.status === "DEPOSIT_SENT" ? "Done unlocks after the booking is confirmed."
+    : "";
   const pendingMessage = (job.communications?.history || []).some((item) => item.status === "PENDING_EXTERNAL");
 
   function run(name, handler) {
@@ -138,7 +183,7 @@ export function JobDetail({
     <section className="detail-panel" data-save={saveState} aria-label="Selected booking">
       <div className="detail-panel__header">
         <div className="detail-panel__who">
-          <p className="eyebrow">Live job control</p>
+          {onBack ? <button type="button" className="back-to-queue" onClick={onBack}><Icon name="arrowLeft" size={16} /> Bookings</button> : null}
           <h2>{job.customerName}</h2>
           <div className="detail-panel__header-meta">
             <span className="detail-panel__job-id">{job.jobId}</span>
@@ -148,6 +193,7 @@ export function JobDetail({
         <JourneyLine job={job} />
         <div className="detail-panel__next">
           {nextAction ? actionButton(nextAction, "button--primary") : <p>{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
+          {nextAction ? <p className="detail-panel__next-hint">{NEXT_STEP_HINT[nextAction]}</p> : null}
           {onToggleFocus ? (
             <button type="button" className="button button--ghost button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-key={shortcutsOn ? "F" : undefined}>
               <Icon name={isFocused ? "unfocus" : "focus"} size={16} />
@@ -168,6 +214,7 @@ export function JobDetail({
         <div className="job-fact">
           <span>Scheduled</span>
           <h3>{formatJobTime(job.preferredDate, job.preferredTime)}</h3>
+          {conflictTone ? <button type="button" data-nav="tab" className={`conflict-flag conflict-flag--${conflictTone}`} onClick={() => showTab("schedule")}><Icon name="alert" size={14} />{conflictTone === "hard" ? "Time conflict" : "Overlaps another request"}. See Schedule</button> : null}
         </div>
         <div className="job-fact">
           <span>Service</span>
@@ -184,13 +231,13 @@ export function JobDetail({
       </div>
       <p className="detail-panel__route">
         {job.pickupAddress}
-        {job.dropoffAddress ? ` -> ${job.dropoffAddress}` : ""}
+        {job.dropoffAddress ? ` → ${job.dropoffAddress}` : ""}
       </p>
 
       <div className="tabs" role="tablist" aria-label="Booking sections" onKeyDown={handleTabKeys}>
         {JOB_TABS.map(([key, name], index) => (
           <button key={key} type="button" role="tab" id={`tab-${key}`} aria-controls={`panel-${key}`} aria-selected={currentTab === key} tabIndex={currentTab === key ? 0 : -1}
-            className={key === "map" ? "tab tab--soon" : "tab"} onClick={() => showTab(key)} data-key={shortcutsOn ? String(index + 1) : undefined}>
+            className="tab" onClick={() => showTab(key)} data-key={shortcutsOn ? String(index + 1) : undefined}>
             {name}
             {key === "map" ? <em>Soon</em> : null}
             {(key === "messages" && pendingMessage) || (key === "activity" && pendingTerminal) ? <i className="tab__flag" aria-label="needs attention" role="img" /> : null}
@@ -229,7 +276,7 @@ export function JobDetail({
             <Field label="Pickup" value={job.pickupAddress} className="detail-field--card" />
             <Field label="Dropoff" value={job.dropoffAddress || "Pickup only"} className="detail-field--card" />
             {Object.entries(job.serviceDetails || {}).map(([key, value]) => (
-              <Field key={key} label={key} value={String(value)} className="detail-field--card" />
+              <Field key={key} label={humanizeKey(key)} value={String(value)} className="detail-field--card" />
             ))}
           </div>
         </article>
@@ -238,6 +285,19 @@ export function JobDetail({
       <div {...panel("schedule")}>
         <article className="detail-section">
           <div className="detail-section__title-row"><h3>Booking schedule</h3><p>Toronto time. Changes apply when saved.</p></div>
+          {conflicts.length ? (
+            <div className={`conflict-callout conflict-callout--${conflictTone}`} role="status">
+              <p><Icon name="alert" size={16} /><strong>{conflictTone === "hard" ? "This time is already taken." : "Another request wants this time."}</strong> {conflictTone === "hard" ? "A confirmed booking overlaps it." : "Nothing is confirmed there yet."}</p>
+              <ul>
+                {conflicts.map(({ job: other, level, label }) => (
+                  <li key={other.requestId}>
+                    <span><strong>{other.customerName}</strong> · {level === "hard" ? "confirmed" : "requested"} · overlap {label}</span>
+                    {onOpenJob ? <button type="button" data-nav="job" className="button button--ghost" onClick={() => onOpenJob(other.requestId)}>Open {other.customerName}</button> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <div className="quote-grid">
             <label>Proposed booking date
               <input type="date" required value={quoteDraft.preferredDate} onChange={(e) => onQuoteChange("preferredDate", e.target.value)} disabled={editsDisabled} />
@@ -262,7 +322,13 @@ export function JobDetail({
         </article>
       </div>
 
+      <div {...panel("route")}>
+        <RoutePanel job={job} />
+      </div>
+
       <div {...panel("billing")}>
+        <p className="billing-next" role="status"><span className="billing-next__tag">Next billing step</span> {billingNext(job)}</p>
+        <PaymentTimeline job={job} />
         <article className="detail-section detail-section--quote">
           <div className="detail-section__title-row">
             <h3>Quote and Deposit</h3>
@@ -270,24 +336,24 @@ export function JobDetail({
           </div>
           <div className="quote-grid">
             <label>
-              Quote Total
+              Quote Total (CAD)
               <input type="number" inputMode="decimal" value={quoteDraft.quoteTotal}
                 onChange={(event) => onQuoteChange("quoteTotal", event.target.value)}
                 onBlur={() => setTouched((current) => ({ ...current, quote: true }))}
-                aria-invalid={Boolean(touched.quote && quoteError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="650" />
+                aria-invalid={Boolean(touched.quote && quoteError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="" />
               {touched.quote && quoteError && <span className="field-error" role="alert">{quoteError}</span>}
             </label>
             <label>
-              Deposit Amount
+              Deposit Amount (CAD)
               <input type="number" inputMode="decimal" value={quoteDraft.depositAmount}
                 onChange={(event) => onQuoteChange("depositAmount", event.target.value)}
                 onBlur={() => setTouched((current) => ({ ...current, deposit: true }))}
-                aria-invalid={Boolean(touched.deposit && depositError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="200" />
+                aria-invalid={Boolean(touched.deposit && depositError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="" />
               {touched.deposit && depositError && <span className="field-error" role="alert">{depositError}</span>}
             </label>
             <label>
               Balance Due
-              <input type="number" inputMode="decimal" value={quoteDraft.balanceDue} readOnly aria-label="Calculated balance due" disabled={editsDisabled} placeholder="450" />
+              <input type="number" inputMode="decimal" value={quoteDraft.balanceDue} readOnly aria-label="Calculated balance due" disabled={editsDisabled} placeholder="" />
             </label>
             <label className="quote-grid__wide">
               Deposit Link
@@ -298,15 +364,12 @@ export function JobDetail({
               Balance collected (operator-verified; not Square verified)
             </label>
           </div>
-          <div className="quote-summary">
-            <Field label="Quote" value={formatCurrency(job.quoteTotal)} className="detail-field--card detail-field--money" />
-            <Field label="Deposit" value={formatCurrency(job.depositAmount)} className="detail-field--card detail-field--money" />
-            <Field label="Balance" value={formatCurrency(job.balanceDue)} className="detail-field--card detail-field--money" />
-          </div>
         </article>
 
-        <article className="detail-section">
-          <div className="detail-section__title-row"><h3>Square Sandbox deposit check</h3></div>
+        <details className="sandbox-tools" open={Boolean(savedPaymentId) || Boolean(job.squareBilling?.intent) || job.status !== "NEW"}>
+          <summary>Square Sandbox tools <span>Legacy deposit lookup and invoice billing</span></summary>
+        <details className="detail-section detail-section--legacy" open={Boolean(savedPaymentId)}>
+          <summary><h3>Square Sandbox deposit check</h3><span>Legacy single-payment lookup</span></summary>
           <div className="quote-summary">
             <Field label="Square Sandbox deposit (as of last check)" value={squareOutcome} className="detail-field--card" />
             <Field label="Square checked at" value={formatDateTime(evidence?.checkedAt)} className="detail-field--card" />
@@ -321,8 +384,9 @@ export function JobDetail({
               Check Square Sandbox deposit
             </button>
           </div>
-        </article>
+        </details>
         <BillingPanel key={job.requestId} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onBillingAction} />
+        </details>
       </div>
 
       <div {...panel("messages")}>
@@ -330,36 +394,49 @@ export function JobDetail({
       </div>
 
       <div {...panel("activity")}>
-        <article className="detail-section">
-          <div className="detail-section__title-row"><h3>Booking activity</h3></div>
-          <div className="quote-summary">
-            <Field label="Deposit Details Recorded" value={formatDateTime(job.depositSentAt)} className="detail-field--card" />
-            <Field label="Confirmed" value={formatDateTime(job.confirmedAt)} className="detail-field--card" />
-            <Field label="Completed" value={formatDateTime(job.completedAt)} className="detail-field--card" />
-          </div>
-        </article>
+        <ActivityTimeline job={job} onTab={showTab} />
         <TerminalPanel key={`terminal-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onTerminalAction} />
-      </div>
-
-      <div {...panel("map")}>
-        <article className="detail-section map-soon">
-          <p className="eyebrow">Coming soon</p>
-          <h3>Route and drive time</h3>
-          <ol>
-            <li><b>A</b><span>{job.pickupAddress}</span></li>
-            <li><b>B</b><span>{job.dropoffAddress || "No drop-off for this booking"}</span></li>
-          </ol>
-          <p>A monochrome route map with drive time for a chosen departure time will appear here.</p>
-        </article>
       </div>
 
       <div className="action-bar">
         <p className={`action-bar__state action-bar__state--${saveState}`} role="status">
-          {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved and verified" : saveState === "error" ? "Not saved. See the message at the top." : ""}
+          {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved and verified" : saveState === "error" ? `Not saved${actionError ? `: ${actionError}` : ". See the message at the top."}` : lockHint}
         </p>
-        {["quote", "confirm", "done"].filter((name) => name !== nextAction).map((name) => actionButton(name, "button--ghost"))}
+        {!closed && job.status !== "DONE" ? (
+          <button type="button" className="button button--ghost" data-nav="tab" onClick={() => { showTab("activity"); focusTerminalPanel(); }}>
+            {job.status === "CONFIRMED" ? "Cancel booking…" : "Mark lead lost…"}
+          </button>
+        ) : null}
         {actionButton("save", "button--secondary")}
       </div>
     </section>
+  );
+}
+
+// Route tab: the pickup-to-dropoff drive as a monochrome map. Distances and times are demo estimates until a routing
+// provider is connected; nothing here is saved or sent.
+function RoutePanel({ job }) {
+  const from = place(job.pickupAddress);
+  const hasDrop = Boolean(job.dropoffAddress);
+  const to = hasDrop ? place(job.dropoffAddress) : null;
+  const stops = [{ id: "a", kind: "pickup", n: "A", tag: "Pickup", ...from }, ...(to ? [{ id: "b", kind: "dropoff", n: "B", tag: "Dropoff", ...to }] : [])];
+  const move = to ? driveMinutes(from, to) : 0;
+  const km = to ? driveKm(from, to) : 0;
+  const approach = driveMinutes(DEPOT, from);
+  return (
+    <article className="detail-section route-panel">
+      <div className="detail-section__title-row"><h3>Route</h3><p>Best driving route, pickup to dropoff.</p></div>
+      <p className="route-note"><span className="demo-flag">Estimates only</span> The map, drive time and distance are estimates from sample coordinates.</p>
+      <RouteMap stops={stops} path={to ? [from, to] : [from]} label={hasDrop ? `Route from ${job.pickupAddress} to ${job.dropoffAddress}` : `Pickup at ${job.pickupAddress}`} />
+      <dl className="route-facts">
+        <div><dt>Drive, pickup to dropoff</dt><dd>{hasDrop ? minutesLabel(move) : "Pickup only"}</dd></div>
+        <div><dt>Distance</dt><dd>{hasDrop ? `${km} km` : "Not applicable"}</dd></div>
+        <div><dt>Depot to pickup</dt><dd>{minutesLabel(approach)}</dd></div>
+      </dl>
+      <ol className="route-stops">
+        <li><span className="route-stops__pin route-stops__pin--a">A</span><span><strong>Pickup</strong>{job.pickupAddress}</span></li>
+        {hasDrop ? <li><span className="route-stops__pin route-stops__pin--b">B</span><span><strong>Dropoff</strong>{job.dropoffAddress}</span></li> : null}
+      </ol>
+    </article>
   );
 }

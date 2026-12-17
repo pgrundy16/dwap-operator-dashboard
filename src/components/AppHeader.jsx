@@ -1,29 +1,11 @@
+import { BRAND } from "../lib/brand";
 import { useEffect, useRef, useState } from "react";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { BrandMark } from "./BrandMark";
 import { Icon } from "./icons";
 import { formatCurrency } from "../lib/formatters";
 
-const DOCK = [["day", "Day"], ["dispatch", "Dispatch"], ["operations", "Operations"], ["pipeline", "Pipeline"], ["finances", "Finances"]];
-
-function Dock() {
-  return (
-    <nav className="dock" aria-label="Workspaces">
-      {DOCK.map(([icon, name]) => {
-        const current = name === "Operations";
-        return (
-          <button type="button" key={name} className="dock__item" aria-current={current ? "page" : undefined} aria-disabled={current ? undefined : true} data-tip={current ? undefined : `${name} · coming soon`}>
-            <Icon name={icon} size={20} />
-            <span className="dock__label">{name}</span>
-            {current ? null : <span className="dock__soon">Soon</span>}
-          </button>
-        );
-      })}
-    </nav>
-  );
-}
-
-export function AppHeader({ status, hasError, isBusy, monthName, monthRevenue, monthCompleted, onRefresh, isRefreshDisabled, onSignOut, shortcutsOn, onToggleShortcuts }) {
+export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError, isBusy, monthName, monthRevenue, monthCompleted, onRefresh, isRefreshDisabled, onSignOut, shortcutsOn, onToggleShortcuts, onOpenPalette, demo }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -48,12 +30,12 @@ export function AppHeader({ status, hasError, isBusy, monthName, monthRevenue, m
       <div className="app-header__brand">
         <BrandMark className="app-header__mark" />
         <div>
-          <p className="eyebrow">Operator dashboard</p>
-          <h1>Operations</h1>
+          <h1>{title || BRAND.productName}</h1>
+          <p className="app-header__company">{BRAND.companyName}</p>
         </div>
       </div>
 
-      <Dock />
+      {dock}
 
       <div className="app-header__side">
         <div className="app-header__tools">
@@ -62,6 +44,9 @@ export function AppHeader({ status, hasError, isBusy, monthName, monthRevenue, m
             <span className="visually-hidden">Dashboard status: </span>
             <span className="sync__text">{status}</span>
           </p>
+          {demo}
+          {onOpenFinances && owed > 0 ? <button type="button" className="owed-chip" onClick={onOpenFinances} data-tip="Open Finances"><span>Owed</span> <strong>{formatCurrency(owed)}</strong></button> : null}
+          {onOpenPalette ? <button type="button" className="icon-button" onClick={onOpenPalette} aria-label="Jump to a booking or action" aria-haspopup="dialog" data-tip="Jump (Ctrl or Cmd + K)"><Icon name="search" /></button> : null}
           <button type="button" className="icon-button" onClick={onRefresh} disabled={isRefreshDisabled} aria-label="Refresh jobs" data-tip="Refresh jobs" data-key={shortcutsOn ? "R" : undefined}>
             <Icon name="refresh" />
           </button>

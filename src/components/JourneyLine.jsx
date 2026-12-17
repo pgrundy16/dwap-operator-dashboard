@@ -1,7 +1,7 @@
 import { formatCurrency, formatDateTime, formatHours } from "../lib/formatters";
 import { paymentEvidence, paymentStatus } from "../lib/paymentStatus";
 
-const STEPS = ["Received", "Quoted", "Confirmed", "Done"];
+const STEPS = ["New", "Quote recorded", "Confirmed", "Done"];
 const REACHED = { NEW: 0, DEPOSIT_SENT: 1, CONFIRMED: 2, DONE: 3 };
 const words = (value) => value ? value.replaceAll("_", " ").toLowerCase() : "not checked";
 
@@ -46,11 +46,10 @@ export function JourneyLine({ job }) {
           return (
             <li key={step} className={done ? current ? "is-current" : "is-done" : "is-ahead"} aria-current={current ? "step" : undefined}>
               {done ? (
-                <span className="journey__step" tabIndex={0} aria-describedby={`journey-${index}`}
-                  onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); event.currentTarget.blur(); } }}>
+                <span className="journey__step">
                   <i />
                   <span>{step}</span>
-                  <span className="journey__tip" role="tooltip" id={`journey-${index}`}>
+                  <span className="journey__tip" aria-hidden="true">
                     {notes(job, index).filter(Boolean).map(([label, value]) => <span key={label}><b>{label}</b>{value}</span>)}
                   </span>
                 </span>
@@ -61,6 +60,12 @@ export function JourneyLine({ job }) {
           );
         })}
       </ol>
+      <details className="journey__details">
+        <summary>Step details</summary>
+        <dl>
+          {STEPS.map((step, index) => index <= reached ? notes(job, index).filter(Boolean).map(([label, value]) => <div key={`${step}-${label}`}><dt>{step}: {label}</dt><dd>{value}</dd></div>) : null)}
+        </dl>
+      </details>
       {closed ? <p className="journey__closed">{job.status === "LOST" ? "Closed as lost" : "Cancelled"}{closure?.at ? ` · ${formatDateTime(closure.at)}` : ""}</p> : null}
     </div>
   );

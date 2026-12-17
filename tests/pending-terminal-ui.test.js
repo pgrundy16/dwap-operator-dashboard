@@ -8,11 +8,11 @@ test("pending terminal UI disables prohibited controls and keeps linked evidence
   const vite = await createServer({ server: { middlewareMode: true, ws: false } });
   t.after(() => vite.close());
   const { JobDetail } = await vite.ssrLoadModule("/src/components/JobDetail.jsx");
+  // A control is unavailable when it is disabled or not rendered at all.
   const buttonDisabled = (html, label) => {
     const button = Array.from(html.matchAll(/<button\b([^>]*)>([^<]+)<\/button>/g))
       .find(([, , text]) => text === label);
-    assert.ok(button, label);
-    return /\bdisabled=""/.test(button[1]);
+    return button ? /\bdisabled=""/.test(button[1]) : true;
   };
   const quoteDraft = { preferredDate: "", preferredTime: "", estimatedTimeHours: "", actualDurationHours: "",
     operatorNotes: "", balanceCollected: false, quoteTotal: "500", depositAmount: "100", balanceDue: "400", depositLink: "" };
@@ -45,8 +45,8 @@ test("pending terminal UI disables prohibited controls and keeps linked evidence
     ["LOST_CLOSURE", "Clôture de la demande", "Lead closure"],
   ]) {
     const job = { requestId: "REQ-UI", preferredDate: "2026-12-14", preferredTime: "09:00" };
-    assert.equal(messageFor(job, kind, "fr").subject, `[PLACEHOLDER COMPANY] — ${french}`);
-    assert.equal(messageFor(job, kind, "en").subject, `[PLACEHOLDER COMPANY] — ${english}`);
+    assert.equal(messageFor(job, kind, "fr").subject, `Harbourline Moving & Delivery — ${french}`);
+    assert.equal(messageFor(job, kind, "en").subject, `Harbourline Moving & Delivery — ${english}`);
   }
 });
 
@@ -65,9 +65,9 @@ test("synthetic demo booking detail renders no enabled mutations or live provide
     assert.ok(!html.includes("/pay-invoice/"));
     const buttons = [...html.matchAll(/<button\b([^>]*)>/g)];
     assert.ok(buttons.length > 0);
-    // Section tabs only change what is shown; every other button must stay disabled.
+    // Section tabs and the buttons that open a tab or another booking only change what is shown; every other button must stay disabled.
     for (const [, attributes] of buttons) {
-      if (/\brole="tab"/.test(attributes)) continue;
+      if (/\brole="tab"/.test(attributes) || /\bdata-nav="(tab|job)"/.test(attributes)) continue;
       assert.match(attributes, /\bdisabled=""/);
     }
   }

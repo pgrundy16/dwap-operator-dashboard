@@ -1,6 +1,6 @@
 const statusLabels = {
   NEW: "New",
-  DEPOSIT_SENT: "Deposit Sent",
+  DEPOSIT_SENT: "Quote recorded",
   CONFIRMED: "Confirmed",
   DONE: "Done",
   LOST: "Lost",

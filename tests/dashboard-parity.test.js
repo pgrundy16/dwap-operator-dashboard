@@ -9,6 +9,26 @@ import { describeMarkup, draftFor, fixtures } from "./helpers/dashboard-fixtures
 // Captured from the M6 dashboard before the M6.5.0 redesign. Nothing in it may disappear or change availability.
 const before = JSON.parse(readFileSync(new URL("./fixtures/dashboard-inventory.json", import.meta.url), "utf8"));
 
+// Deliberate presentation changes approved in the M6.5.0 review (December 2026). Everything else in the
+// M6 capture must still appear; each entry below says what replaced it and why.
+const renamedLines = {
+  "1 Example Street -> 2 Sample Avenue": "1 Example Street \u2192 2 Sample Avenue", // route uses a real arrow glyph
+  load: "Load", // service-detail keys are shown as readable labels
+  "Deposit Sent": "Quote recorded", // the status only records details; nothing is sent
+  Received: "New", Quoted: "Quote recorded", // journey steps share the status wording
+  "Live job control": "Booking",
+};
+// Removed with the unfinished Map tab; restore with the tab when routing ships.
+// The Activity tab is now a numbered timeline that lists only events that have happened, so the three empty "Pending" date cards are gone.
+const retiredLines = ["Deposit Details Recorded", "Confirmed", "Completed", "Map", "Soon", "Coming soon", "Route and drive time", "A", "B", "A monochrome route map with drive time for a chosen departure time will appear here."];
+// A message draft with no quote figures is no longer printed with "Not set" placeholders; the panel says the draft is not ready.
+const retiredLines2 = ["Hello Alex Example,", "Your quote for Small move is Not set. Requested deposit: Not set. Expected balance: Not set.", "Please reply to confirm if you would like to proceed. Thank you."];
+const retiredCardLines = ["Quote Not set", "Balance Not set"]; // cards show amounts only once a quote exists
+// Lifecycle buttons that were rendered disabled (the next step is primary in the header) are no longer
+// rendered at all. An enabled control may never be removed.
+const retiredWhenDisabled = ["Record Quote and Deposit", "Mark Confirmed", "Mark Done"];
+const retiredButtonsFor = (captured) => captured.detail.buttons.filter(([, state]) => state === "off").map(([label]) => label);
+
 test("redesigned booking views keep every original field, message and control state", async (t) => {
   const vite = await createServer({ server: { middlewareMode: true, ws: false } });
   t.after(() => vite.close());
@@ -18,9 +38,18 @@ test("redesigned booking views keep every original field, message and control st
     const detail = describeMarkup(renderToStaticMarkup(createElement(JobDetail, { job, quoteDraft: draftFor(job) })));
     const card = describeMarkup(renderToStaticMarkup(createElement(JobCard, { job, isActive: false, onSelect() {} })));
     const everything = detail.text.join("\n");
-    for (const line of before[name].detail.text) assert.ok(everything.includes(line), `${name} detail: ${line}`);
-    for (const line of before[name].card) assert.ok(card.text.join("\n").includes(line), `${name} card: ${line}`);
+    for (const line of before[name].detail.text) {
+      if (retiredWhenDisabled.includes(line) && !everything.includes(line) && retiredButtonsFor(before[name]).includes(line)) continue;
+      if (retiredLines.includes(line) || retiredLines2.includes(line)) continue;
+      const expected = renamedLines[line] || line;
+      assert.ok(everything.includes(expected), `${name} detail: ${expected}`);
+    }
+    for (const line of before[name].card) {
+      if (job.quoteTotal == null && retiredCardLines.includes(line)) continue;
+      assert.ok(card.text.join("\n").includes(renamedLines[line] || line), `${name} card: ${line}`);
+    }
     for (const [label, state] of before[name].detail.buttons) {
+      if (state === "off" && retiredWhenDisabled.includes(label) && !detail.buttons.some(([text]) => text.includes(label))) continue;
       assert.ok(detail.buttons.some(([text, now]) => text.includes(label) && now === state), `${name} button: ${label} ${state}`);
     }
     const remaining = [...detail.controls];
@@ -37,7 +66,10 @@ test("journey line only claims the steps a booking actually reached", async (t) 
   t.after(() => vite.close());
   const { JourneyLine } = await vite.ssrLoadModule("/src/components/JourneyLine.jsx");
   const render = (job) => renderToStaticMarkup(createElement(JourneyLine, { job }));
-  const tips = (html) => html.match(/role="tooltip"/g)?.length || 0;
+  // Each reached step has a hover tip; the same facts are in one keyboard-reachable "Step details" disclosure.
+  const tips = (html) => html.match(/class="journey__tip"/g)?.length || 0;
+  assert.doesNotMatch(render(fixtures.done), /tabindex/i, "journey steps are not tab stops");
+  assert.match(render(fixtures.done), /<summary>Step details<\/summary>/);
   assert.equal(tips(render(fixtures.fresh)), 1);
   assert.equal(tips(render(fixtures.quoted)), 2);
   assert.equal(tips(render(fixtures.confirmed)), 3);

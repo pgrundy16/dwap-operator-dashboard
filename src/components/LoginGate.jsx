@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { BrandMark } from "./BrandMark";
+import { BRAND } from "../lib/brand";
 import "./LoginGate.css";
 
 // The gateway words this as "passphrase"; the sign-in screen calls the same credential a password.
@@ -44,6 +45,7 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
       <div className="auth__card">
         <section className="auth__brand" aria-label="About this dashboard">
           <BrandMark className="auth__brand-mark" />
+          <p className="auth__company">{BRAND.companyName}</p>
           <p className="auth__purpose">
             Your operator dashboard for reviewing requests, recording quotes and deposits,
             scheduling jobs, and keeping customers informed.
@@ -52,8 +54,7 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
 
         <section className="auth__panel">
           <div className="auth__content">
-            <BrandMark className="auth__mark" />
-            <h1>Welcome back</h1>
+            <h1>Sign in to {BRAND.productName}</h1>
 
             {isCheckingSession ? (
               <p className="auth__checking" role="status">
@@ -62,8 +63,10 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
               </p>
             ) : (
               <>
-                <p className="auth__prompt">Sign in with your password to open the dashboard.</p>
+                <p className="auth__prompt">Enter the password to open the dashboard.</p>
                 <form className="auth__form" onSubmit={handleSubmit} aria-busy={isPending}>
+                  {/* One shared password, so password managers get a fixed account name to save it under. */}
+                  <input type="text" name="username" value={BRAND.signInName} autoComplete="username" readOnly tabIndex={-1} aria-hidden="true" className="visually-hidden" />
                   <label htmlFor="passphrase">Password</label>
                   <div className="auth__field">
                     <input
@@ -77,7 +80,7 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
                       autoCorrect="off"
                       spellCheck={false}
                       readOnly={isPending}
-                      aria-invalid={isRejected || undefined}
+                      aria-invalid={Boolean(errorMessage) || isRejected || undefined}
                       aria-describedby={errorMessage ? "auth-error" : undefined}
                     />
                     <button
@@ -101,6 +104,7 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
                     <span aria-live="polite">{isPending ? "Signing in…" : "Sign in"}</span>
                   </button>
                 </form>
+                <p className="auth__help">Locked out? Ask whoever set up this dashboard for the password.</p>
               </>
             )}
           </div>

@@ -1,0 +1,215 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PageNote, LoadingNote } from "./PageNote";
+import { Icon } from "./icons";
+import { AnimatedNumber } from "./AnimatedNumber";
+import { formatCurrency } from "../lib/formatters";
+import { activity, byService, capacity, margin, receivables, summarise, weeklyRevenue, CAPACITY_HOURS, HST } from "../lib/finance";
+import { addDays, dayTimeline, fmtDay, jobsByDate, torontoToday } from "../lib/schedule";
+
+const money = (v) => formatCurrency(Math.round(v));
+const compact = (v) => (v >= 1000 ? `$${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `$${Math.round(v)}`);
+
+function Spark({ values, tone = "green" }) {
+  const max = Math.max(...values, 1); const min = Math.min(...values);
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${26 - ((v - min) / Math.max(max - min, 1)) * 22}`).join(" ");
+  return <svg className={`spark spark--${tone}`} viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polyline points={pts} /></svg>;
+}
+
+function Kpi({ label, value, format = money, note, tone, spark, delta, children }) {
+  return (
+    <article className={`kpi${tone ? ` kpi--${tone}` : ""}`}>
+      <span className="kpi__label">{label}</span>
+      <strong className="kpi__value"><AnimatedNumber value={Math.round(value)} format={format} /></strong>
+      <span className="kpi__note">{note}{delta ? <em className={`delta delta--${delta > 0 ? "up" : "down"}`}>{delta > 0 ? "+" : ""}{delta}% (sample)</em> : null}</span>
+      {spark ? <Spark values={spark} tone={tone === "gold" ? "gold" : "green"} /> : null}
+      {children}
+    </article>
+  );
+}
+
+function Card({ title, sub, children, wide, tall, flag }) {
+  return (
+    <section className={`fcard${wide ? " fcard--wide" : ""}${tall ? " fcard--tall" : ""}`}>
+      <div className="fcard__head"><h3>{title}</h3>{flag ? <span className="demo-flag">{flag}</span> : sub ? <p>{sub}</p> : null}</div>
+      {children}
+    </section>
+  );
+}
+
+function WeeklyChart({ data }) {
+  // Drawn in real pixels at the width it is shown, so labels stay 12px on a phone instead of shrinking with the picture.
+  const ref = useRef(null);
+  const [cw, setCw] = useState(720);
+  useEffect(() => {
+    const el = ref.current; if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(([entry]) => setCw(Math.max(200, Math.round(entry.contentRect.width))));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const W = cw; const H = 250; const L = 44; const B = 28; const T = 12;
+  const max = Math.max(...data.map((d) => d.collected + d.outstanding + d.tentative), 1000);
+  const top = Math.ceil(max / 1000) * 1000;
+  const bw = (W - L) / data.length;
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  return (
+    <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Revenue by week: collected, still owed, and tentative">
+      <defs><pattern id="hatchS" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" className="chart__hatch" /></pattern></defs>
+      {[0, 0.25, 0.5, 0.75, 1].map((f) => <g key={f}><line className="chart__grid" x1={L} x2={W} y1={y(top * f)} y2={y(top * f)} /><text className="chart__tick" x={L - 8} y={y(top * f) + 4} textAnchor="end">{compact(top * f)}</text></g>)}
+      {data.map((d, i) => {
+        const x = L + i * bw + bw * 0.18; const w = bw * 0.64;
+        const hC = (d.collected / top) * (H - T - B); const hO = (d.outstanding / top) * (H - T - B); const hT = (d.tentative / top) * (H - T - B);
+        const base = H - B;
+        return (
+          <g key={d.start} className={d.current ? "chart__col is-current" : "chart__col"}>
+            <rect className={d.sample ? "chart__bar chart__bar--sample" : "chart__bar chart__bar--collected"} x={x} y={base - hC} width={w} height={hC} />
+            {d.sample ? <rect fill="url(#hatchS)" x={x} y={base - hC} width={w} height={hC} /> : null}
+            <rect className="chart__bar chart__bar--owed" x={x} y={base - hC - hO} width={w} height={hO} />
+            <rect className="chart__bar chart__bar--tentative" x={x} y={base - hC - hO - hT} width={w} height={hT} />
+            {bw >= 54 || i % 2 === (data.length - 1) % 2 ? <text className="chart__tick" x={x + w / 2} y={H - 8} textAnchor="middle">{d.label}</text> : null}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function HBars({ rows, format = money, tone }) {
+  const max = Math.max(...rows.map((r) => r.value), 1);
+  return (
+    <ul className="hbars">
+      {rows.map((r) => (
+        <li key={r.name}><span className="hbars__name">{r.name}</span><span className="hbars__track"><i className={`hbars__fill${r.tone || tone ? ` hbars__fill--${r.tone || tone}` : ""}`} style={{ width: `${Math.max((r.value / max) * 100, r.value ? 3 : 0)}%` }} /></span><span className="hbars__value">{format(r.value)}{r.note ? <em>{r.note}</em> : null}</span></li>
+      ))}
+    </ul>
+  );
+}
+
+function Capacity({ rows, today }) {
+  return (
+    <div className="cap" role="img" aria-label="Crew hours booked against demo capacity for the next two weeks">
+      {rows.map((r) => (
+        <div key={r.date} className={`cap__day${r.date === today ? " is-today" : ""}${[0, 6].includes(new Date(`${r.date}T12:00:00Z`).getUTCDay()) ? " is-weekend" : ""}`}>
+          <span className="cap__bar" title={`${r.hours} of ${CAPACITY_HOURS} crew hours`}><i className="cap__fill cap__fill--open" style={{ height: `${Math.min(r.hours / CAPACITY_HOURS, 1) * 100}%` }} /><i className="cap__fill" style={{ height: `${Math.min(r.committed / CAPACITY_HOURS, 1) * 100}%` }} /></span>
+          <span className="cap__label">{fmtDay(r.date, { weekday: "narrow" })}<b>{fmtDay(r.date, { day: "numeric" })}</b></span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function FinancesPage({ jobs, onOpenJob, isLoading, isDemo }) {
+  const today = torontoToday();
+  const s = useMemo(() => summarise(jobs), [jobs]);
+  const weekly = useMemo(() => weeklyRevenue(jobs, isDemo), [jobs, isDemo]);
+  const ar = useMemo(() => receivables(jobs, today), [jobs, today]);
+  const svc = useMemo(() => byService(jobs), [jobs]);
+  const feed = useMemo(() => activity(jobs), [jobs]);
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
+  const cap = useMemo(() => capacity(jobs, days), [jobs]);
+  const km = useMemo(() => { let total = 0; const by = jobsByDate(jobs); days.forEach((d) => { const l = by.get(d); if (l) total += dayTimeline(l).driveTotal * 0.55; }); return total; }, [jobs]);
+  const mg = useMemo(() => margin(jobs, km), [jobs, km]);
+  const forward = weekly.filter((w) => w.start >= weekly.find((x) => x.current).start);
+  const funnelMax = Math.max(...s.funnel.map((f) => f[1]), 1);
+  const series = isDemo ? [2.4, 2.9, 2.6, 3.4, 3.1, 3.9] : null;
+  const todayLabel = fmtDay(today, { weekday: "long", month: "long", day: "numeric" });
+  return (
+    <section className="page fin" aria-label="Finances">
+      <h2 className="visually-hidden">Finances</h2>
+      <p className="page-caption">As of {todayLabel}, in CAD.</p>
+      {isLoading ? <LoadingNote /> : null}
+      <div className="kpis">
+        <Kpi label="Booked value" value={s.bookedValue} note="Confirmed and done" tone="green" spark={series?.map((v) => v + 0.5)} delta={isDemo ? 12 : 0} />
+        <Kpi label="Collected" value={s.collected} note="Deposits and balances in" tone="green" spark={series} delta={isDemo ? 8 : 0} />
+        <Kpi label="Owed" value={s.outstanding} note="Unpaid, on booked work" tone={s.outstanding ? "gold" : undefined} spark={series?.map((v) => 4.4 - v * 0.5)} />
+        <Kpi label="Deposits pending" value={s.depositsPending} note="Quotes waiting on a deposit" tone="blue" />
+        <Kpi label="Open pipeline" value={s.pipelineValue} note="New and quoted, not yet booked" />
+        <Kpi label="Average job" value={s.avgJob} note="Across quoted jobs" />
+      </div>
+
+      <div className="fgrid">
+        <Card title="Revenue by week" wide flag={isDemo ? "Earlier weeks are sample" : undefined}>
+          <WeeklyChart data={weekly} />
+          <ul className="legend legend--chart">
+            <li><i className="legend__swatch legend__swatch--collected" />Collected</li>
+            <li><i className="legend__swatch legend__swatch--owed" />Owed</li>
+            <li><i className="legend__swatch legend__swatch--tentative" />Tentative, not booked</li>
+            {isDemo ? <li><i className="legend__swatch legend__swatch--sample" />Sample history</li> : null}
+          </ul>
+        </Card>
+
+        <Card title="Where the money is" sub="Quoted value by stage">
+          <ul className="stagebars">
+            {[["NEW", "New request"], ["DEPOSIT_SENT", "Quote recorded"], ["CONFIRMED", "Confirmed"], ["DONE", "Done"]].map(([k, name]) => (
+              <li key={k} className={`stagebars__row stagebars__row--${k.toLowerCase()}`}><span>{name}</span><strong>{s.stages[k].value || !s.stages[k].count ? money(s.stages[k].value) : "Not quoted"}</strong><em>{s.stages[k].count} {s.stages[k].count === 1 ? "job" : "jobs"}</em></li>
+            ))}
+          </ul>
+          <p className="fcard__foot">{s.lost} lost, {s.cancelled} cancelled, not counted</p>
+        </Card>
+
+        <Card title="Request to completed" sub="How requests turn into paid work">
+          <ol className="funnel">
+            {s.funnel.map(([name, count], i) => (
+              <li key={name}><span>{name}</span><i style={{ width: `${(count / funnelMax) * 100}%` }} /><strong>{count}</strong>{i ? <em>{s.funnel[i - 1][1] ? Math.round((count / s.funnel[i - 1][1]) * 100) : 0}%</em> : null}</li>
+            ))}
+          </ol>
+        </Card>
+
+        <Card title="Cash still to come" sub="Balances on booked jobs, by week">
+          <HBars rows={forward.map((w) => ({ name: `Week of ${w.label}`, value: w.outstanding, tone: "blue" }))} />
+          <p className="fcard__foot">Collect on the day or invoice through Square.</p>
+        </Card>
+
+        <Card title="Crew load, next 14 days" flag="Demo capacity">
+          <Capacity rows={cap} today={today} />
+          <p className="fcard__foot">Crew-hours booked against three sample crews of eight hours. Darker means committed.</p>
+        </Card>
+
+        <Card title="What customers still owe" sub="Booked work, by age" wide>
+          <div className="aging">
+            {ar.buckets.map((b) => <div key={b.label} className={`aging__bucket${b.value ? "" : " is-zero"}`}><span>{b.label}</span><strong>{money(b.value)}</strong><em>{b.count} {b.count === 1 ? "job" : "jobs"}</em></div>)}
+          </div>
+          {ar.rows.length ? (
+            <ul className="ledger-lite">
+              {ar.rows.map(({ job, owed, age }) => (
+                <li key={job.requestId}><button type="button" onClick={() => onOpenJob(job.requestId)}><span className="ledger-lite__name"><strong>{job.customerName}</strong><span>{job.serviceType} · {fmtDay(job.preferredDate, { month: "short", day: "numeric" })}</span></span><span className={`ledger-lite__age${age > 7 ? " is-late" : ""}`}>{age > 0 ? `${age} day${age === 1 ? "" : "s"} past` : age === 0 ? "Today" : `In ${-age} day${age === -1 ? "" : "s"}`}</span><span className="ledger-lite__money">{formatCurrency(owed)}</span></button></li>
+              ))}
+            </ul>
+          ) : <PageNote kind="empty">Nothing owed on booked work.</PageNote>}
+        </Card>
+
+        <Card title="Revenue by service" sub="Quoted value">
+          <HBars rows={svc} />
+        </Card>
+
+        <Card title="Payment activity" sub="Newest first" wide tall>
+          {feed.length ? (
+            <ul className="activity">
+              {feed.map((a) => (
+                <li key={a.id}><button type="button" onClick={() => onOpenJob(a.job.requestId)}>
+                  <span className={`src src--${a.source}`}><Icon name={a.source === "square" ? "check" : "edit"} size={14} />{a.source === "square" ? "Square verified" : "Operator marked"}</span>
+                  <span className="activity__main"><strong>{a.job.customerName}</strong><span>{a.kind}</span></span>
+                  <span className="activity__when">{a.when && !Number.isNaN(new Date(a.when).getTime()) ? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", month: "short", day: "numeric" }).format(new Date(a.when)) : ""}</span>
+                  <span className="activity__amt">{formatCurrency(a.amount)}</span>
+                </button></li>
+              ))}
+            </ul>
+          ) : <PageNote kind="empty">No payments recorded yet.</PageNote>}
+        </Card>
+
+        <Card title="Square payout" flag="Sample">
+          <p className="bigfig">{money(s.collected * 0.97)}</p>
+          <p className="fcard__foot">Next payout, after an assumed 2.9% card fee. Arrives Friday. Real payouts will come from Square.</p>
+        </Card>
+
+        <Card title="HST to set aside" sub={`${Math.round(HST * 100)}% on booked value`}>
+          <p className="bigfig">{money(s.hst)}</p>
+          <p className="fcard__foot">Estimate only. Confirm your filing rules and whether quotes include tax.</p>
+        </Card>
+
+        <Card title="Estimated margin" flag="Demo rates">
+          <p className="bigfig">{Math.round(mg.pct * 100)}%</p>
+          <dl className="fcard__dl"><div><dt>Booked</dt><dd>{money(mg.revenue)}</dd></div><div><dt>Crew labour</dt><dd>-{money(mg.labour)}</dd></div><div><dt>Fuel</dt><dd>-{money(mg.fuel)}</dd></div><div className="is-total"><dt>Left over</dt><dd>{money(mg.profit)}</dd></div></dl>
+        </Card>
+      </div>
+    </section>
+  );
+}

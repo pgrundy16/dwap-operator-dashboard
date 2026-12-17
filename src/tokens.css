@@ -1,0 +1,86 @@
+/* Self-hosted IBM Plex (latin subset): no third-party font requests. */
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/ibm-plex-sans-latin-700-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+/* Design tokens: the one file to change to re-theme or white-label the workspace. Everything else in styles.css
+   reads these values and holds no raw colours. (The sign-in screen has its own --auth-* tokens in LoginGate.css.) */
+:root {
+  color-scheme: dark;
+  --bg: #0b0c0d;
+  --surface: #121416;
+  --surface-2: #181b1e;
+  --line: #2a2f34;
+  --line-strong: #444c54;
+  --text: #edeff1;
+  --muted: #98a1a9;
+  --gold: #f5bf1f;
+  --gold-soft: rgba(245, 191, 31, 0.1);
+  --green: #62d293;
+  --blue: #74a9ff;
+  --red: #ff8b82;
+  --red-text: #ffd2ce;
+  --faint: #8c959c;
+  --soft: #c4c9ce;
+  --gold-hover: #ffd042;
+  --gold-ink: #14110a;
+  --ink: #000;
+  --gold-ring: rgba(245, 191, 31, 0.28);
+  --green-soft: rgba(98, 210, 147, 0.1);
+  --blue-soft: rgba(116, 169, 255, 0.1);
+  --red-soft: rgba(255, 139, 130, 0.1);
+  --green-glow: rgba(98, 210, 147, 0.7);
+  --green-clear: rgba(98, 210, 147, 0);
+  --grid-line: rgba(130, 170, 200, 0.055);
+  --grid-line-strong: rgba(130, 170, 200, 0.08);
+  --scrim: rgba(5, 6, 7, 0.72);
+  --glass: rgba(32, 36, 40, 0.72);
+  --shadow: rgba(0, 0, 0, 0.35);
+  --rim: rgba(255, 255, 255, 0.07);
+  --hover-wash: rgba(255, 255, 255, 0.04);
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* Spacing scale (4px base): tight inside a group, generous between groups. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  /* Type roles. Body is 15px at the default browser size; 12px (--text-xs) is the floor for metadata and labels. */
+  --text-xs: 0.8rem;
+  --text-sm: 0.9rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.35rem;
+  /* Display sizes scale a little with the viewport; the floor is the phone size, the ceiling the desktop size. */
+  --text-2xl: clamp(1.4rem, 1.2rem + 0.8vw, 1.65rem);
+  --text-3xl: clamp(1.7rem, 1.4rem + 1.1vw, 2rem);
+  /* Tracking roles: caps labels share two steps instead of five ad-hoc values. */
+  --track-caps: 0.08em;
+  --track-caps-wide: 0.12em;
+  --track-display: -0.012em;
+  /* The dock is the one rounded exception to the square system (see DESIGN.md, rounded). */
+  --radius-dock: 22px;
+  --radius-dock-tile: 14px;
+  --radius-dock-float: 32px;
+  --radius-dock-float-tile: 15px;
+  /* Control heights: touch (phones, primary), standard, compact (dense secondary). */
+  --target-touch: 44px;
+  --target: 40px;
+  --target-compact: 32px;
+  --space-tight: 6px; /* the in-between step used inside chips and rows */
+  --underline-active: inset 0 -2px 0 var(--gold);
+  --fast: 140ms;
+  --medium: 220ms;
+  --dock-clear: 0px; /* space the bottom dock takes; only phones have one */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  font-family: var(--sans);
+  font-size: 93.75%;
+}
+
+/* Phones get a floating bottom dock, so content and the pinned action bar leave room for it. */
+@media (max-width: 1099px) { :root { --dock-clear: calc(104px + env(safe-area-inset-bottom)); } }

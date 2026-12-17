@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   completeJob,
   confirmBooking,
@@ -17,6 +16,7 @@ import {
   cancelBooking,
   correctTerminalReason,
   updateBooking,
+  resetDemo,
 } from "./lib/api";
 import { LoginGate } from "./components/LoginGate";
 import { StatCard } from "./components/StatCard";
@@ -25,11 +25,30 @@ import { JobDetail, JOB_TABS } from "./components/JobDetail";
 import { AppHeader } from "./components/AppHeader";
 import { AnimatedNumber } from "./components/AnimatedNumber";
 import { Icon } from "./components/icons";
+import { CommandPalette } from "./components/CommandPalette";
+import { Dock } from "./components/Dock";
+const PipelinePage = lazy(() => import("./components/PipelinePage").then((m) => ({ default: m.PipelinePage })));
+const WeekPage = lazy(() => import("./components/WeekPage").then((m) => ({ default: m.WeekPage })));
+const DispatchPage = lazy(() => import("./components/DispatchPage").then((m) => ({ default: m.DispatchPage })));
+const FinancesPage = lazy(() => import("./components/FinancesPage").then((m) => ({ default: m.FinancesPage })));
+import { DemoChip } from "./components/DemoChip";
+import { PageBoundary } from "./components/PageBoundary";
+import { NextUp } from "./components/NextUp";
+import { WORKSPACES } from "./components/Dock";
+import { summarise } from "./lib/finance";
+import { useDocumentTitle, useJumpShortcut } from "./lib/hooks";
 import { useSaveFeedback } from "./components/useSaveFeedback";
+import { useConfirm } from "./components/ConfirmSheet";
 import { messageFor } from "./components/CommunicationPanel";
-import { formatCurrency } from "./lib/formatters";
-import { demoJobs } from "./lib/demoJobs";
-import { calculateJobMetrics, calculateTodayMetrics } from "./lib/jobMetrics";
+import { QueueList } from "./components/QueueList";
+import { TodayStrip } from "./components/TodayStrip";
+import { buildQuoteDraft, mergeDraft } from "./lib/draft";
+import { restoreFocusAfterAction } from "./lib/focusReturn";
+import { useStableCallback } from "./lib/useStable";
+import { withTransition } from "./lib/motion";
+import { formatCurrency, formatJobTime } from "./lib/formatters";
+import { doneMessage } from "./lib/outcomes";
+import { calculateJobMetrics, calculateTodayMetrics, compareQueue, conflictMap, findConflicts, isDepositUnpaid, isScheduledToday } from "./lib/jobMetrics";
 import {
   hasCommunicationOutcome,
   hasConfirmedCalendarEvent,
@@ -42,24 +61,10 @@ import {
 
 const isDemoMode = new URLSearchParams(window.location.search).get("demo") === "1";
 
-function buildQuoteDraft(job) {
-  const quoteTotal = job?.quoteTotal ?? "";
-  const depositAmount = job?.depositAmount ?? "";
-  return {
-    quoteTotal,
-    depositAmount,
-    balanceDue: quoteTotal === "" ? "" : Math.max(Number(quoteTotal) - Number(depositAmount || 0), 0),
-    depositLink: job?.depositLink ?? "",
-    preferredDate: job?.preferredDate ?? "",
-    preferredTime: job?.preferredTime ?? "",
-    estimatedTimeHours: job?.estimatedTimeHours ?? "",
-    operatorNotes: job?.operatorNotes ?? "",
-    actualDurationHours: job?.actualDurationHours ?? "",
-    balanceCollected: job?.balanceCollected === true,
-  };
-}
+const BASE_TITLE = "Operator Dashboard";
 
 export default function App() {
+  const confirm = useConfirm();
   const [isUnlocked, setIsUnlocked] = useState(isDemoMode);
   const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
   const [isCheckingSession, setIsCheckingSession] = useState(!isDemoMode);
@@ -74,15 +79,33 @@ export default function App() {
   const [malformedCount, setMalformedCount] = useState(0);
   const [identityIssueCount, setIdentityIssueCount] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
-  const [statusFilter, setStatusFilter] = useState("active");
+  // What just happened, in the product's own terms, with the next step when there is one. Fades after a while.
+  const [outcome, setOutcome] = useState("");
+  const [statusFilter, setStatusFilterRaw] = useState("active");
+  const [quickFilter, setQuickFilter] = useState("");
+  // Phones show the queue or one booking, not both stacked.
+  const [mobileView, setMobileView] = useState("list");
+  const setStatusFilter = (value) => { setQuickFilter(""); setStatusFilterRaw(value); };
   // View-only state. It never feeds a request.
   const [activeTab, setActiveTab] = useState("overview");
   const [isFocused, setIsFocused] = useState(false);
   const [search, setSearch] = useState("");
   const [shortcutsOn, setShortcutsOn] = useState(true);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const searchRef = useRef(null);
 
+  useEffect(() => {
+    if (!outcome) return undefined;
+    const timer = window.setTimeout(() => setOutcome(""), 12000);
+    return () => window.clearTimeout(timer);
+  }, [outcome]);
+
+  // The browser tab says how many new requests still need a quote, so the count is visible from another tab.
+  const newRequestCount = useMemo(() => jobs.filter((job) => job.status === "NEW").length, [jobs]);
+  useDocumentTitle(BASE_TITLE, newRequestCount);
+
   const lockDashboard = useCallback((message = "") => {
+    setOutcome("");
     setIsUnlocked(false);
     setSessionExpiresAt(null);
     setJobs([]);
@@ -148,7 +171,7 @@ export default function App() {
       setIsLoading(true);
       setDataError("");
       try {
-        const result = isDemoMode ? { jobs: demoJobs, rejectedCount: 0, identityIssueCount: 0 } : await fetchJobs();
+        const result = await fetchJobs();
         if (!isMounted) return;
         setJobs(result.jobs);
         setMalformedCount(result.rejectedCount);
@@ -174,15 +197,30 @@ export default function App() {
     };
   }, [isUnlocked, lockDashboard, reloadKey]);
 
-  const filteredJobs = useMemo(() => jobs.filter(job => statusFilter === "all" ||
-    (statusFilter === "closed" ? ["LOST", "CANCELLED", "DONE"].includes(job.status) : !["LOST", "CANCELLED", "DONE"].includes(job.status))), [jobs, statusFilter]);
+  const conflicts = useMemo(() => conflictMap(jobs), [jobs]);
+  const filteredJobs = useMemo(() => {
+    const quick = {
+      new: (job) => job.status === "NEW", awaiting: (job) => job.status === "DEPOSIT_SENT", deposit: isDepositUnpaid,
+      today: (job) => isScheduledToday(job), conflict: (job) => conflicts.has(job.requestId),
+    }[quickFilter];
+    const matches = quick || ((job) => statusFilter === "all" ||
+      (statusFilter === "closed" ? ["LOST", "CANCELLED", "DONE"].includes(job.status) : !["LOST", "CANCELLED", "DONE"].includes(job.status)));
+    return jobs.filter(matches).sort(compareQueue);
+  }, [jobs, statusFilter, quickFilter, conflicts]);
   const selectedJob = useMemo(
     () => selectBooking(filteredJobs, selectedRequestId),
     [filteredJobs, selectedRequestId],
   );
 
+  // A refreshed copy of the same booking is merged into the draft, never swapped in over it, so a failed save or a
+  // background reload cannot discard what the operator typed. A different booking starts from its saved values.
+  const draftBaseline = useRef({ requestId: "", draft: buildQuoteDraft(null) });
   useEffect(() => {
-    setQuoteDraft(buildQuoteDraft(selectedJob));
+    const next = buildQuoteDraft(selectedJob);
+    const previous = draftBaseline.current;
+    const requestId = selectedJob?.requestId || "";
+    draftBaseline.current = { requestId, draft: next };
+    setQuoteDraft((current) => (requestId && previous.requestId === requestId ? mergeDraft(previous.draft, next, current) : next));
   }, [selectedJob]);
 
   // Keep the selection across reloads within this tab and session only.
@@ -195,8 +233,12 @@ export default function App() {
   }, [isCheckingSession, isUnlocked, selectedJob, sessionExpiresAt, statusFilter]);
 
   const stats = useMemo(() => calculateJobMetrics(jobs), [jobs]);
+  const toggleQuick = (name) => setQuickFilter((current) => (current === name ? "" : name));
+  const QUICK_FILTERS = [["new", "New requests"], ["awaiting", "Awaiting deposit"], ["deposit", "Deposit not paid"], ["today", "Jobs today"], ["conflict", "Conflicts"]];
+  const quickLabel = Object.fromEntries(QUICK_FILTERS)[quickFilter];
 
-  const todayStats = calculateTodayMetrics(jobs);
+  const todayJobs = useMemo(() => jobs.filter((job) => isScheduledToday(job)), [jobs]);
+  const todayStats = useMemo(() => calculateTodayMetrics(jobs), [jobs]);
 
   async function handleUnlock(input) {
     setLoginError("");
@@ -253,29 +295,29 @@ export default function App() {
   }
 
   async function handleSave(confirmSave = true) {
-    if (isDemoMode || !selectedJob) return;
+    if (!selectedJob) return;
     const quoteTotal = quoteDraft.quoteTotal === "" ? null : Number(quoteDraft.quoteTotal);
     const depositAmount = quoteDraft.depositAmount === "" ? null : Number(quoteDraft.depositAmount);
     const actualDurationHours = quoteDraft.actualDurationHours === "" ? null : Number(quoteDraft.actualDurationHours);
     const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
     if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
-      setActionError("Estimated duration must be greater than zero and no more than 24 hours."); return;
+      setActionError("Estimated hours must be more than 0 and no more than 24."); return;
     }
-    if (actualDurationHours !== null && actualDurationHours <= 0) { setActionError("Actual duration must be greater than zero."); return; }
+    if (actualDurationHours !== null && actualDurationHours <= 0) { setActionError("Enter the actual hours worked (more than 0)."); return; }
     if ([quoteTotal, depositAmount, actualDurationHours].some((value) => value !== null && (!Number.isFinite(value) || value < 0))) {
-      setActionError("Amounts and duration must be valid nonnegative numbers."); return;
+      setActionError("Enter amounts and hours as numbers, 0 or more."); return;
     }
     if (quoteTotal !== null && quoteTotal > 100_000_000 || depositAmount !== null && depositAmount > 100_000_000 || actualDurationHours !== null && actualDurationHours > 1000) {
-      setActionError("Amounts or duration exceed the allowed limit."); return;
+      setActionError("An amount or the hours is too large. Check for an extra digit."); return;
     }
     if (!quoteDraft.preferredDate || !quoteDraft.preferredTime || !/^\d{4}-\d{2}-\d{2}$/.test(quoteDraft.preferredDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(quoteDraft.preferredTime)) {
-      setActionError("Enter a valid proposed date and time."); return;
+      setActionError("Choose a date and time for the booking."); return;
     }
     if (quoteTotal === null && depositAmount !== null) {
-      setActionError("A quote is required before recording a deposit."); return;
+      setActionError("Record the quote first, then the deposit."); return;
     }
     if (quoteTotal !== null && depositAmount !== null && depositAmount > quoteTotal) {
-      setActionError("Deposit cannot exceed the quote."); return;
+      setActionError("The deposit can't be more than the quote."); return;
     }
     const payload = {
       jobId: selectedJob.jobId, requestId: selectedJob.requestId,
@@ -285,8 +327,13 @@ export default function App() {
       operatorNotes: quoteDraft.operatorNotes,
       balanceCollected: quoteDraft.balanceCollected,
     };
-    if (confirmSave && !window.confirm("Save these booking changes? This updates the operator record" +
-      (selectedJob.status === "CONFIRMED" ? " and reschedules its calendar event." : "."))) return;
+    if (confirmSave && !await confirm({
+      title: "Save booking changes",
+      details: [["Request ID", selectedJob.requestId]],
+      will: ["Update the operator record with the values shown", ...(selectedJob.status === "CONFIRMED" ? ["Reschedule its calendar event"] : [])],
+      willNot: ["Message the customer"],
+      confirmLabel: "Save changes",
+    })) return;
     if (confirmSave) setIsSaving(true);
     setActionError("");
     const expected = {
@@ -312,35 +359,42 @@ export default function App() {
   }
 
   async function handleSendDeposit() {
-    if (isDemoMode || !selectedJob) return;
+    if (!selectedJob) return;
     if (quoteDraft.quoteTotal === "" || quoteDraft.depositAmount === "") {
-      setActionError("Enter both a quote total and deposit amount before recording the deposit."); return;
+      setActionError("Enter both the quote total and the deposit amount (0 if none)."); return;
     }
     const quoteTotal = Number(quoteDraft.quoteTotal);
     const depositAmount = Number(quoteDraft.depositAmount);
     if (![quoteTotal, depositAmount].every((value) => Number.isFinite(value) && value >= 0 && value <= 100_000_000)) {
-      setActionError("Quote and deposit must be valid nonnegative amounts."); return;
+      setActionError("Enter the quote and deposit as dollar amounts, 0 or more."); return;
     }
     if (depositAmount > quoteTotal) {
-      setActionError("Deposit cannot exceed the quote."); return;
+      setActionError("The deposit can't be more than the quote."); return;
     }
     if (quoteDraft.depositLink.trim()) {
       try {
         const link = new URL(quoteDraft.depositLink.trim());
         if (link.protocol !== "https:" || link.username || link.password) throw new Error("Invalid link");
       } catch {
-        setActionError("Enter a valid HTTPS payment link, including https://."); return;
+        setActionError("Paste a payment link that starts with https://."); return;
       }
     }
     const balanceDue =
       Math.max(quoteTotal - depositAmount, 0);
     const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
     if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
-      setActionError("Estimated duration must be greater than zero and no more than 24 hours."); return;
+      setActionError("Estimated hours must be more than 0 and no more than 24."); return;
     }
 
-    if (selectedJob.status !== "NEW") return setActionError("Quote recording requires a new request.");
-    if (!window.confirm("Record the quote and deposit as manually sent? This does not send a customer message.")) return;
+    if (selectedJob.status !== "NEW") return setActionError("A quote can only be recorded while the booking is a new request.");
+    if (!await confirm({
+      title: "Record quote and deposit",
+      question: "Record these as manually sent?",
+      details: [["Quote", formatCurrency(Number(quoteDraft.quoteTotal))], ["Deposit", formatCurrency(Number(quoteDraft.depositAmount))]],
+      will: ["Save the schedule and notes shown", "Set the status to Quote recorded"],
+      willNot: ["Send anything to the customer", "Create a Square invoice or charge a card"],
+      confirmLabel: "Record quote and deposit",
+    })) return;
     setIsSaving(true);
     setActionError("");
     let scheduleAndNotesSaved = false;
@@ -366,6 +420,7 @@ export default function App() {
         quoteTotal, depositAmount, balanceDue,
         depositLink: quoteDraft.depositLink.trim(),
       });
+      setOutcome(`Quote recorded for ${selectedJob.customerName}. Share it with them yourself, then confirm once they accept.`);
     } catch (error) {
       try {
         await reloadAndVerifyJob(selectedJob.requestId, {
@@ -373,6 +428,7 @@ export default function App() {
           depositLink: quoteDraft.depositLink.trim(),
         });
         setActionError("");
+        setOutcome(`Quote recorded for ${selectedJob.customerName}. Share it with them yourself, then confirm once they accept.`);
         return;
       } catch { /* Keep the failure unless readback proves the requested transition persisted. */ }
       const message = quoteRequestCompleted
@@ -388,10 +444,10 @@ export default function App() {
   }
 
   async function handleVerifyDeposit(paymentId) {
-    if (isDemoMode || !selectedJob || isSaving) return;
+    if (!selectedJob || isSaving) return;
     const savedDraft = buildQuoteDraft(selectedJob);
     if (Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]))) {
-      setActionError("Save booking edits before checking the Square deposit.");
+      setActionError("Save your booking edits first, then check the Square deposit.");
       return;
     }
     setIsSaving(true);
@@ -411,14 +467,26 @@ export default function App() {
   }
 
   async function handleBillingAction(action, invoiceId) {
-    if (isDemoMode || !selectedJob || isSaving) return;
+    if (!selectedJob || isSaving) return;
     const savedDraft = buildQuoteDraft(selectedJob);
     if (Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]))) {
-      setActionError("Save booking edits before using Square billing.");
+      setActionError("Save your booking edits first, then use Square billing.");
       return;
     }
-    if (action === "createBilling" && !window.confirm(`Create or resume one Square Sandbox invoice for Request ID ${selectedJob.requestId}? Quote ${formatCurrency(selectedJob.quoteTotal)}, deposit ${formatCurrency(selectedJob.depositAmount)}, balance ${formatCurrency(selectedJob.quoteTotal - selectedJob.depositAmount)}. This publishes a manually shared payment link; it sends no customer message or automatic charge.`)) return;
-    if (action === "linkBilling" && !window.confirm("Associate this existing Sandbox invoice after checking its order Request ID and saved amounts? This preserves its current Square state and does not send or publish it.")) return;
+    if (action === "createBilling" && !await confirm({
+      title: "Create Square Sandbox invoice",
+      details: [["Request ID", selectedJob.requestId], ["Quote", formatCurrency(selectedJob.quoteTotal)], ["Deposit", formatCurrency(selectedJob.depositAmount)], ["Balance", formatCurrency(selectedJob.quoteTotal - selectedJob.depositAmount)]],
+      will: ["Create or resume one invoice for this Request ID", "Publish a payment link you share yourself"],
+      willNot: ["Email or text the customer", "Charge a card automatically"],
+      confirmLabel: "Create invoice",
+    })) return;
+    if (action === "linkBilling" && !await confirm({
+      title: "Associate existing invoice",
+      details: [["Request ID", selectedJob.requestId]],
+      will: ["Check the invoice's order Request ID and the saved amounts", "Keep the invoice's current Square state"],
+      willNot: ["Send or publish the invoice"],
+      confirmLabel: "Associate invoice",
+    })) return;
     setIsSaving(true); setActionError("");
     try {
       const actions = { createBilling, linkBilling, reconcileBilling };
@@ -441,7 +509,7 @@ export default function App() {
   }
 
   async function handleCommunicationAction(payload) {
-    if (isDemoMode || !selectedJob || isSaving) return null;
+    if (!selectedJob || isSaving) return null;
     setIsSaving(true); setActionError("");
     try {
       const requestId = selectedJob.requestId;
@@ -476,10 +544,10 @@ export default function App() {
   }
 
   async function handleTerminalAction(action, reasonCode, reasonNote) {
-    if (isDemoMode || !selectedJob || isSaving) return null;
+    if (!selectedJob || isSaving) return null;
     const savedDraft = buildQuoteDraft(selectedJob);
     if (!selectedJob.terminalState?.pending && Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]))) {
-      setActionError("Save or discard booking edits before closing this booking."); return null;
+      setActionError("Save or discard your booking edits, then close this booking."); return null;
     }
     setIsSaving(true); setActionError("");
     try {
@@ -503,8 +571,17 @@ export default function App() {
   }
 
   async function handleConfirm() {
-    if (isDemoMode || selectedJob.status !== "DEPOSIT_SENT") return;
-    if (!window.confirm("Have you manually verified customer acceptance, payment, and schedule? Confirm booking and create a calendar event?")) return;
+    if (selectedJob.status !== "DEPOSIT_SENT") return;
+    const clashes = findConflicts({ ...selectedJob, preferredDate: quoteDraft.preferredDate, preferredTime: quoteDraft.preferredTime, estimatedTimeHours: quoteDraft.estimatedTimeHours }, jobs).filter((item) => item.level === "hard");
+    const scheduleCheck = clashes.length ? `Overlaps ${clashes.map((item) => `${item.job.customerName} (${item.label})`).join(", ")}` : "No overlap with a confirmed booking";
+    if (!await confirm({
+      title: "Confirm booking",
+      question: "Have you manually verified customer acceptance, payment and schedule?",
+      details: [["Request ID", selectedJob.requestId], ["When", formatJobTime(quoteDraft.preferredDate, quoteDraft.preferredTime)], ["Schedule check", scheduleCheck]],
+      will: ["Set the status to Confirmed", "Create the Jobs calendar event and remove the lead event"],
+      willNot: ["Verify payment with Square for you", "Message the customer"],
+      confirmLabel: "Confirm booking",
+    })) return;
     setIsSaving(true);
     setActionError("");
     try {
@@ -516,11 +593,13 @@ export default function App() {
       await reloadAndVerifyJob(selectedJob.requestId, {
         status: "CONFIRMED", calendarEventId: updatedJob.calendarEventId,
       });
+      setOutcome(`${selectedJob.customerName} is confirmed${updatedJob.calendarEventId ? " and linked to the Jobs calendar" : ""}.`);
     } catch (error) {
       try {
         const persisted = await reloadJob(selectedJob.requestId);
         if (hasConfirmedCalendarEvent(persisted)) {
           setActionError("");
+          setOutcome(`${selectedJob.customerName} is confirmed and linked to the Jobs calendar.`);
           return;
         }
       } catch { /* Keep the original action failure if readback is unavailable. */ }
@@ -532,9 +611,16 @@ export default function App() {
   }
 
   async function handleComplete() {
-    if (isDemoMode || selectedJob.status !== "CONFIRMED") return;
-    if (!quoteDraft.actualDurationHours || Number(quoteDraft.actualDurationHours) <= 0) return setActionError("Enter a positive actual duration before completing.");
-    if (!window.confirm("Mark this job complete? Verify job completion and outstanding payment separately.")) return;
+    if (selectedJob.status !== "CONFIRMED") return;
+    if (!quoteDraft.actualDurationHours || Number(quoteDraft.actualDurationHours) <= 0) return setActionError("Enter the actual hours worked (more than 0) before completing.");
+    if (!await confirm({
+      title: "Mark job done",
+      question: "Verify job completion and outstanding payment separately.",
+      details: [["Request ID", selectedJob.requestId], ["Actual duration", `${quoteDraft.actualDurationHours} h`]],
+      will: ["Set the status to Done", "Update the calendar event's title and colour"],
+      willNot: ["Reconcile or collect payment", "Message the customer"],
+      confirmLabel: "Mark done",
+    })) return;
     setIsSaving(true);
     setActionError("");
     try {
@@ -545,9 +631,10 @@ export default function App() {
         requestId: selectedJob.requestId,
         actualDurationHours: saved.actualDurationHours,
       });
-      await reloadAndVerifyJob(selectedJob.requestId, {
+      const finished = await reloadAndVerifyJob(selectedJob.requestId, {
         status: "DONE", actualDurationHours: updatedJob.actualDurationHours,
       });
+      setOutcome(doneMessage(finished));
     } catch (error) {
       try {
         const persisted = await reloadAndVerifyJob(selectedJob.requestId, {
@@ -555,6 +642,7 @@ export default function App() {
         });
         if (persisted.status === "DONE") {
           setActionError("");
+          setOutcome(doneMessage(persisted));
           return;
         }
       } catch { /* Keep the original action failure if readback does not prove completion. */ }
@@ -580,18 +668,32 @@ export default function App() {
   }, [quoteDraft, selectedJob]);
 
   const toggleFocus = useCallback(() => {
-    const apply = () => setIsFocused((focused) => !focused);
-    if (!document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) apply();
-    else document.startViewTransition(() => flushSync(apply));
+    withTransition(() => setIsFocused((focused) => !focused));
   }, []);
 
-  function selectJob(requestId) {
-    setSelectedRequestId(requestId);
-    // On narrow screens the detail sits below the queue, so bring it into view.
-    if (window.matchMedia("(max-width: 860px)").matches) {
-      window.requestAnimationFrame(() => document.querySelector(".detail-panel")?.scrollIntoView({ block: "start" }));
-    }
+  // A finished job is not in the Active list, so widen the list before selecting it.
+  function selectFromStrip(job) {
+    if (!filteredJobs.some((item) => item.requestId === job.requestId)) setStatusFilter("all");
+    selectJob(job.requestId);
   }
+
+  function handleDemoReset() {
+    resetDemo();
+    setActionError("");
+    setStatusFilter("active");
+    setQuickFilter("");
+    setSelectedRequestId("");
+    setReloadKey((key) => key + 1);
+  }
+
+  const selectJob = useCallback((requestId) => {
+    withTransition(() => setSelectedRequestId(requestId));
+    // On phones the booking replaces the queue; the back control returns to it.
+    if (window.matchMedia("(max-width: 720px)").matches) {
+      setMobileView("detail");
+      window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+    }
+  }, []);
 
   // Shortcuts only navigate. Nothing that writes is bound to a key.
   useEffect(() => {
@@ -602,22 +704,95 @@ export default function App() {
         if (isFocused) toggleFocus();
         return;
       }
-      if (!shortcutsOn || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (!shortcutsOn || document.querySelector("dialog[open]") || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
       const key = event.key.toLowerCase();
       if (key === "r" && !isLoading && !isSaving) setReloadKey((value) => value + 1);
       else if (key === "f" && selectedJob) toggleFocus();
       else if (key === "/" && !isFocused) searchRef.current?.focus();
-      else if (/^[1-6]$/.test(key)) setActiveTab(JOB_TABS[Number(key) - 1][0]);
+      else if (/^[1-9]$/.test(key) && Number(key) <= JOB_TABS.length) setActiveTab(JOB_TABS[Number(key) - 1][0]);
       else if ((key === "j" || key === "k") && visibleJobs.length && !isDraftDirty && !isSaving) {
         const index = visibleJobs.findIndex((job) => job.requestId === selectedJob?.requestId);
         const next = visibleJobs[Math.min(Math.max(index + (key === "j" ? 1 : -1), 0), visibleJobs.length - 1)];
-        setSelectedRequestId(next.requestId);
+        withTransition(() => setSelectedRequestId(next.requestId));
       } else return;
       event.preventDefault();
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, isDraftDirty, selectedJob, visibleJobs, toggleFocus]);
+
+  // Ctrl/Cmd+K toggles the jump palette once the dashboard is unlocked.
+  useJumpShortcut(isUnlocked, useCallback(() => setPaletteOpen((value) => !value), []));
+
+  // Actions the palette offers beyond jumping. They navigate or reload; none of them writes a record.
+  const paletteCommands = useMemo(() => [
+    { id: "refresh", label: "Refresh jobs", hint: "R", run: () => setReloadKey((key) => key + 1) },
+    ...(selectedJob ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
+    { id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) },
+  ], [selectedJob, isFocused, toggleFocus]);
+
+  const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: "smooth" }), []);
+  // Workspaces: the dock switches the whole page. ?view= lets a link open one directly.
+  const [view, setViewRaw] = useState(() => { const v = new URLSearchParams(window.location.search).get("view"); return ["week", "dispatch", "operations", "pipeline", "finances"].includes(v) ? v : "operations"; });
+  const viewRef = useRef(view);
+  useEffect(() => { viewRef.current = view; }, [view]);
+  const setView = useCallback((next) => {
+    // Overdrive: moving between workspaces slides in the direction of the dock order (a view transition, off under reduced motion).
+    const order = ["week", "dispatch", "operations", "pipeline", "finances"];
+    document.documentElement.dataset.nav = order.indexOf(next) >= order.indexOf(viewRef.current) ? "forward" : "back";
+    withTransition(() => {
+      if (viewRef.current === next && next === "operations") window.scrollTo({ top: 0, behavior: "smooth" });
+      else window.scrollTo({ top: 0 });
+      setViewRaw(next);
+      setIsFocused(false);
+      setMobileView("list");
+    });
+  }, []);
+  // "g" then a letter jumps between workspaces, like the other shortcuts it only navigates.
+  useEffect(() => {
+    if (!isUnlocked || !shortcutsOn) return undefined;
+    let armed = false; let timer = 0;
+    const map = { w: "week", d: "dispatch", o: "operations", p: "pipeline", f: "finances" };
+    function onKey(event) {
+      if (event.metaKey || event.ctrlKey || event.altKey || document.querySelector("dialog[open]") || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+      const key = event.key.toLowerCase();
+      if (armed && map[key]) { event.preventDefault(); armed = false; window.clearTimeout(timer); setView(map[key]); return; }
+      armed = key === "g";
+      window.clearTimeout(timer);
+      if (armed) timer = window.setTimeout(() => { armed = false; }, 1200);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onKey); window.clearTimeout(timer); };
+  }, [isUnlocked, shortcutsOn, setView]);
+  // Opens a booking in the Operations workspace from any other page.
+  const openInOperations = useCallback((requestId) => {
+    setStatusFilterRaw("all"); setQuickFilter("");
+    setSelectedRequestId(requestId); setViewRaw("operations");
+    if (window.matchMedia("(max-width: 720px)").matches) setMobileView("detail");
+    window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+  }, []);
+
+  // Stable identities keep the memoised booking panels from re-rendering on every keystroke.
+  const stable = {
+    onQuoteChange: useStableCallback(handleQuoteChange),
+    onSendDeposit: useStableCallback(handleSendDeposit),
+    onVerifyDeposit: useStableCallback(handleVerifyDeposit),
+    onBillingAction: useStableCallback(handleBillingAction),
+    onCommunicationAction: useStableCallback(handleCommunicationAction),
+    onTerminalAction: useStableCallback(handleTerminalAction),
+    onSave: useStableCallback(handleSave),
+    onConfirm: useStableCallback(handleConfirm),
+    onComplete: useStableCallback(handleComplete),
+  };
+
+  // When an action settles, return focus to where the operator was working instead of the page body.
+  const wasSaving = useRef(false);
+  useEffect(() => {
+    if (wasSaving.current && !isSaving) restoreFocusAfterAction();
+    wasSaving.current = isSaving;
+  }, [isSaving]);
+
+  const owed = useMemo(() => summarise(jobs).outstanding, [jobs]);
 
   if (isCheckingSession) {
     return <LoginGate isCheckingSession />;
@@ -633,15 +808,57 @@ export default function App() {
       ? "Saving live job updates..."
       : dataError
         ? "Unable to load jobs"
-        : isDemoMode ? "Demo data" : "Jobs loaded";
+        : "Jobs loaded";
   const monthName = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", month: "long" }).format(new Date());
   const showDetail = Boolean(selectedJob) && !isLoading && !dataError;
   const focused = isFocused && showDetail;
   const saveState = feedback.requestId === selectedJob?.requestId ? feedback.state : "idle";
 
+  const query = search.trim();
+  const hiddenBySearch = view === "operations" && Boolean(query) && Boolean(selectedJob) && !visibleJobs.some((job) => job.requestId === selectedJob.requestId);
+  const detailEl = hiddenBySearch ? (
+    <section className="detail-panel detail-panel--hidden" aria-label="Selected booking">
+      <p role="status"><strong>{visibleJobs.length ? "Pick a booking from the list." : "No booking matches your search."}</strong> The booking you had open is hidden by the search for "{query}", so its actions are not shown.</p>
+      <button type="button" className="button button--secondary" onClick={() => setSearch("")}>Clear search</button>
+    </section>
+  ) : showDetail ? (
+          <JobDetail
+            key={selectedJob.requestId}
+            onBack={() => { setMobileView("list"); window.requestAnimationFrame(() => window.scrollTo({ top: 0 })); }}
+            job={selectedJob}
+            jobs={jobs}
+            onOpenJob={selectJob}
+            quoteDraft={quoteDraft}
+            onQuoteChange={stable.onQuoteChange}
+            onSendDeposit={stable.onSendDeposit}
+            onVerifyDeposit={stable.onVerifyDeposit}
+            onBillingAction={stable.onBillingAction}
+            onCommunicationAction={stable.onCommunicationAction}
+            onTerminalAction={stable.onTerminalAction}
+            onSave={stable.onSave}
+            onConfirm={stable.onConfirm}
+            onComplete={stable.onComplete}
+            isSaving={isSaving}
+            isReadOnly={identityIssueCount > 0}
+            tab={activeTab}
+            onTabChange={setActiveTab}
+            isFocused={focused}
+            onToggleFocus={toggleFocus}
+            saveState={saveState}
+            shortcutsOn={shortcutsOn}
+            actionError={actionError}
+          />
+  ) : null;
+
   return (
-    <main className={`app-shell${focused ? " is-focused" : ""}`}>
+    <main data-view={view} className={`app-shell${focused ? " is-focused" : ""}${view !== "operations" ? " app-shell--page" : ""}${mobileView === "detail" ? " app-shell--detail" : ""}`}>
+      <a className="skip-link" href="#page-start" onClick={(e) => { e.preventDefault(); document.getElementById("page-start")?.focus(); }}>Skip to content</a>
       <AppHeader
+        dock={<Dock variant="header" current={view} onSelect={setView} shortcutsOn={shortcutsOn} />}
+        title={WORKSPACES.find((w) => w.id === view)?.name}
+        demo={<DemoChip view={view} isDemo={isDemoMode} onReset={isDemoMode ? handleDemoReset : null} />}
+        owed={owed}
+        onOpenFinances={() => setView("finances")}
         status={status}
         hasError={Boolean(dataError)}
         isBusy={isLoading || isSaving}
@@ -653,44 +870,55 @@ export default function App() {
         onSignOut={isDemoMode ? null : handleLogout}
         shortcutsOn={shortcutsOn}
         onToggleShortcuts={() => setShortcutsOn((on) => !on)}
+        onOpenPalette={() => setPaletteOpen(true)}
       />
+      <span id="page-start" tabIndex={-1} />
+      {view === "pipeline" || view === "finances" ? null : <NextUp jobs={jobs} onOpen={openInOperations} skipToday={view === "operations"} />}
       <div className={`scan${isLoading || isSaving ? " scan--on" : ""}`} aria-hidden="true" />
 
+      <CommandPalette open={paletteOpen} jobs={jobs} commands={paletteCommands} onClose={() => setPaletteOpen(false)} onSelectJob={selectJob} onTab={setActiveTab} />
       <div className="dashboard-notices">
-        {isDemoMode ? <p role="status">Demonstration mode: synthetic records only. Remove ?demo=1 for live data.</p> : null}
-        {dataError ? <p role="alert">Could not load jobs: {dataError}</p> : null}
         {malformedCount ? <p role="alert">Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
         {identityIssueCount ? <p role="alert">Skipped {identityIssueCount} Sheet row{identityIssueCount === 1 ? "" : "s"} with missing or unmatched Request IDs. Saved job details may be incomplete. Restore the original Request IDs in the workbook, then refresh to enable changes.</p> : null}
         {actionError ? <p role="alert">Could not save job: {actionError}</p> : null}
-        {feedback.state === "success" && saveState === "idle" ? <p className="notice--verified" role="status">Saved and verified for {feedback.name}.</p> : null}
+        {outcome ? <p className="notice--verified" role="status"><span className="notice__text"><Icon name="check" size={16} />{outcome}</span> <button type="button" className="button button--ghost" onClick={() => setOutcome("")}>Dismiss</button></p>
+          : feedback.state === "success" && saveState === "idle" ? <p className="notice--verified" role="status">Saved and verified for {feedback.name}.</p> : null}
       </div>
 
-      <section className="overview" aria-label="Today">
+      <section className="overview" aria-label="Today" data-mobile={mobileView} hidden={view !== "operations"}>
         <div className="stats-grid">
-          <StatCard label="Jobs today" value={<AnimatedNumber value={todayStats.jobsToday} />} helper="Confirmed or done today" />
-          <StatCard label="New requests" value={<AnimatedNumber value={stats.pending} />} helper="Needs quote and deposit" accent={stats.pending ? "gold" : ""} />
-          <StatCard label="Deposit not paid" value={<AnimatedNumber value={todayStats.depositUnpaid} />} helper="Deposit not yet verified or marked" accent={todayStats.depositUnpaid ? "gold" : ""} />
-          <StatCard label="To collect today" value={<AnimatedNumber value={todayStats.collectToday} format={formatCurrency} />} helper="Balance on today's jobs" />
+          <StatCard label="Jobs today" value={<AnimatedNumber value={todayStats.jobsToday} />} helper="Confirmed or done today" pressed={quickFilter === "today"} onToggle={() => toggleQuick("today")} />
+          <StatCard label="New requests" value={<AnimatedNumber value={stats.pending} />} helper="Needs quote and deposit" accent={stats.pending ? "gold" : ""} pressed={quickFilter === "new"} onToggle={() => toggleQuick("new")} />
+          <StatCard label="Deposit not paid" value={<AnimatedNumber value={todayStats.depositUnpaid} />} helper="Deposit not yet verified or marked" accent={todayStats.depositUnpaid ? "gold" : ""} pressed={quickFilter === "deposit"} onToggle={() => toggleQuick("deposit")} />
+          <StatCard label="To collect today" value={<AnimatedNumber value={todayStats.collectToday} format={formatCurrency} />} helper="Balance on today's jobs" pressed={quickFilter === "today"} onToggle={() => toggleQuick("today")} />
         </div>
+        <TodayStrip jobs={todayJobs} selectedRequestId={selectedJob?.requestId} onSelect={selectFromStrip} conflicts={conflicts} />
         <details className="workflow">
-          <summary>Current workflow</summary>
-          <div>
-            <h2>Current workflow</h2>
-            <p>Review booking requests, record quote details, and track job status.</p>
-            <p>Review the request and availability, then save the quote and deposit details. Square Sandbox billing can create an invoice and reconcile deposit and balance payments. Confirm a job only after checking the client and payment.</p>
-            <p>Confirming records the status and creates a Jobs calendar event. Completing records the job as done. Preview and approve customer messages here, then send them manually from email or Quo and record the result.</p>
-          </div>
+          <summary>How this works</summary>
+          <ul>
+            <li>Record the quote and deposit you prepared outside the dashboard, then confirm once you have checked acceptance, payment and schedule.</li>
+            <li>Confirming records the status and creates a Jobs calendar event. Completing marks the job done.</li>
+            <li>Customer messages are approved here and sent by you from email or Quo; record the result afterwards.</li>
+          </ul>
         </details>
       </section>
 
-      <section className="dashboard-grid">
+      <PageBoundary resetKey={view}>
+      <Suspense fallback={<p className="page-loading" role="status">Loading…</p>}>
+      {view === "week" ? <WeekPage jobs={jobs} onOpenJob={openInOperations} isLoading={isLoading} /> : null}
+      {view === "dispatch" ? <DispatchPage jobs={jobs} onOpenJob={openInOperations} isLoading={isLoading} /> : null}
+      {view === "finances" ? <FinancesPage jobs={jobs} onOpenJob={openInOperations} isLoading={isLoading} isDemo={isDemoMode} /> : null}
+      {view === "pipeline" ? <PipelinePage jobs={jobs} selectedRequestId={selectedJob?.requestId} onSelect={(id) => { setStatusFilterRaw("all"); setQuickFilter(""); setSelectedRequestId(id); }} detail={detailEl} onOpenJob={openInOperations} isLoading={isLoading} dataError={dataError} /> : null}
+      </Suspense>
+      </PageBoundary>
+
+      <section className="dashboard-grid" data-mobile={mobileView} hidden={view !== "operations"}>
         <aside className="list-panel">
           <div className="panel-heading">
             <div>
-              <p className="eyebrow">Job pipeline</p>
               <h2>Bookings</h2>
             </div>
-            <span>{visibleJobs.length} records</span>
+            <span>{visibleJobs.length} {visibleJobs.length === 1 ? "booking" : "bookings"}</span>
           </div>
 
           <label className="search" data-key={shortcutsOn ? "/" : undefined}>
@@ -701,52 +929,33 @@ export default function App() {
           </label>
 
           <div className="job-filters" role="group" aria-label="Filter bookings">
-            {[ ["active", "Active"], ["closed", "Closed"], ["all", "All"] ].map(([value, label]) => <button type="button" key={value} aria-pressed={statusFilter === value} onClick={() => setStatusFilter(value)}>{label}</button>)}
+            {[ ["active", "Active"], ["closed", "Closed"], ["all", "All"] ].map(([value, label]) => <button type="button" key={value} aria-pressed={!quickFilter && statusFilter === value} onClick={() => setStatusFilter(value)}>{label}</button>)}
+            <label className="job-filters__more" data-active={quickFilter || undefined}>
+              <span className="visually-hidden">Filter bookings by</span>
+              <select value={quickFilter} onChange={(event) => setQuickFilter(event.target.value)} aria-label="Filter bookings by">
+                <option value="">Filter</option>
+                {QUICK_FILTERS.map(([value, label]) => <option key={value} value={value}>{label}{value === "conflict" && conflicts.size ? ` (${conflicts.size})` : ""}</option>)}
+              </select>
+            </label>
           </div>
+          {quickFilter ? <p className="quick-filter" role="status">Showing: {quickLabel} <button type="button" className="button button--ghost" onClick={() => setQuickFilter("")}>Clear</button></p> : null}
 
-          <div className="job-list" data-key={shortcutsOn ? "J / K" : undefined}>
-            {isLoading ? <p role="status">Loading jobs…</p> : null}
-            {!isLoading && dataError ? <div role="alert"><p>Jobs could not be loaded.</p><button type="button" className="button button--secondary" onClick={() => setReloadKey((key) => key + 1)}>Retry</button></div> : null}
+          <div className="job-list" data-key={shortcutsOn ? "J / K" : undefined} aria-busy={isLoading || undefined}>
+            {isLoading ? <><p role="status">Loading jobs…</p>{[0, 1, 2].map((n) => <div key={n} className="job-card job-card--skeleton" aria-hidden="true"><i /><i /><i /></div>)}</> : null}
+            {!isLoading && dataError ? <div role="alert"><p>Jobs could not be loaded: {dataError}</p><button type="button" className="button button--secondary" onClick={() => setReloadKey((key) => key + 1)}>Retry</button></div> : null}
             {!isLoading && !dataError && filteredJobs.length === 0 ? (
-              <p role="status">{jobs.length ? "No bookings match this filter." : "No jobs found. New booking requests will appear here when received."}</p>
+              <p role="status">{jobs.length ? "No bookings match this filter." : <>No bookings yet. New requests appear here as customers submit them, starting under “Needs a quote”. Want to look around first? <a href="?demo=1">Open the sample data</a>.</>}</p>
             ) : null}
             {!isLoading && !dataError && filteredJobs.length > 0 && visibleJobs.length === 0 ? <p role="status">No bookings match this search.</p> : null}
-            {!isLoading && !dataError ? visibleJobs.map((job) => (
-              <JobCard
-                key={job.requestId}
-                job={job}
-                isActive={job.requestId === selectedJob?.requestId}
-                onSelect={selectJob}
-              />
-            )) : null}
+            {!isLoading && !dataError && statusFilter === "active" && !quickFilter && !search && jobs.length > 0 && !jobs.some((job) => ["NEW", "DEPOSIT_SENT"].includes(job.status))
+              ? <p className="queue-clear" role="status"><Icon name="check" size={14} /> Nothing is waiting on a quote or a deposit.</p> : null}
+            {!isLoading && !dataError ? <QueueList jobs={visibleJobs} selectedRequestId={selectedJob?.requestId} onSelect={selectJob} conflicts={conflicts} /> : null}
           </div>
         </aside>
 
-        {showDetail ? (
-          <JobDetail
-            key={selectedJob.requestId}
-            job={selectedJob}
-            quoteDraft={quoteDraft}
-            onQuoteChange={handleQuoteChange}
-            onSendDeposit={handleSendDeposit}
-            onVerifyDeposit={handleVerifyDeposit}
-            onBillingAction={handleBillingAction}
-            onCommunicationAction={handleCommunicationAction}
-            onTerminalAction={handleTerminalAction}
-            onSave={handleSave}
-            onConfirm={handleConfirm}
-            onComplete={handleComplete}
-            isSaving={isSaving}
-            isReadOnly={isDemoMode || identityIssueCount > 0}
-            tab={activeTab}
-            onTabChange={setActiveTab}
-            isFocused={focused}
-            onToggleFocus={toggleFocus}
-            saveState={saveState}
-            shortcutsOn={shortcutsOn}
-          />
-        ) : null}
+        {view === "operations" ? detailEl : null}
       </section>
+      <Dock variant="float" current={view} onSelect={setView} showLabels />
     </main>
   );
 }

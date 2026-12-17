@@ -1,13 +1,23 @@
+import { demoBackend } from "./demoBackend.js";
+
 async function request(url, options = {}) {
-  const response = await fetch(url, {
-    credentials: "same-origin",
-    cache: "no-store",
-    ...options,
-    headers: {
-      ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(options.headers || {}),
-    },
-  });
+  let response;
+  try {
+    response = await fetch(url, {
+      credentials: "same-origin",
+      cache: "no-store",
+      ...options,
+      headers: {
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
+        ...(options.headers || {}),
+      },
+    });
+  } catch {
+    // fetch rejects with a bare TypeError ("Failed to fetch") when the network is down or the server is unreachable.
+    const error = new Error("Could not reach the server. Check your connection and try again.");
+    error.status = 0;
+    throw error;
+  }
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.ok === false) {
@@ -37,8 +47,11 @@ export async function logout() {
   await request("/api/session", { method: "DELETE" });
 }
 
+// ?demo=1 never touches the network: reads and actions run against an in-memory copy of the synthetic records.
+const isDemo = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "1";
+
 export async function fetchJobs() {
-  const data = await request("/api/jobs");
+  const data = isDemo ? await demoBackend().list() : await request("/api/jobs");
   if (!Array.isArray(data.jobs)) throw new Error("The job service returned an invalid jobs list.");
 
   const jobs = [];
@@ -93,6 +106,7 @@ function normalizeJob(record) {
 }
 
 async function postAction(action, payload) {
+  if (isDemo) return demoBackend().act(action, payload);
   const data = await request("/api/jobs", {
     method: "POST",
     body: JSON.stringify({ action, ...payload }),
@@ -113,3 +127,7 @@ export const cancelBooking = (payload) => postAction("cancelBooking", payload);
 export const correctTerminalReason = (payload) => postAction("correctTerminalReason", payload);
 export const confirmBooking = (payload) => postAction("confirmBooking", payload);
 export const completeJob = (payload) => postAction("completeJob", payload);
+
+export function resetDemo() {
+  demoBackend().reset();
+}

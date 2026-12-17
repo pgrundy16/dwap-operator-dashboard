@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { formatCurrency } from "../lib/formatters";
 import { COMPANY_NAME } from "../lib/brand";
+import { useConfirm } from "./ConfirmSheet";
 
 const KINDS = [
   ["QUOTE_DEPOSIT", "Quote and deposit", "Devis et dépôt"], ["CONFIRMATION", "Booking confirmation", "Confirmation de réservation"],
@@ -41,7 +42,8 @@ export function messageFor(job, kind, language) {
   return { subject, body: bodies[kind] };
 }
 
-export function CommunicationPanel({ job, isSaving, isReadOnly, onAction }) {
+export const CommunicationPanel = memo(function CommunicationPanel({ job, isSaving, isReadOnly, onAction }) {
+  const confirm = useConfirm();
   const [kind, setKind] = useState("QUOTE_DEPOSIT");
   const [channel, setChannel] = useState("EMAIL");
   const [language, setLanguage] = useState("en");
@@ -56,11 +58,21 @@ export function CommunicationPanel({ job, isSaving, isReadOnly, onAction }) {
     RESCHEDULE: ["CONFIRMED"], COMPLETION_BALANCE: ["DONE"], CANCELLATION: ["CANCELLED"], LOST_CLOSURE: ["LOST"],
   }[kind].includes(job.status);
   const destination = channel === "EMAIL" ? job.email : job.phone;
+  const has = (value) => value !== null && value !== undefined && value !== "";
+  // A draft must never print "Not set" to a customer: say what is missing and stop.
+  const missing = { QUOTE_DEPOSIT: [!has(job.quoteTotal) && "the quote total", !has(job.depositAmount) && "the deposit amount"], COMPLETION_BALANCE: [!has(job.balanceDue) && "the balance"] }[kind]?.filter(Boolean) || [];
   const pending = job.terminalState?.pending;
-  const canApprove = !pending && available && Boolean(destination) && policyConfirmed && !isReadOnly && !isSaving;
+  const canApprove = !pending && available && missing.length === 0 && Boolean(destination) && policyConfirmed && !isReadOnly && !isSaving;
   async function approve() {
     setLocalError("");
-    if (!window.confirm(`Approve this ${channel === "EMAIL" ? "email" : "Quo"} message for ${destination}? You must send it yourself and record the outcome here.`)) return;
+    if (!await confirm({
+      title: "Approve message for manual sending",
+      question: "You must send it yourself and record the outcome here.",
+      details: [["Channel", channel === "EMAIL" ? "Email" : "Quo"], ["To", destination], ["Language", language === "fr" ? "Français" : "English"]],
+      will: ["Freeze this preview and record the approval under the Request ID"],
+      willNot: ["Send anything: you send it from your own email or Quo account"],
+      confirmLabel: "Approve message",
+    })) return;
     const frozen = { ...preview, destination, channel };
     const updated = await onAction({ operation: "approve", kind, channel, language, policyConfirmed: true });
     if (updated) {
@@ -74,7 +86,14 @@ export function CommunicationPanel({ job, isSaving, isReadOnly, onAction }) {
     catch { setLocalError("Clipboard unavailable. Select and copy the approved message below."); }
   }
   async function resolve(item, deliveryStatus) {
-    if (!window.confirm(deliveryStatus === "SENT" ? "Confirm you sent this message from the external account?" : "Confirm the message was not delivered? Check the external account before retrying.")) return;
+    const sent = deliveryStatus === "SENT";
+    if (!await confirm({
+      title: sent ? "Record message as sent" : "Record message as not delivered",
+      question: sent ? "Confirm you sent this message from the external account." : "Check the external account before retrying.",
+      will: [sent ? "Record the outcome as sent, which is your attestation" : "Record the outcome as not delivered so it can be retried"],
+      willNot: ["Check delivery with the email or Quo provider"],
+      confirmLabel: sent ? "Record as sent" : "Record as not delivered",
+    })) return;
     const updated = await onAction({ operation: "resolve", messageId: item.id, deliveryStatus });
     if (updated && approved?.id === item.id) setApproved(null);
   }
@@ -86,7 +105,8 @@ export function CommunicationPanel({ job, isSaving, isReadOnly, onAction }) {
       <label>Language<select value={language} onChange={e => { setLanguage(e.target.value); setApproved(null); }}><option value="en">English</option><option value="fr">Français</option></select></label>
     </div>
     <p>To: {destination || "No saved contact"}. {channel === "QUO" ? "Check the number in Quo before sending." : ""}</p>
-    <div className="communication-preview"><strong>{preview.subject}</strong><pre>{preview.body}</pre></div>
+    {missing.length ? <div className="communication-preview communication-preview--blocked" role="status"><strong>{preview.subject}</strong><span>Draft not ready.</span><p>Record {missing.join(" and ")} first. The message is written from those figures, so there is nothing to preview or approve yet.</p></div>
+      : <div className="communication-preview"><strong>{preview.subject}</strong><pre>{preview.body}</pre></div>}
     <label><input type="checkbox" checked={policyConfirmed} onChange={e => setPolicyConfirmed(e.target.checked)} disabled={isReadOnly || isSaving || Boolean(pending)} /> I checked the customer's contact preference and permission, and will add required business contact and unsubscribe details before sending.</label>
     {pending && <p>Message handoffs are paused. Retry the pending booking transition first.</p>}
     {!pending && !available && <p>This message becomes available when the booking reaches the matching status.</p>}
@@ -96,4 +116,4 @@ export function CommunicationPanel({ job, isSaving, isReadOnly, onAction }) {
     <h4>History</h4>
     {history.length === 0 ? <p>No communication approvals recorded.</p> : <ol className="communication-history">{[...history].reverse().map(item => <li key={item.id}><strong>{KINDS.find(([value]) => value === item.kind)?.[1] || item.kind}</strong> · {item.channel} · {item.language} · {item.status.replaceAll("_", " ")} · {item.approvedAt}{item.resolvedAt && ` · resolved ${item.resolvedAt}`}{item.status === "PENDING_EXTERNAL" && !isReadOnly && !pending && <div className="quote-actions"><button type="button" disabled={isSaving} onClick={() => resolve(item, "SENT")}>Record sent</button><button type="button" disabled={isSaving} onClick={() => resolve(item, "FAILED")}>Record failed</button></div>}</li>)}</ol>}
   </article>;
-}
+});
