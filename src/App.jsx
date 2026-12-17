@@ -1,24 +1,5 @@
-import { decimal, draftBalance } from "../contracts/scalars.js";
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import {
-  completeJob,
-  confirmBooking,
-  fetchJobs,
-  getSession,
-  login,
-  logout,
-  sendDeposit,
-  verifyDeposit,
-  createBilling,
-  linkBilling,
-  reconcileBilling,
-  recordCommunication,
-  markLost,
-  cancelBooking,
-  correctTerminalReason,
-  updateBooking,
-  resetDemo,
-} from "./lib/api";
+import { resetDemo } from "./lib/api";
 import { LoginGate } from "./components/LoginGate";
 import { StatCard } from "./components/StatCard";
 import { JobDetail, JOB_TABS } from "./components/JobDetail";
@@ -39,25 +20,18 @@ import { summarise } from "./lib/finance";
 import { useDocumentTitle, useJumpShortcut } from "./lib/hooks";
 import { useSaveFeedback } from "./components/useSaveFeedback";
 import { useConfirm } from "./components/ConfirmSheet";
-import { messageFor } from "./components/CommunicationPanel";
 import { QueueList } from "./components/QueueList";
 import { TodayStrip } from "./components/TodayStrip";
-import { buildQuoteDraft, mergeDraft } from "./lib/draft";
 import { restoreFocusAfterAction } from "./lib/focusReturn";
 import { useStableCallback } from "./lib/useStable";
+import { selectBooking } from "./lib/actionRecovery";
 import { openBooking, withTransition } from "./lib/motion";
-import { formatCurrency, formatJobTime } from "./lib/formatters";
-import { confirmedMessage, doneMessage } from "./lib/outcomes";
-import { calculateJobMetrics, calculateTodayMetrics, compareQueue, conflictMap, findConflicts, isDepositUnpaid, isScheduledToday } from "./lib/jobMetrics";
-import {
-  hasCommunicationOutcome,
-  hasConfirmedCalendarEvent,
-  hasPersistedActionReceipt,
-  hasRecoveredInvoice,
-  matchesExpectedFields,
-  recoverSavedJob,
-  selectBooking,
-} from "./lib/actionRecovery";
+import { formatCurrency } from "./lib/formatters";
+import { calculateJobMetrics, calculateTodayMetrics, compareQueue, conflictMap, isDepositUnpaid, isScheduledToday } from "./lib/jobMetrics";
+import { useSession, SESSION_EXPIRED } from "./lib/useSession";
+import { useJobs, useJobSelection } from "./lib/useJobs";
+import { useBookingDraft } from "./lib/useBookingDraft";
+import { useJobActions } from "./lib/useJobActions";
 
 const isDemoMode = new URLSearchParams(window.location.search).get("demo") === "1";
 
@@ -65,20 +39,27 @@ const BASE_TITLE = "Operator Dashboard";
 
 export default function App() {
   const confirm = useConfirm();
-  const [isUnlocked, setIsUnlocked] = useState(isDemoMode);
-  const [sessionExpiresAt, setSessionExpiresAt] = useState(null);
-  const [isCheckingSession, setIsCheckingSession] = useState(!isDemoMode);
-  const [loginError, setLoginError] = useState("");
-  const [jobs, setJobs] = useState([]);
-  const [selectedRequestId, setSelectedRequestId] = useState("");
-  const [quoteDraft, setQuoteDraft] = useState(buildQuoteDraft(null));
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [dataError, setDataError] = useState("");
-  const [actionError, setActionError] = useState("");
-  const [malformedCount, setMalformedCount] = useState(0);
-  const [identityIssueCount, setIdentityIssueCount] = useState(0);
-  const [reloadKey, setReloadKey] = useState(0);
+  // A selection saved for this tab and session can come back after a reload, never after sign-out.
+  const session = useSession({
+    demo: isDemoMode,
+    onRestore: (restored) => {
+      const saved = window.history.state?.dwapSelection;
+      if (saved && saved.expiresAt === restored.expiresAt) {
+        selection.select(saved.requestId);
+        setStatusFilter(saved.filter);
+      }
+    },
+  });
+  const isUnlocked = session.isAuthenticated;
+  const isCheckingSession = session.isChecking;
+  const store = useJobs({ enabled: isUnlocked, generation: session.generation, isCurrent: session.isCurrent, onUnauthorized: () => session.lock(SESSION_EXPIRED) });
+  const { jobs, isLoading, error: dataError, rejectedCount: malformedCount, identityIssueCount, refresh } = store;
+  const selection = useJobSelection(jobs);
+  const selectedRequestId = selection.requestId;
+  const selectedJob = selection.selectedJob;
+  const draftState = useBookingDraft(selectedJob, selectedRequestId);
+  const quoteDraft = draftState.draft;
+  const isDraftDirty = draftState.dirty;
   // What just happened, in the product's own terms, with the next step when there is one. Fades after a while.
   const [outcome, setOutcome] = useState("");
   const [statusFilter, setStatusFilterRaw] = useState("active");
@@ -108,7 +89,9 @@ export default function App() {
   const newRequestCount = useMemo(() => jobs.filter((job) => job.status === "NEW").length, [jobs]);
   useDocumentTitle(BASE_TITLE, newRequestCount);
 
-  const lockDashboard = useCallback((message = "") => {
+  // Leaving the signed-in state clears everything the operator was looking at. The job list and drafts are already gone
+  // by then, because they belong to a session generation that no longer exists.
+  const resetView = useStableCallback(() => {
     setOutcome("");
     setSearch("");
     setPaletteOpen(false);
@@ -117,96 +100,16 @@ export default function App() {
     setQuickFilter("");
     setStatusFilterRaw("active");
     setActiveTab("overview");
-    setIsUnlocked(false);
-    setSessionExpiresAt(null);
-    setJobs([]);
-    setSelectedRequestId("");
-    setQuoteDraft(buildQuoteDraft(null));
-    setDataError("");
-    setActionError("");
-    setLoginError(message);
-  }, []);
+    selection.clear();
+  });
+  useEffect(() => { if (session.status === "locked") resetView(); }, [session.status, resetView]);
 
+  // Only an initial load may choose a default. Never replace an explicit target, even one that has gone missing.
   useEffect(() => {
-    if (isDemoMode) return undefined;
-    let active = true;
-    getSession()
-      .then((session) => {
-        if (!active) return;
-        const saved = window.history.state?.dwapSelection;
-        if (session.authenticated && saved && saved.expiresAt === session.expiresAt) {
-          setSelectedRequestId(saved.requestId);
-          setStatusFilter(saved.filter);
-        }
-        setIsUnlocked(session.authenticated);
-        setSessionExpiresAt(session.expiresAt);
-      })
-      .catch((error) => {
-        if (active) setLoginError(error.message);
-      })
-      .finally(() => {
-        if (active) setIsCheckingSession(false);
-      });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!isUnlocked || !sessionExpiresAt) return undefined;
-    const expiresInMs = sessionExpiresAt * 1000 - Date.now();
-    if (expiresInMs <= 0) {
-      lockDashboard("Your session expired. Sign in again.");
-      return undefined;
-    }
-
-    const timer = window.setTimeout(
-      () => lockDashboard("Your session expired. Sign in again."),
-      expiresInMs,
-    );
-    function checkExpiryOnReturn() {
-      if (Date.now() >= sessionExpiresAt * 1000) {
-        lockDashboard("Your session expired. Sign in again.");
-      }
-    }
-    document.addEventListener("visibilitychange", checkExpiryOnReturn);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", checkExpiryOnReturn);
-    };
-  }, [isUnlocked, sessionExpiresAt, lockDashboard]);
-
-  useEffect(() => {
-    if (!isUnlocked) return;
-    let isMounted = true;
-
-    async function loadJobs() {
-      setIsLoading(true);
-      setDataError("");
-      try {
-        const result = await fetchJobs();
-        if (!isMounted) return;
-        setJobs(result.jobs);
-        setMalformedCount(result.rejectedCount);
-        setIdentityIssueCount(result.identityIssueCount);
-        // Only an initial load may choose a default. Never replace a missing explicit target.
-        setSelectedRequestId((current) => current || result.jobs.filter((job) =>
-          !["LOST", "CANCELLED", "DONE"].includes(job.status)).sort(compareQueue)[0]?.requestId || "");
-      } catch (error) {
-        if (!isMounted) return;
-        setDataError(error.message);
-        if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    loadJobs();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [isUnlocked, lockDashboard, reloadKey]);
+    if (!isUnlocked || selectedRequestId || isLoading || dataError) return;
+    const first = jobs.filter((job) => !["LOST", "CANCELLED", "DONE"].includes(job.status)).sort(compareQueue)[0];
+    if (first) selection.select(first.requestId);
+  }, [isUnlocked, selectedRequestId, isLoading, dataError, jobs, selection]);
 
   const conflicts = useMemo(() => conflictMap(jobs), [jobs]);
   const filteredJobs = useMemo(() => {
@@ -218,31 +121,14 @@ export default function App() {
       (statusFilter === "closed" ? ["LOST", "CANCELLED", "DONE"].includes(job.status) : !["LOST", "CANCELLED", "DONE"].includes(job.status)));
     return jobs.filter(matches).sort(compareQueue);
   }, [jobs, statusFilter, quickFilter, conflicts]);
-  const selectedJob = useMemo(
-    () => selectedRequestId ? selectBooking(jobs, selectedRequestId) : undefined,
-    [jobs, selectedRequestId],
-  );
-
-  // A refreshed copy of the same booking is merged into the draft, never swapped in over it, so a failed save or a
-  // background reload cannot discard what the operator typed. A different booking starts from its saved values.
-  const draftBaseline = useRef({ requestId: "", draft: buildQuoteDraft(null) });
-  useLayoutEffect(() => {
-    if (!selectedJob && selectedRequestId) return; // Keep a missing row’s draft for recovery.
-    const next = buildQuoteDraft(selectedJob);
-    const previous = draftBaseline.current;
-    const requestId = selectedJob?.requestId || "";
-    draftBaseline.current = { requestId, draft: next };
-    setQuoteDraft((current) => (requestId && previous.requestId === requestId ? mergeDraft(previous.draft, next, current) : next));
-  }, [selectedJob, selectedRequestId]);
-
   // Keep the selection across reloads within this tab and session only.
   useEffect(() => {
     if (isDemoMode || isCheckingSession) return;
     const dwapSelection = isUnlocked && selectedJob
-      ? { requestId: selectedJob.requestId, filter: statusFilter, expiresAt: sessionExpiresAt }
+      ? { requestId: selectedJob.requestId, filter: statusFilter, expiresAt: session.expiresAt }
       : null;
     window.history.replaceState({ ...window.history.state, dwapSelection }, "");
-  }, [isCheckingSession, isUnlocked, selectedJob, sessionExpiresAt, statusFilter]);
+  }, [isCheckingSession, isUnlocked, selectedJob, session.expiresAt, statusFilter]);
 
   const stats = useMemo(() => calculateJobMetrics(jobs), [jobs]);
   const toggleQuick = (name) => setQuickFilter((current) => (current === name ? "" : name));
@@ -252,417 +138,21 @@ export default function App() {
   const todayJobs = useMemo(() => jobs.filter((job) => isScheduledToday(job)), [jobs]);
   const todayStats = useMemo(() => calculateTodayMetrics(jobs), [jobs]);
 
-  async function handleUnlock(input) {
-    setLoginError("");
-    try {
-      const session = await login(input);
-      setIsUnlocked(true);
-      setSessionExpiresAt(session.expiresAt);
-    } catch (error) {
-      setLoginError(error.message);
-    }
-  }
+  const actions = useJobActions({
+    session, store, selectedJob, jobs, draft: quoteDraft, getDraft: () => draftRef.current, confirm, demo: isDemoMode,
+    onOutcome: setOutcome, onClosed: () => setStatusFilter("closed"),
+  });
+  const { isSaving, actionError } = actions;
+  const draftRef = useRef(quoteDraft);
+  useLayoutEffect(() => { draftRef.current = quoteDraft; }, [quoteDraft]);
+  const loginError = session.loginError;
 
   async function handleLogout() {
     if (isSaving || !await allowDiscard()) return;
     try {
-      await logout();
-      lockDashboard();
+      await session.signOut();
     } catch (error) {
-      setActionError(error.message);
-    }
-  }
-
-  async function reloadJob(requestId) {
-    const result = await fetchJobs();
-    setJobs(result.jobs);
-    setMalformedCount(result.rejectedCount);
-    setIdentityIssueCount(result.identityIssueCount);
-    const persisted = result.jobs.find((job) => job.requestId === requestId);
-    if (!persisted) throw new Error("The update was sent, but the booking could not be found after reloading. Refresh and check its saved state.");
-    setSelectedRequestId(persisted.requestId);
-    return persisted;
-  }
-
-  async function reloadAndVerifyJob(requestId, expectedFields) {
-    const persisted = await reloadJob(requestId);
-    if (!matchesExpectedFields(persisted, expectedFields)) {
-      const field = Object.keys(expectedFields).find((key) => (persisted[key] ?? null) !== (expectedFields[key] ?? null));
-      throw new Error(`The update was sent, but the saved ${field || "state"} could not be verified. Refresh and reconcile before retrying.`);
-    }
-    return persisted;
-  }
-
-  function actionErrorMessage(error, fallback = "The result could not be verified. Refresh and inspect the saved booking before retrying.") {
-    return typeof error?.message === "string" && error.message.trim() ? error.message : fallback;
-  }
-
-  function handleQuoteChange(key, value) {
-    setQuoteDraft((current) => {
-      const next = { ...current, [key]: value };
-      if (key === "quoteTotal" || key === "depositAmount") {
-        next.balanceDue = draftBalance(next.quoteTotal, next.depositAmount);
-      }
-      return next;
-    });
-  }
-
-  async function handleSave(confirmSave = true) {
-    if (!selectedJob) return;
-    const quoteTotal = quoteDraft.quoteTotal === "" ? null : decimal(quoteDraft.quoteTotal);
-    const depositAmount = quoteDraft.depositAmount === "" ? null : decimal(quoteDraft.depositAmount);
-    const actualDurationHours = quoteDraft.actualDurationHours === "" ? null : Number(quoteDraft.actualDurationHours);
-    const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
-    if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
-      setActionError("Estimated hours must be more than 0 and no more than 24."); return;
-    }
-    if (actualDurationHours !== null && actualDurationHours <= 0) { setActionError("Enter the actual hours worked (more than 0)."); return; }
-    if ([quoteTotal, depositAmount, actualDurationHours].some((value) => value !== null && (!Number.isFinite(value) || value < 0))) {
-      setActionError("Enter amounts and hours as numbers, 0 or more."); return;
-    }
-    if (quoteTotal !== null && quoteTotal > 100_000_000 || depositAmount !== null && depositAmount > 100_000_000 || actualDurationHours !== null && actualDurationHours > 1000) {
-      setActionError("An amount or the hours is too large. Check for an extra digit."); return;
-    }
-    if (!quoteDraft.preferredDate || !quoteDraft.preferredTime || !/^\d{4}-\d{2}-\d{2}$/.test(quoteDraft.preferredDate) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(quoteDraft.preferredTime)) {
-      setActionError("Choose a date and time for the booking."); return;
-    }
-    if (quoteTotal === null && depositAmount !== null) {
-      setActionError("Record the quote first, then the deposit."); return;
-    }
-    if (quoteTotal !== null && depositAmount !== null && depositAmount > quoteTotal) {
-      setActionError("The deposit can't be more than the quote."); return;
-    }
-    const payload = {
-      jobId: selectedJob.jobId, requestId: selectedJob.requestId,
-      preferredDate: quoteDraft.preferredDate, preferredTime: quoteDraft.preferredTime,
-      ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
-      quoteTotal, depositAmount, actualDurationHours,
-      operatorNotes: quoteDraft.operatorNotes,
-      balanceCollected: quoteDraft.balanceCollected,
-    };
-    if (confirmSave && !await confirm({
-      title: "Save booking changes",
-      details: [["Request ID", selectedJob.requestId]],
-      will: ["Update the operator record with the values shown", ...(selectedJob.status === "CONFIRMED" ? ["Reschedule its calendar event"] : [])],
-      willNot: ["Message the customer"],
-      confirmLabel: "Save changes",
-    })) return;
-    if (confirmSave) setIsSaving(true);
-    setActionError("");
-    const expected = {
-      preferredDate: payload.preferredDate,
-      preferredTime: payload.preferredTime,
-      ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
-      quoteTotal: payload.quoteTotal,
-      depositAmount: payload.depositAmount,
-      balanceDue: quoteTotal === null ? null : draftBalance(quoteTotal, depositAmount),
-      operatorNotes: payload.operatorNotes,
-      actualDurationHours: payload.actualDurationHours,
-      balanceCollected: payload.balanceCollected,
-    };
-    try {
-      await updateBooking(payload);
-      return await reloadAndVerifyJob(selectedJob.requestId, expected);
-    } catch (error) {
-      const saved = await recoverSavedJob(() => reloadJob(selectedJob.requestId), (job) => matchesExpectedFields(job, expected));
-      if (saved) return saved;
-      setActionError(actionErrorMessage(error));
-      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
-    } finally { if (confirmSave) setIsSaving(false); }
-  }
-
-  async function handleSendDeposit() {
-    if (!selectedJob) return;
-    if (quoteDraft.quoteTotal === "" || quoteDraft.depositAmount === "") {
-      setActionError("Enter both the quote total and the deposit amount (0 if none)."); return;
-    }
-    const quoteTotal = decimal(quoteDraft.quoteTotal);
-    const depositAmount = decimal(quoteDraft.depositAmount);
-    if (![quoteTotal, depositAmount].every((value) => Number.isFinite(value) && value >= 0 && value <= 100_000_000)) {
-      setActionError("Enter the quote and deposit as dollar amounts, 0 or more."); return;
-    }
-    if (depositAmount > quoteTotal) {
-      setActionError("The deposit can't be more than the quote."); return;
-    }
-    if (quoteDraft.depositLink.trim()) {
-      try {
-        const link = new URL(quoteDraft.depositLink.trim());
-        if (link.protocol !== "https:" || link.username || link.password) throw new Error("Invalid link");
-      } catch {
-        setActionError("Paste a payment link that starts with https://."); return;
-      }
-    }
-    const balanceDue =
-      draftBalance(quoteTotal, depositAmount);
-    const estimatedTimeHours = quoteDraft.estimatedTimeHours === "" ? undefined : Number(quoteDraft.estimatedTimeHours);
-    if (estimatedTimeHours !== undefined && (!Number.isFinite(estimatedTimeHours) || estimatedTimeHours <= 0 || estimatedTimeHours > 24)) {
-      setActionError("Estimated hours must be more than 0 and no more than 24."); return;
-    }
-
-    if (selectedJob.status !== "NEW") return setActionError("A quote can only be recorded while the booking is a new request.");
-    if (!await confirm({
-      title: "Record quote and deposit",
-      question: "Record these as manually sent?",
-      details: [["Quote", formatCurrency(decimal(quoteDraft.quoteTotal))], ["Deposit", formatCurrency(decimal(quoteDraft.depositAmount))]],
-      will: ["Save the schedule and notes shown", "Set the status to Quote recorded"],
-      willNot: ["Send anything to the customer", "Create a Square invoice or charge a card"],
-      confirmLabel: "Record quote and deposit",
-    })) return;
-    setIsSaving(true);
-    setActionError("");
-    let scheduleAndNotesSaved = false;
-    let quoteRequestCompleted = false;
-    try {
-      if (!await handleSave(false)) return;
-      scheduleAndNotesSaved = true;
-      await sendDeposit({
-        jobId: selectedJob.jobId,
-        requestId: selectedJob.requestId,
-        quoteTotal,
-        depositAmount,
-        balanceDue,
-        depositLink: quoteDraft.depositLink.trim(),
-      });
-      quoteRequestCompleted = true;
-      await reloadAndVerifyJob(selectedJob.requestId, {
-        status: "DEPOSIT_SENT",
-        preferredDate: quoteDraft.preferredDate,
-        preferredTime: quoteDraft.preferredTime,
-        ...(estimatedTimeHours !== undefined ? { estimatedTimeHours } : {}),
-        operatorNotes: quoteDraft.operatorNotes,
-        quoteTotal, depositAmount, balanceDue,
-        depositLink: quoteDraft.depositLink.trim(),
-      });
-      setOutcome(`Quote recorded for ${selectedJob.customerName}. Share it with them yourself, then confirm once they accept.`);
-    } catch (error) {
-      try {
-        await reloadAndVerifyJob(selectedJob.requestId, {
-          status: "DEPOSIT_SENT", quoteTotal, depositAmount, balanceDue,
-          depositLink: quoteDraft.depositLink.trim(),
-        });
-        setActionError("");
-        setOutcome(`Quote recorded for ${selectedJob.customerName}. Share it with them yourself, then confirm once they accept.`);
-        return;
-      } catch { /* Keep the failure unless readback proves the requested transition persisted. */ }
-      const message = quoteRequestCompleted
-        ? `The quote/deposit request completed, but the saved state could not be verified. Refresh and reconcile before retrying: ${actionErrorMessage(error)}`
-        : scheduleAndNotesSaved
-          ? `Schedule and notes saved, but the quote/deposit was not recorded: ${actionErrorMessage(error)}`
-          : actionErrorMessage(error);
-      setActionError(message);
-      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function handleVerifyDeposit(paymentId) {
-    if (!selectedJob || isSaving) return;
-    const savedDraft = buildQuoteDraft(selectedJob);
-    if (Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]))) {
-      setActionError("Save your booking edits first, then check the Square deposit.");
-      return;
-    }
-    setIsSaving(true);
-    setActionError("");
-    try {
-      const requestId = selectedJob.requestId;
-      const receipt = await verifyDeposit({ requestId, paymentId });
-      const persisted = await reloadJob(requestId);
-      if (receipt.squareDepositEvidence?.paymentId !== paymentId ||
-          !hasPersistedActionReceipt(persisted, receipt, requestId, "squareDepositEvidence")) {
-        throw new Error("The saved Square deposit check could not be verified.");
-      }
-    } catch (error) {
-      setActionError(error.message);
-      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
-    } finally { setIsSaving(false); }
-  }
-
-  async function handleBillingAction(action, invoiceId) {
-    if (!selectedJob || isSaving) return;
-    const savedDraft = buildQuoteDraft(selectedJob);
-    if (Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]))) {
-      setActionError("Save your booking edits first, then use Square billing.");
-      return;
-    }
-    if (action === "createBilling" && !await confirm({
-      title: "Create Square Sandbox invoice",
-      details: [["Request ID", selectedJob.requestId], ["Quote", formatCurrency(selectedJob.quoteTotal)], ["Deposit", formatCurrency(selectedJob.depositAmount)], ["Balance", formatCurrency(selectedJob.quoteTotal - selectedJob.depositAmount)]],
-      will: ["Create or resume one invoice for this Request ID", "Publish a payment link you share yourself"],
-      willNot: ["Email or text the customer", "Charge a card automatically"],
-      confirmLabel: "Create invoice",
-    })) return;
-    if (action === "linkBilling" && !await confirm({
-      title: "Associate existing invoice",
-      details: [["Request ID", selectedJob.requestId]],
-      will: ["Check the invoice's order Request ID and the saved amounts", "Keep the invoice's current Square state"],
-      willNot: ["Send or publish the invoice"],
-      confirmLabel: "Associate invoice",
-    })) return;
-    setIsSaving(true); setActionError("");
-    try {
-      const actions = { createBilling, linkBilling, reconcileBilling };
-      const requestId = selectedJob.requestId;
-      const receipt = await actions[action]({ requestId, ...(invoiceId ? { invoiceId } : {}) });
-      const persisted = await reloadJob(requestId);
-      if (!receipt.squareBilling?.checkedAt ||
-          !hasPersistedActionReceipt(persisted, receipt, requestId, "squareBilling")) {
-        throw new Error("The saved Square billing check could not be verified.");
-      }
-    } catch (error) {
-      if (error.status === 401) {
-        lockDashboard("Your session expired. Sign in again.");
-        return;
-      }
-      const saved = await recoverSavedJob(() => reloadJob(selectedJob.requestId),
-        (job) => action === "createBilling" && hasRecoveredInvoice(job, selectedJob));
-      if (!saved) setActionError(`${actionErrorMessage(error)} Inspect saved invoice identifiers before retrying.`);
-    } finally { setIsSaving(false); }
-  }
-
-  async function handleCommunicationAction(payload) {
-    if (!selectedJob || isSaving) return null;
-    setIsSaving(true); setActionError("");
-    try {
-      const requestId = selectedJob.requestId;
-      const receipt = await recordCommunication({ requestId, ...payload });
-      const persisted = await reloadJob(requestId);
-      const latest = receipt.communications?.history?.at(-1);
-      const matches = payload.operation === "resolve"
-        ? hasCommunicationOutcome(persisted, payload.messageId, payload.deliveryStatus)
-        : latest?.id && latest.status === "PENDING_EXTERNAL" && latest.kind === payload.kind &&
-          latest.channel === payload.channel && latest.language === payload.language &&
-          !selectedJob.communications?.history?.some((item) => item.id === latest.id);
-      if (!matches || !hasPersistedActionReceipt(persisted, receipt, requestId, "communications")) {
-        throw new Error("The saved communication outcome could not be verified.");
-      }
-      if (payload.operation === "approve") {
-        const contactField = payload.channel === "EMAIL" ? "email" : "phone";
-        const preview = messageFor(selectedJob, payload.kind, payload.language);
-        const savedPreview = messageFor(persisted, payload.kind, payload.language);
-        if (selectedJob[contactField] !== persisted[contactField] || preview.body !== savedPreview.body) {
-          throw new Error("Booking details changed during approval. Review the pending handoff before sending.");
-        }
-      }
-      return persisted;
-    } catch (error) {
-      const persisted = await recoverSavedJob(() => reloadJob(selectedJob.requestId),
-        (job) => payload.operation === "resolve" && hasCommunicationOutcome(job, payload.messageId, payload.deliveryStatus));
-      if (persisted) return persisted;
-      setActionError(`${actionErrorMessage(error)} Reload and inspect communication history before retrying.`);
-      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
-      return null;
-    } finally { setIsSaving(false); }
-  }
-
-  async function handleTerminalAction(action, reasonCode, reasonNote) {
-    if (!selectedJob || isSaving) return null;
-    const savedDraft = buildQuoteDraft(selectedJob);
-    if (!selectedJob.terminalState?.pending && Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]))) {
-      setActionError("Save or discard your booking edits, then close this booking."); return null;
-    }
-    setIsSaving(true); setActionError("");
-    try {
-      const actions = { markLost, cancelBooking, correctTerminalReason };
-      const requestId = selectedJob.requestId;
-      const receipt = await actions[action]({ requestId, reasonCode, reasonNote });
-      const updated = await reloadJob(requestId);
-      const target = action === "markLost" ? "LOST" : action === "cancelBooking" ? "CANCELLED" : selectedJob.status;
-      if (updated.status !== target || updated.terminalState?.pending ||
-          !hasPersistedActionReceipt(updated, receipt, requestId, "terminalState")) {
-        throw new Error("The saved booking closure could not be verified.");
-      }
-      setStatusFilter("closed");
-      return updated;
-    } catch (error) {
-      setActionError(`${error.message} Reload the booking and inspect its pending state, Sheets and calendars before retrying.`);
-      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
-      else { try { await reloadJob(selectedJob.requestId); } catch { /* Preserve the original error. */ } }
-      return null;
-    } finally { setIsSaving(false); }
-  }
-
-  async function handleConfirm() {
-    if (selectedJob.status !== "DEPOSIT_SENT") return;
-    const clashes = findConflicts({ ...selectedJob, preferredDate: quoteDraft.preferredDate, preferredTime: quoteDraft.preferredTime, estimatedTimeHours: quoteDraft.estimatedTimeHours }, jobs).filter((item) => item.level === "hard");
-    const scheduleCheck = clashes.length ? `Overlaps ${clashes.map((item) => `${item.job.customerName} (${item.label})`).join(", ")}` : "No overlap with a confirmed booking";
-    if (!await confirm({
-      title: "Confirm booking",
-      question: "Have you manually verified customer acceptance, payment and schedule?",
-      details: [["Request ID", selectedJob.requestId], ["When", formatJobTime(quoteDraft.preferredDate, quoteDraft.preferredTime)], ["Schedule check", scheduleCheck]],
-      will: ["Set the status to Confirmed", isDemoMode ? "Simulate the calendar change in memory" : "Create the Jobs calendar event and remove the lead event"],
-      willNot: ["Verify payment with Square for you", "Message the customer"],
-      confirmLabel: "Confirm booking",
-    })) return;
-    setIsSaving(true);
-    setActionError("");
-    try {
-      if (!await handleSave(false)) return;
-      const updatedJob = await confirmBooking({
-        jobId: selectedJob.jobId,
-        requestId: selectedJob.requestId,
-      });
-      const confirmed = await reloadAndVerifyJob(selectedJob.requestId, {
-        status: "CONFIRMED", calendarEventId: updatedJob.calendarEventId,
-      });
-      setOutcome(confirmedMessage(confirmed, isDemoMode));
-    } catch (error) {
-      try {
-        const persisted = await reloadJob(selectedJob.requestId);
-        if (hasConfirmedCalendarEvent(persisted)) {
-          setActionError("");
-          setOutcome(confirmedMessage(persisted, isDemoMode));
-          return;
-        }
-      } catch { /* Keep the original action failure if readback is unavailable. */ }
-      setActionError(actionErrorMessage(error));
-      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function handleComplete() {
-    if (selectedJob.status !== "CONFIRMED") return;
-    if (!quoteDraft.actualDurationHours || Number(quoteDraft.actualDurationHours) <= 0) return setActionError("Enter the actual hours worked (more than 0) before completing.");
-    if (!await confirm({
-      title: "Mark job done",
-      question: "Verify job completion and outstanding payment separately.",
-      details: [["Request ID", selectedJob.requestId], ["Actual duration", `${quoteDraft.actualDurationHours} h`]],
-      will: ["Set the status to Done", "Update the calendar event's title and colour"],
-      willNot: ["Reconcile or collect payment", "Message the customer"],
-      confirmLabel: "Mark done",
-    })) return;
-    setIsSaving(true);
-    setActionError("");
-    try {
-      const saved = await handleSave(false);
-      if (!saved) return;
-      const updatedJob = await completeJob({
-        jobId: selectedJob.jobId,
-        requestId: selectedJob.requestId,
-        actualDurationHours: saved.actualDurationHours,
-      });
-      const finished = await reloadAndVerifyJob(selectedJob.requestId, {
-        status: "DONE", actualDurationHours: updatedJob.actualDurationHours,
-      });
-      setOutcome(doneMessage(finished));
-    } catch (error) {
-      try {
-        const persisted = await reloadAndVerifyJob(selectedJob.requestId, {
-          status: "DONE", actualDurationHours: Number(quoteDraft.actualDurationHours),
-        });
-        if (persisted.status === "DONE") {
-          setActionError("");
-          setOutcome(doneMessage(persisted));
-          return;
-        }
-      } catch { /* Keep the original action failure if readback does not prove completion. */ }
-      setActionError(actionErrorMessage(error));
-      if (error.status === 401) lockDashboard("Your session expired. Sign in again.");
-    } finally {
-      setIsSaving(false);
+      actions.setError(error.message);
     }
   }
 
@@ -674,11 +164,6 @@ export default function App() {
     return filteredJobs.filter((job) => [job.customerName, job.jobId, job.serviceType, job.phone, job.email, job.pickupAddress, job.dropoffAddress]
       .some((value) => String(value || "").toLowerCase().includes(query)));
   }, [filteredJobs, search]);
-
-  const isDraftDirty = useMemo(() => {
-    const savedDraft = selectedJob ? buildQuoteDraft(selectedJob) : draftBaseline.current.draft;
-    return Object.keys(savedDraft).some((field) => String(quoteDraft[field]) !== String(savedDraft[field]));
-  }, [quoteDraft, selectedJob]);
 
   useEffect(() => {
     if (!isDraftDirty || !isUnlocked) return;
@@ -709,14 +194,12 @@ export default function App() {
     setOutcome("");
     setIsFocused(false);
     setActiveTab("overview");
-    setJobs([]);
-    setIsLoading(true);
-    setActionError("");
+    actions.clearError();
     setStatusFilter("active");
     setSearch("");
-    setSelectedRequestId("");
+    selection.clear();
     setMobileView("list");
-    setReloadKey((key) => key + 1);
+    refresh();
   }
 
   const selectJob = useStableCallback(async (requestId, destination = "operations", card) => {
@@ -725,12 +208,12 @@ export default function App() {
     const mobile = destination === "operations" && window.matchMedia("(max-width: 720px)").matches;
     const apply = () => {
       if (requestId !== selectedRequestId) {
-        setActionError("");
+        actions.clearError();
         setOutcome("");
       }
       if (!filteredJobs.some((job) => job.requestId === requestId)) setStatusFilter("all");
       if (!visibleJobs.some((job) => job.requestId === requestId)) setSearch("");
-      setSelectedRequestId(requestId);
+      selection.select(requestId);
       setViewRaw(destination);
       if (mobile) setMobileView("detail");
     };
@@ -763,7 +246,7 @@ export default function App() {
       }
       if (!shortcutsOn || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
       const key = event.key.toLowerCase();
-      if (key === "r" && !isLoading && !isSaving) setReloadKey((value) => value + 1);
+      if (key === "r" && !isLoading && !isSaving) refresh();
       else if (viewRef.current !== "operations") return;
       else if (key === "f" && visibleJobs.includes(selectedJob)) toggleFocus();
       else if (key === "/" && !isFocused) searchRef.current?.focus();
@@ -777,17 +260,17 @@ export default function App() {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, isDraftDirty, selectedJob, visibleJobs, toggleFocus, selectJob]);
+  }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, isDraftDirty, selectedJob, visibleJobs, toggleFocus, selectJob, refresh]);
 
   // Ctrl/Cmd+K toggles the jump palette once the dashboard is unlocked.
   useJumpShortcut(isUnlocked, useCallback(() => setPaletteOpen((value) => !value), []));
 
   // Actions the palette offers beyond jumping. They navigate or reload; none of them writes a record.
   const paletteCommands = useMemo(() => [
-    ...(!isSaving && !isLoading ? [{ id: "refresh", label: "Refresh jobs", hint: "R", run: () => setReloadKey((key) => key + 1) }] : []),
+    ...(!isSaving && !isLoading ? [{ id: "refresh", label: "Refresh jobs", hint: "R", run: () => refresh() }] : []),
     ...(view === "operations" && visibleJobs.includes(selectedJob) ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
     ...(view === "operations" && !isFocused && mobileView === "list" ? [{ id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) }] : []),
-  ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading, view, visibleJobs, mobileView]);
+  ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading, view, visibleJobs, mobileView, refresh]);
 
   const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }), []);
   const setView = useCallback((next) => {
@@ -822,16 +305,17 @@ export default function App() {
 
   // Stable identities keep the memoised booking panels from re-rendering on every keystroke.
   const stable = {
-    onQuoteChange: useStableCallback(handleQuoteChange),
-    onSendDeposit: useStableCallback(handleSendDeposit),
-    onVerifyDeposit: useStableCallback(handleVerifyDeposit),
-    onBillingAction: useStableCallback(handleBillingAction),
-    onCommunicationAction: useStableCallback(handleCommunicationAction),
-    onTerminalAction: useStableCallback(handleTerminalAction),
-    onSave: useStableCallback(handleSave),
-    onConfirm: useStableCallback(handleConfirm),
-    onComplete: useStableCallback(handleComplete),
+    onQuoteChange: useStableCallback(draftState.change),
+    onSendDeposit: useStableCallback(() => actions.sendDeposit()),
+    onVerifyDeposit: useStableCallback((paymentId) => actions.verifyDeposit(paymentId)),
+    onBillingAction: useStableCallback((action, invoiceId) => actions.billing(action, invoiceId)),
+    onCommunicationAction: useStableCallback((payload) => actions.communication(payload)),
+    onTerminalAction: useStableCallback((action, code, note) => actions.terminal(action, code, note)),
+    onSave: useStableCallback((confirmSave) => actions.save(confirmSave)),
+    onConfirm: useStableCallback(() => actions.confirmBooking()),
+    onComplete: useStableCallback(() => actions.completeJob()),
   };
+
 
   // When an action settles, return focus to where the operator was working instead of the page body.
   const wasSaving = useRef(false);
@@ -847,7 +331,7 @@ export default function App() {
   }
 
   if (!isUnlocked) {
-    return <LoginGate onUnlock={handleUnlock} errorMessage={loginError} />;
+    return <LoginGate onUnlock={session.signIn} errorMessage={loginError} />;
   }
 
   const partial = malformedCount > 0 || identityIssueCount > 0;
@@ -855,7 +339,7 @@ export default function App() {
   const complete = available && !partial;
   const loadProps = {
     isLoading, dataError: dataError || (partial ? "Some rows could not be read. Resolve the data warnings before using this workspace." : ""),
-    onRetry: () => setReloadKey((key) => key + 1),
+    onRetry: () => refresh(),
   };
   const status = isLoading
     ? "Loading bookings…"
@@ -928,7 +412,7 @@ export default function App() {
         monthName={monthName}
         monthRevenue={complete ? todayStats.monthRevenue : null}
         monthCompleted={todayStats.monthCompleted}
-        onRefresh={() => setReloadKey((key) => key + 1)}
+        onRefresh={() => refresh()}
         isRefreshDisabled={isLoading || isSaving}
         onSignOut={isDemoMode ? null : handleLogout}
         shortcutsOn={shortcutsOn}
@@ -1005,7 +489,7 @@ export default function App() {
 
           <div className="job-list" data-key={shortcutsOn ? "J / K" : undefined} aria-busy={isLoading || undefined}>
             {isLoading ? <><p role="status">Loading jobs…</p>{[0, 1, 2].map((n) => <div key={n} className="job-card job-card--skeleton" aria-hidden="true"><i /><i /><i /></div>)}</> : null}
-            {!isLoading && dataError ? <div role="alert"><p>Jobs could not be loaded: {dataError}</p><button type="button" className="button button--secondary" onClick={() => setReloadKey((key) => key + 1)}>Retry</button></div> : null}
+            {!isLoading && dataError ? <div role="alert"><p>Jobs could not be loaded: {dataError}</p><button type="button" className="button button--secondary" onClick={() => refresh()}>Retry</button></div> : null}
             {complete && filteredJobs.length === 0 ? (
               <p role="status">{jobs.length ? "No bookings match this filter." : <>No bookings yet. New requests appear here as customers submit them, starting under “Needs a quote”. Want to look around first? <a href="?demo=1">Open the sample data</a>.</>}</p>
             ) : null}

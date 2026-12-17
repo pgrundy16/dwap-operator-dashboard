@@ -1,9 +1,11 @@
 // @ts-check
 import { cents, instant, object, paymentLink } from "../../contracts/scalars.js";
 
-/** @template {{ requestId: string }} T @param {T[]} jobs @param {string | null | undefined} requestId */
+/** An explicit Request ID selects exactly one row. A repeated ID is ambiguous, so it selects nothing. Without an ID the first row is returned for callers that only want a default. @template {{ requestId: string }} T @param {T[]} jobs @param {string | null | undefined} requestId */
 export function selectBooking(jobs, requestId) {
-  return requestId ? jobs.find(job => job.requestId === requestId) : jobs[0];
+  if (!requestId) return jobs[0];
+  const matches = jobs.filter(job => job.requestId === requestId);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** @param {unknown} job @param {Record<string, unknown>} expectedFields */
