@@ -1,4 +1,4 @@
-# [PLACEHOLDER COMPANY] Operator Dashboard
+# DWAP Operator Dashboard
 
 React/Vite operator UI → same-origin Vercel API → Google Apps Script → Google Sheets and Calendar. The booking site creates requests. Time Ticket is a separate app that consumes booking data.
 

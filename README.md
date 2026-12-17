@@ -1,20 +1,33 @@
-# [PLACEHOLDER COMPANY] Operator Dashboard
+# DWAP Operator Dashboard
 
-React/Vite dashboard for reviewing booking requests and recording job updates. The browser calls same-origin server endpoints in `api/`. Those endpoints check a signed, HTTP-only session cookie and call the Google Apps Script backend. Customer records and server credentials are never embedded in the browser build.
+A dispatch and billing dashboard for a moving business. Operators can take a booking from intake through scheduling, payment reconciliation and completion. One immutable Request ID connects the booking, calendar events and financial records.
 
-See the [architecture](docs/architecture.md) for system design, [roadmap](docs/ROADMAP.md) for milestone scope, [handoff](docs/HANDOFF.md) for the next work package, and [testing](docs/TESTING.md) for verification. [Synthetic fixtures](test-fixtures/README.md) support isolated testing. M4–M5 are accepted, and M6 is implemented, accepted and merged. See the [M6 lifecycle map](docs/m6-lifecycle-acceptance.md), [acceptance ledger](docs/m6-acceptance-ledger.md) and [runbook](docs/m6-manual-acceptance.md) for the release record.
+## Try the demo
 
-## What currently works
+Run these commands with a Node version supported by Vite 8.
 
-- List jobs from the booking and operator sheets through Apps Script.
-- Record quote, deposit amount, balance, and a payment link that was prepared outside this app.
-- Mark a booking confirmed and create a Jobs calendar event.
-- Mark a job done and hide completed jobs after 30 days.
-- Edit booking date/time, quote, deposit, operator notes, actual duration, and operator-verified balance collection.
-- Use customer phone and email links, confirm sensitive actions, and reject invalid lifecycle transitions.
-- Reload bookings after an edit and verify submitted values persisted.
+```sh
+npm ci
+npm run dev
+```
 
-The quote button records operator details. M6 implements Square Sandbox invoice/payment reconciliation, manually approved email/Quo drafts and recoverable LOST/CANCELLED outcomes by immutable Request ID. External sending and payment actions stay operator-controlled. See the [M6 lifecycle acceptance](docs/m6-lifecycle-acceptance.md) and [acceptance ledger](docs/m6-acceptance-ledger.md) for completed release verification. M6.5 hardening is the next milestone.
+Open the local URL with `?demo=1`. Pick a new request, record a quote, then use **Reset demo** to return to the original records. All demo changes stay in memory. No account or provider credentials are required. The default route requires an authenticated gateway.
+
+| Workspace | Purpose |
+| --- | --- |
+| Operations | Review requests, edit bookings, approve messages and confirm lifecycle changes. |
+| Week | Inspect the schedule in Toronto time. Crew and travel estimates are illustrative. |
+| Dispatch | Explore a day's stops using sample coordinates and estimated travel times. |
+| Pipeline | Find bookings by stage and open their details. |
+| Finances | Review quoted value, collections and outstanding balances. Payout, tax, capacity and margin examples appear only in the demo. |
+
+## Architecture and release status
+
+React and Vite serve the interface. A same-origin Vercel API validates the operator session and calls Google Apps Script for Sheets and Calendar operations. Square Sandbox supplies payment evidence. Operator payment records remain distinct from provider verification. An operator approves and sends customer messages manually.
+
+M6 is accepted on the isolated stack. M6.5 is in progress. Individual operator identities, CI, cross-browser acceptance and production readiness remain open.
+
+[Architecture](docs/architecture.md) · [Testing](docs/TESTING.md) · [Roadmap](docs/ROADMAP.md) · [Design system](DESIGN.md) · [Synthetic fixtures](test-fixtures/README.md)
 
 ## Server configuration
 
@@ -35,7 +48,7 @@ For session, request validation and credential boundaries, see the [architecture
 
 ## Apps Script
 
-Create a **standalone Apps Script project**, add [Code.gs](apps-script/Code.gs), [Billing.gs](apps-script/Billing.gs) and [appsscript.json](apps-script/appsscript.json), and deploy it as a Web App. Set the workbook, calendars and token in **Project Settings → Script Properties**. Square’s separate Apps Script and Vercel webhook settings are documented in the [billing setup](docs/m6-billing-verification.md#configuration-and-recovery). External setup, credential changes, deployments and testing are performed manually by the operator.
+Create a **standalone Apps Script project**, add [Code.gs](apps-script/Code.gs), [Billing.gs](apps-script/Billing.gs) and [appsscript.json](apps-script/appsscript.json), and deploy it as a Web App. Set the workbook, calendars and token in **Project Settings → Script Properties**. Configure Square Sandbox separately before using billing. External setup, credential changes, deployments and testing are performed manually by the operator.
 
 The manifest enables the Google Calendar advanced service as `Calendar` (v3). In an existing editor-managed test project, add it under **Services → Add a service → Google Calendar API**. If the project uses a standard Google Cloud project, enable the Calendar API there too. Deploy a new web-app version and authorize the required scopes. Confirmation checks the lead event's Calendar status before and after removal, including cancelled events.
 
@@ -55,5 +68,3 @@ If an earlier token or passphrase was exposed, replace the Apps Script token pro
 ## Verification
 
 Run `npm ci`, `npm test`, and `npm run build`. See [testing](docs/TESTING.md) for targeted suites and isolated acceptance. Use synthetic records for portfolio screenshots.
-
-Append `?demo=1` to the dashboard URL for a public portfolio view containing only synthetic records. Demo mode bypasses sign-in, does not call the jobs API, and disables write controls. The default route remains live mode and uses only authenticated backend data.

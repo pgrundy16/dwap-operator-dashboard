@@ -134,7 +134,7 @@ A graphite ground with a single warm accent and three semantic hues.
 - **Body** (sans, 400, 1rem, 1.55, measure 72ch): prose and field values. Root size is 93.75% (15px by default) so it follows the browser setting.
 - **Label** (mono, 0.8rem floor, `--track-caps` 0.08em, or `--track-caps-wide` 0.12em for section labels): metadata, status pills, group counts. Nothing is set below 0.8rem.
 
-Headings use `text-wrap: balance`; paragraphs and short notices `text-wrap: pretty`. Figures use tabular numerals. Buttons, tabs and pills trim to cap height where `text-box` is supported. Weights are only the three loaded (400, 500, 600).
+Headings use `text-wrap: balance`; paragraphs and short notices `text-wrap: pretty`. Figures use tabular numerals. Buttons, tabs and pills trim to cap height where `text-box` is supported. Sans uses 400, 500, 600 and 700. Mono uses 400, 500 and 600.
 
 ## Layout
 
@@ -146,7 +146,7 @@ Flat with tonal layering: Ground, then Surface, then Surface Raised. No resting 
 
 ## Shapes
 
-Square corners everywhere in the workspace (radius 0). One-pixel hairline borders define regions; a 2px gold underline marks the selected tab or filter. The sign-in card is the only rounded element.
+Square corners everywhere in the workspace (radius 0). One-pixel hairline borders define regions; a 2px gold underline marks the selected tab or filter. The sign-in card and workspace dock use rounded corners.
 
 ## Components
 
@@ -188,19 +188,19 @@ Ctrl or Cmd+K, or the header search button. A native dialog that finds a booking
 
 ### Workspaces
 Five pages share one header, one dock and one set of tokens.
-- **Operations**: the queue on the left, the booking on the right. The only place a booking is changed.
+- **Operations**: the queue on the left, the booking on the right. Booking controls are shared with the Pipeline drawer. The queue starts with 40 cards and expands to show a selected booking.
 - **Pipeline**: four lanes (New request, Quote recorded, Confirmed, Done and closed). Lane titles are small caps labels, cards are the same job card summary, tinted by status. Draws 40 cards per lane, then "Show more". A card opens the full booking in a drawer.
 - **Week** and **Dispatch**: the schedule by day and the route for one day. Travel time is a hatched block with a text label.
-- **Finances**: five headline figures, revenue by week, money by stage, owed by week. Sample history is hatched and labelled; real figures are solid.
+- **Finances**: six headline figures, revenue by week, money by stage, owed by week. Sample history is hatched and labelled; real figures are solid.
 
 ### Demo chip
-One chip in the header, shown only in demo mode. It opens a short list of what is sample data and what is not built yet. Nothing about demo status appears anywhere else on the page.
+One chip in the header identifies demo mode. Week and Dispatch also label illustrative travel or crew data in live mode. It opens a short list of what is sample data and what is not built yet. Label individual sample metrics where they appear.
 
 ### Page note
 `PageNote` (and `LoadingNote`): the one-line message under a page header. Kinds: loading (status), error (alert), empty, info. Use it instead of a bare paragraph so every page announces the same way.
 
 ### Page boundary
-`PageBoundary` wraps the lazily loaded pages. If one page throws, the header and dock stay and the operator sees "This page could not be shown" with a Reload button. It resets when they move to another page.
+`PageBoundary` wraps the lazily loaded pages. If one page throws, the header and dock stay and the operator sees "This page could not be shown" with a Reload button. It resets when they move to another page. BookingLoadState shows loading or retry in place of results when a workspace cannot use the booking list.
 
 ### Status tint
 A status is colour, text and a faint tint of the same hue (`--gold-soft`, `--blue-soft`, `--green-soft`, `--red-soft`). Never tint alone.

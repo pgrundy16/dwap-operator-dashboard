@@ -27,14 +27,14 @@ One immutable Request ID threads intake, calendar, billing and messaging. Every 
 
 ## Capabilities and Constraints
 - Same-origin authenticated gateway; secrets stay server-side and out of the browser bundle.
-- Demo mode (`?demo=1`) is synthetic, read-only and independent of the live API.
+- Demo mode (`?demo=1`) is synthetic, interactive in memory and independent of the live API.
 - Request ID is immutable; Job ID is display-only.
 - Customer messages are previewed, approved and sent by the operator; the app never sends them. `SENT` is an operator attestation.
 - Square production payment access is disabled; Sandbox only.
 - Undecided: white-label configuration model (the sign-in and tab name already carry no company or city), routing/crew scheduling (post-M11), multi-operator identity provider.
 
 ## Brand Commitments
-White-label by intent: no company or city name on sign-in or the browser tab; the mark is replaceable. Current placeholder name is "[PLACEHOLDER COMPANY]". Operator-directed design language already in code: transportation control systems feel, thin borders, monospace for timestamps and identifiers, gold for actionable controls, restrained motion, IBM Plex Sans and Mono. This is a recorded commitment, not new direction.
+White-label by intent: no company or city name on sign-in or the browser tab; the mark is replaceable. The default fictional brand is Harbourline Moving & Delivery. Operator-directed design language already in code: transportation control systems feel, thin borders, monospace for timestamps and identifiers, gold for actionable controls, restrained motion, IBM Plex Sans and Mono. This is a recorded commitment, not new direction.
 
 ## Evidence on Hand
 - Synthetic records: `src/lib/demoJobs.js`, `test-fixtures/`.

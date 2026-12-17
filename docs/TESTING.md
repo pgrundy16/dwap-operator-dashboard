@@ -1,4 +1,4 @@
-# Testing the [PLACEHOLDER COMPANY] Dashboard
+# Testing the DWAP Dashboard
 
 ## Local checks
 
@@ -33,11 +33,11 @@ The [manifest of scripts](../package.json) configures Node's built-in test runne
 
 ## Manual and deployed checks
 
-[M6.5 acceptance](m6.5/ACCEPTANCE.md) governs new checks. The operator performs all external setup, deployment and verification. The M6 ledger closeout supersedes all historical holds and unchecked runbook items. Use M6 procedures only where affected. Environment URLs and deployment IDs were redacted from the current runbook and ledger. Earlier public revisions retain them. The owner should verify access and intended visibility under [.8](m6.5/SECURITY.md#public-repository-review) before sharing.
+[M6.5 acceptance](m6.5/ACCEPTANCE.md) governs new checks. The operator performs all external setup, deployment and verification. The M6 ledger closeout supersedes all historical holds and unchecked runbook items. Use M6 procedures only where affected. Environment URLs and deployment IDs were redacted from the ledger. Earlier public revisions retain them. The owner should verify access and intended visibility under [.8](m6.5/SECURITY.md#public-repository-review) before sharing.
 
-1. For UI changes, smoke-test the affected desktop and mobile views and keyboard flow. Use demo for synthetic/read-only rendering and an isolated Vercel Preview for session, API and mutation behavior. Check loading, empty, error and expired-session states when touched. Verify demo does not call the jobs API or permit writes.
-2. For Sheet, Calendar or lifecycle changes, configure the [isolated fixtures](../test-fixtures/README.md) and deploy a matching Vercel Preview and test Apps Script revision. Use the [M6 acceptance ledger](m6-acceptance-ledger.md) for release status and the [manual runbook](m6-manual-acceptance.md) for historical procedures. Compare both Sheet rows and both calendars. Preserve IDs privately and record any partial saved edits.
-3. For M6 provider integration, use Square Sandbox and test-only message destinations/configuration. Use the [historical M6 runbook](m6-manual-acceptance.md) for end-to-end deposit, balance, permitted sends, terminal states and reconciliation. Verify state after reload and at the provider. Include permission, malformed input, duplicate/replayed event and recovery checks as applicable.
+1. For UI changes, smoke-test the affected desktop and mobile views and keyboard flow. Use demo for synthetic, in-memory workflows and an isolated Vercel Preview for session, API and mutation behavior. Check loading, empty, error and expired-session states when touched. Verify demo makes no session or jobs API calls and resets to the original seed.
+2. For Sheet, Calendar or lifecycle changes, configure the [isolated fixtures](../test-fixtures/README.md) and deploy a matching Vercel Preview and test Apps Script revision. Use the [M6 acceptance ledger](m6-acceptance-ledger.md) for release status. Compare both Sheet rows and both calendars. Preserve IDs privately and record any partial saved edits.
+3. For M6 provider integration, use Square Sandbox and test-only message destinations/configuration. Exercise end-to-end deposit, balance, permitted sends, terminal states and reconciliation. Verify state after reload and at the provider. Include permission, malformed input, duplicate/replayed event and recovery checks as applicable.
 4. For cross-system checks, trace a synthetic booking from the test website through its actual configured intake service to the Sheet, dashboard and lead/Jobs calendars. Verify Time Ticket Request ID and allocations against the synthetic workbook when that interface is in scope. A single prior intake-to-lead test covers the booking script path. It does not certify the test Supabase deployment or the full production website flow.
 
 ## Milestone completion
