@@ -13,3 +13,10 @@ Continue on `codex/m6.5-hardening`. Foundation code e46e3be follows redesign 221
 **Booking navigation** — A deep Jump to booking 1,000 mounted 40 cards. At 390px the synthetic flow focused the booking heading and returned focus to the correct card with normal motion, reduced motion and the View Transition API disabled. Test the floating dock on physical devices before release.
 
 These browser observations predate the foundation changes. Repeat them with this candidate. Operator device, privacy, provider, recovery and release sign-off remain open.
+
+
+## M6.5.5 and M6.5.6 increment · December 17, 2026
+
+Branch `claude/project-thread-uokzxv` on top of `codex/m6.5-hardening` 86af879. **Implemented locally:** Code.gs and Billing.gs split into 13 modules with no body changes (.5 slice placement), and App state extracted into `useSession`, `useJobs`, `useJobSelection`, `useBookingDraft` and `useJobActions` with race, account-change, duplicate-ID and ambiguous-outcome tests (.6 F1–F5 partly). Details and gaps: [BACKEND](m6.5/BACKEND.md#implemented-module-map), [FRONTEND](m6.5/FRONTEND.md#implementation-status-december-17-2026).
+
+**Operator action before any Script deploy:** the Script project must contain exactly the 15 generated files and no old `Code.gs`. **External acceptance still open:** isolated Script deployment and rollback, real-workbook timings, Firefox/WebKit and device browser runs, assistive technology, provider and identity gates. Astra: pull before pushing; the next backend slices need the .3/.4 gates.

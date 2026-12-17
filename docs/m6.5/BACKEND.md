@@ -1,6 +1,6 @@
 # M6.5.5 Modular backend architecture
 
-**Planning complete • implementation pending.** Subsection 4.7 maps to [package .5](PROGRESS.md). Source reviewed at hardening revision `356de4b`, application baseline `80cdb7d`. Recheck this map against accepted M6 before moving code.
+**Planning complete • first implementation slice delivered (mechanical module split).** See [Implemented module map](#implemented-module-map). Subsection 4.7 maps to [package .5](PROGRESS.md). Source reviewed at hardening revision `356de4b`, application baseline `80cdb7d`. Recheck this map against accepted M6 before moving code.
 
 ## Dependency map and ownership
 
@@ -87,3 +87,47 @@ For each implementation commit update the loader inventory, README Script file l
 On mismatched files, ambiguous effects or failed readback, pause affected writes, preserve pending intents/keys and retryable deliveries, inspect authoritative Sheet/Calendar/Square state and reconcile. Restore the last verified compatible gateway/Script pair in the same project; review outstanding writes and receipts before resuming. Do not restore old Sheet snapshots over newer financial evidence. After identity cutover use only an individual-auth-compatible rollback or remain closed per the identity plan. Mechanical extractions require no data backfill or live schema conversion.
 
 **Checkpoint.** This record delivers the audit, boundaries, dependency map, extraction contracts and gates for subsection 4.7. All physical moves, test harness changes, CI/type checks, deployment and operator verification are pending. Next implementation assignment after M6 reconciliation is the .2 shared loader and fault-characterization harness, followed by .3/.4 proofs before slice 1.
+
+
+## Implemented module map
+
+December 17, 2026 · base `86af879` (codex/m6.5-hardening, Foundation CI green) · Synthetic data only. Local results only: no isolated Script deployment, no real Google or Square contention, no operator acceptance.
+
+**Foundation check before moving code.** The .2 shared loader already loads the exact inventory into one fresh VM in normal and reversed order and rejects duplicate globals (tests/gas.test.js, tests/helpers/gas.js). That is what made a physical split safe to attempt. The .3 typing foundation is only partial (Code.gs and Billing.gs were untyped JavaScript with lint and loader checks, no TypeScript), and the .4 data gate is partial. The split below changes **no function body**, so it does not depend on either gap, but the behavior-changing slices (4a, 4b, 6a–6c, 8b) remain gated on them. Nothing here claims those slices are done.
+
+**What moved.** Top-level declarations were relocated by name with their comments by a script that parses the source, checks nothing was dropped (non-blank line counts equal before and after: 1,847 for Code.gs, 436 for Billing.gs) and fails on a duplicate or unassigned declaration. Function names, call sites and bodies are unchanged. `Code.gs` no longer exists.
+
+| File | Declarations |
+| --- | --- |
+| Config.gs | `CONFIG`, `getConfig_`, `getDashboardSpreadsheet_`, `getTimezone_` |
+| Router.gs | `doGet`, `doPost`, `handleRequest_`, `jsonResponse_` |
+| Auth.gs | `assertAuthorized_`, `constantTimeEquals_` |
+| Validation.gs | `validateDashboardPayload_`, `isValidDashboardId_` |
+| Time.gs | `nowIso_`, `addDaysIso_`, `parseDate_`, `formatDate_`, `buildCombinedDateTime_`, `parseTorontoLocalDateTime_` |
+| JobRepository.gs | headers and aliases, list/merge, row lookup and save, normalization, retention, `saveSquareDepositEvidence_`, `buildJobId_` |
+| BookingRepository.gs | intake Status and schedule writes and restores |
+| CalendarService.gs | calendar getters, lookup, availability, snapshot/apply/restore, `removeTerminalEvent_`, event status |
+| JobLifecycle.gs | status guards, `updateBooking_`, `updateJobForDeposit_`, `confirmBooking_`, `completeJob_`, terminal review and transition, `saveLifecycleRecord_` |
+| CommunicationService.gs | `updateCommunication_` |
+| PaymentService.gs | `verifySquareDeposit_` |
+| SquareService.gs | `squareConfig_`, `squareRead_`, `diagnoseSquareSandboxConnection`, `squareId_`, `squareMoney_` |
+| Billing.gs | invoice intent, creation, link, recovery, reconciliation, `handleBilling_`, `handleSquareWebhook_` |
+
+Mapped to the slices above: 1 (Config), 2a (Router, Auth, Validation), 3 and 4a/4b/6/7/8 (placement only, not the behavioral changes in those rows), 5 (CalendarService), 8a (SquareService; `verifySquareDeposit_` moved to PaymentService but still calls the same helpers). Slice 2b (Vercel normalizer and classifier extraction), 9 (allowlisted error codes) and the identity/audit interfaces are **not started**. Dependency notes: all files share one V8 global scope with no top-level cross-file calls, so load order does not matter and the reversed-order test proves it. The operator-run `diagnoseSquareSandboxConnection` and public `doGet`/`doPost` keep their names.
+
+**Deployment consequence.** The generated inventory is 13 modules plus `Contracts.gs` and `appsscript.json`. The Script project must drop the old `Code.gs` and `Billing.gs` bodies when copying the new set, otherwise every global is declared twice. The rollback pair is the previous four-file set with its matching gateway. This has not been exercised in a Google project.
+
+### Sheet read measurement (L14, partial)
+
+tests/backend-workload.test.js seeds 100 and 1,000 synthetic Jobs and intake rows (36 columns, half sharing one display Job ID) and counts `getValues` cells for one `getExistingJobRecord_` Request ID lookup:
+
+| Rows | Sheet reads per lookup | Cells read per lookup |
+| --- | --- | --- |
+| 100 | 2 | 7,272 |
+| 1,000 | 2 | 72,072 |
+
+A lookup reads each Sheet once and its cost is linear in rows, with the number of reads constant. The lifecycle commands call the lookup more than once per command (initial read, readback after each persisted stage, restore verification), so a command at 1,000 rows reads a multiple of that figure. Real Apps Script latency for this volume was **not measured**: the harness counts cells, not time. **No optimization was made.** An ID-column plus target-row lookup would cut the cells read by an order of magnitude, but slice 3 requires parity on identity checks against raw rows, the retention filter and archived lookups first, and the independent readback must still read the persisted row. That is a behavior-bearing change and stays deferred until the .4 gate and a real-workbook timing from the operator justify it. No cache or index was added.
+
+### Remaining
+
+Not done: slice 2b, the behavior-changing parts of 3, 4a, 4b, 6a–6c, 7 and 8b, slice 9 error codes, any ID-column lookup, typing of the new modules, an isolated deployment and the operator acceptance and rollback drill in this section.
