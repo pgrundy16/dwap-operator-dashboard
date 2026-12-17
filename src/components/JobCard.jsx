@@ -15,7 +15,7 @@ export const JobCard = memo(function JobCard({ job, isActive, onSelect, index = 
       className={`job-card ${isActive ? "job-card--active" : ""} ${["CONFIRMED", "DONE"].includes(job.status) ? "job-card--committed" : ["NEW", "DEPOSIT_SENT"].includes(job.status) ? "job-card--open" : ""}`}
       aria-current={isActive || undefined}
       style={{ "--i": Math.min(index, 6) }}
-      onClick={() => onSelect(job.requestId)}
+      onClick={(event) => onSelect(job.requestId, "operations", event.currentTarget)}
     >
       <span className="job-card__header">
         <span className="job-card__name">{job.customerName}</span>

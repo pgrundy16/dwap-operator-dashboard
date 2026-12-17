@@ -44,7 +44,7 @@ import { TodayStrip } from "./components/TodayStrip";
 import { buildQuoteDraft, mergeDraft } from "./lib/draft";
 import { restoreFocusAfterAction } from "./lib/focusReturn";
 import { useStableCallback } from "./lib/useStable";
-import { withTransition } from "./lib/motion";
+import { openBooking, withTransition } from "./lib/motion";
 import { formatCurrency, formatJobTime } from "./lib/formatters";
 import { confirmedMessage, doneMessage } from "./lib/outcomes";
 import { calculateJobMetrics, calculateTodayMetrics, compareQueue, conflictMap, findConflicts, isDepositUnpaid, isScheduledToday } from "./lib/jobMetrics";
@@ -718,23 +718,35 @@ export default function App() {
     setReloadKey((key) => key + 1);
   }
 
-  const selectJob = useStableCallback(async (requestId, destination = "operations") => {
+  const selectJob = useStableCallback(async (requestId, destination = "operations", card) => {
     if (!requestId || isSaving || isLoading || dataError || !selectBooking(jobs, requestId)) return false;
     if (requestId !== selectedRequestId && !await allowDiscard()) return false;
-    if (requestId !== selectedRequestId) {
-      setActionError("");
-      setOutcome("");
-    }
-    if (!filteredJobs.some((job) => job.requestId === requestId)) setStatusFilter("all");
-    if (!visibleJobs.some((job) => job.requestId === requestId)) setSearch("");
-    setSelectedRequestId(requestId);
-    setViewRaw(destination);
-    if (destination === "operations" && window.matchMedia("(max-width: 720px)").matches) {
-      setMobileView("detail");
-      window.requestAnimationFrame(() => window.scrollTo({ top: 0 }));
-    }
+    const mobile = destination === "operations" && window.matchMedia("(max-width: 720px)").matches;
+    const apply = () => {
+      if (requestId !== selectedRequestId) {
+        setActionError("");
+        setOutcome("");
+      }
+      if (!filteredJobs.some((job) => job.requestId === requestId)) setStatusFilter("all");
+      if (!visibleJobs.some((job) => job.requestId === requestId)) setSearch("");
+      setSelectedRequestId(requestId);
+      setViewRaw(destination);
+      if (mobile) setMobileView("detail");
+    };
+    if (mobile) await openBooking(card, apply);
+    else apply();
     return true;
   });
+
+  function backToBookings() {
+    setMobileView("list");
+    setIsFocused(false);
+    window.requestAnimationFrame(() => {
+      const target = document.querySelector(".job-card[aria-current]") || searchRef.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+  }
 
   function selectFromStrip(job) { return selectJob(job.requestId); }
 
@@ -864,7 +876,7 @@ export default function App() {
     <section className="detail-panel detail-panel--hidden" aria-label="Selected booking">
       <p role="status">{selectionUnavailable ? "This booking is unavailable. Refresh or select another booking." : "Your current filter hides the selected booking. Pick another booking or show all."}</p>
       {hiddenByFilter && <button type="button" className="button button--secondary" onClick={() => { setStatusFilter("all"); setSearch(""); }}>Show all bookings</button>}
-      <button type="button" className="button button--ghost" onClick={() => setMobileView("list")}>Back to bookings</button>
+      <button type="button" className="button button--ghost" onClick={backToBookings}>Back to bookings</button>
     </section>
   ) : hiddenBySearch ? (
     <section className="detail-panel detail-panel--hidden" aria-label="Selected booking">
@@ -874,7 +886,7 @@ export default function App() {
   ) : showDetail ? (
           <JobDetail
             key={selectedJob.requestId}
-            onBack={() => { setMobileView("list"); window.requestAnimationFrame(() => window.scrollTo({ top: 0 })); }}
+            onBack={backToBookings}
             job={selectedJob}
             jobs={jobs}
             onOpenJob={selectJob}

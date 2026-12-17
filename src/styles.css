@@ -416,7 +416,7 @@ label { display: grid; align-content: start; gap: var(--space-tight); min-width:
 /* Phone: one screen at a time. Tablets (above 720px) keep the queue and the booking side by side. */
 @media (max-width: 720px) {
   .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
-  .list-panel { position: static; max-height: 52vh; }
+  .list-panel { position: static; max-height: none; overflow: visible; }
   .job-card__meta-grid { grid-template-columns: 1fr 1fr; }
   .detail-panel__header { grid-template-columns: minmax(0, 1fr); }
   .detail-panel__who { max-width: none; }
@@ -610,7 +610,7 @@ summary { padding-block: 6px; }
 @media (prefers-reduced-motion: no-preference) { .palette[open] { animation: confirm-in var(--fast) var(--ease-out); } }
 .palette__input { width: 100%; padding: var(--space-3) var(--space-4); border: 0; border-bottom: 1px solid var(--field-border); background: transparent; color: var(--text); font: inherit; font-size: var(--text-md); min-height: 48px; }
 .palette__input:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
-.palette__list { display: grid; margin: 0; padding: var(--space-1); list-style: none; max-height: 52vh; overflow: auto; }
+.palette__list { display: grid; margin: 0; padding: var(--space-1); list-style: none; max-height: none; overflow: visible; overflow: auto; }
 .palette__item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-3); min-height: var(--target-touch); padding: var(--space-2) var(--space-3); cursor: pointer; }
 .palette__item[aria-selected="true"] { background: var(--gold-soft); box-shadow: inset 3px 0 0 var(--gold); }
 .palette__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -741,3 +741,24 @@ button.conflict-flag { cursor: pointer; text-decoration: underline; text-underli
 .timeline__messages .button { min-height: 28px; padding: 2px 10px; }
 @media (max-width: 860px), (pointer: coarse) { .timeline__messages .button { min-height: var(--target-touch); } }
 @media (prefers-reduced-motion: no-preference) { .timeline__item { animation: rise var(--medium) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); } }
+
+@media (min-width: 22.01rem) and (max-width: 1099px) {
+  .dock--float .dock__item[aria-label="Operations"] { flex-shrink: 0; width: 80px; max-width: none; }
+}
+
+/* Returning to an existing queue must not replay the entrance stagger. */
+@media (max-width: 720px) {
+  .dashboard-grid[data-mobile="detail"] .detail-panel__who h2 { justify-self: start; max-width: 100%; }
+  .dashboard-grid[data-mobile="detail"] :is(.detail-panel, .detail-panel__who h2, .journey__track span),
+  .dashboard-grid[data-mobile="list"] .job-card:not(.job-card--skeleton),
+  .dashboard-grid[data-mobile="list"] .job-card--active::before,
+  .overview[data-mobile="list"] :is(.stat-card__value, .today-block) { animation: none; }
+}
+
+/* One identity across the two mobile screens. Hidden panels take no snapshot. */
+@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+  .dashboard-grid[data-mobile="detail"] .detail-panel__who h2 { view-transition-name: booking-name; }
+  ::view-transition-old(booking-name) { display: none; }
+  ::view-transition-new(booking-name) { animation: none; background: var(--surface); mix-blend-mode: normal; }
+  ::view-transition-group(booking-name) { animation-timing-function: var(--ease-out); z-index: 1; }
+}

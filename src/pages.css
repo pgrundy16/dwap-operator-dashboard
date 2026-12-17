@@ -30,7 +30,7 @@
 .legend__swatch { width: 14px; height: 14px; border: 1px solid var(--line-strong); }
 .legend__swatch--committed, .legend__swatch--collected { border-color: var(--green); background: color-mix(in srgb, var(--green) 26%, var(--surface)); }
 .legend__swatch--open, .legend__swatch--tentative { border-style: dashed; border-color: var(--soft); background: transparent; }
-.legend__swatch--travel, .legend__swatch--sample { background: repeating-linear-gradient(45deg, var(--line-strong) 0 2px, transparent 2px 5px); }
+.legend__swatch--travel, .legend__swatch--sample { background: repeating-linear-gradient(45deg, var(--field-border) 0 2px, transparent 2px 5px); }
 .legend__swatch--owed { border-color: var(--blue); background: color-mix(in srgb, var(--blue) 28%, var(--surface)); }
 
 /* Committed versus tentative: solid, tinted and locked, or dashed and open. */
@@ -58,7 +58,7 @@
 .week__body { position: relative; }
 .week__line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); }
 .week__now { position: absolute; z-index: 3; left: 0; right: 0; height: 0; border-top: 2px solid var(--gold); }
-.week__travel { position: absolute; z-index: 1; left: 50%; width: 10px; translate: -50% 0; background: repeating-linear-gradient(45deg, var(--line-strong) 0 2px, transparent 2px 5px); }
+.week__travel { position: absolute; z-index: 1; left: 50%; width: 10px; translate: -50% 0; background: repeating-linear-gradient(45deg, var(--field-border) 0 2px, transparent 2px 5px); }
 .week__travel.is-tight { background: repeating-linear-gradient(45deg, var(--red) 0 2px, transparent 2px 5px); }
 .wblock { position: absolute; z-index: 2; left: 5px; right: 5px; display: grid; align-content: start; gap: 1px; padding: 5px 8px; overflow: hidden; border: 1px solid var(--green); color: var(--text); text-align: left; cursor: pointer; transition: border-color var(--fast) ease, background-color var(--fast) ease; }
 .wblock.is-committed { border-left-width: 4px; background: color-mix(in srgb, var(--green) 16%, var(--surface-2)); }
@@ -278,7 +278,7 @@
 .cap__day { display: grid; gap: 4px; justify-items: center; }
 .cap__bar { position: relative; display: block; width: 100%; height: 96px; border: 1px solid var(--line); background: var(--bg); }
 .cap__fill { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--blue) 70%, var(--surface)); }
-.cap__fill--open { background: repeating-linear-gradient(45deg, var(--line-strong) 0 2px, transparent 2px 5px); }
+.cap__fill--open { background: repeating-linear-gradient(45deg, var(--field-border) 0 2px, transparent 2px 5px); }
 .cap__label { display: grid; justify-items: center; color: var(--muted); font-size: var(--text-xs); line-height: 1.1; }
 .cap__label b { color: var(--text); font-family: var(--mono); font-weight: 500; }
 .cap__day.is-today .cap__bar { border-color: var(--gold); }

@@ -43,7 +43,7 @@ function focusTerminalPanel() {
   window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
     const field = document.querySelector(".terminal-panel select, .terminal-panel textarea");
     if (!field) return;
-    field.scrollIntoView({ block: "center", behavior: "smooth" });
+    field.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     field.focus({ preventScroll: true });
   }));
 }
@@ -119,7 +119,7 @@ export function JobDetail({
   const lockHint = isReadOnly ? "Read-only: changes are turned off in this view."
     : pendingTerminal ? "A lost or cancelled change is waiting to finish. Retry it from the Activity tab."
     : closed ? "This booking is closed, so lifecycle actions are unavailable."
-    : job.status === "NEW" ? "Confirm and Done unlock once the quote is recorded."
+    : job.status === "NEW" ? "Record the quote to confirm the booking. Only confirmed jobs can be marked done."
     : job.status === "DEPOSIT_SENT" ? "Done unlocks after the booking is confirmed."
     : "";
   const pendingMessage = (job.communications?.history || []).some((item) => item.status === "PENDING_EXTERNAL");
@@ -184,7 +184,7 @@ export function JobDetail({
       <div className="detail-panel__header">
         <div className="detail-panel__who">
           {onBack ? <button type="button" className="back-to-queue" onClick={onBack}><Icon name="arrowLeft" size={16} /> Bookings</button> : null}
-          <h2>{job.customerName}</h2>
+          <h2 tabIndex={-1}>{job.customerName}</h2>
           <div className="detail-panel__header-meta">
             <span className="detail-panel__job-id">{job.jobId}</span>
             <StatusPill status={job.status} />
