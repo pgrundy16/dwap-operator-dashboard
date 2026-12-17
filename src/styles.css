@@ -165,7 +165,7 @@ a { color: var(--text); text-underline-offset: 3px; }
 .panel-heading h2 { font-size: var(--text-lg); font-weight: 600; }
 .panel-heading > span { color: var(--muted); font-family: var(--mono); font-size: var(--text-xs); }
 
-.search { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 0 10px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
+.search { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 0 10px; border: 1px solid var(--field-border); background: var(--bg); color: var(--muted); }
 .search:focus-within { border-color: var(--gold); }
 .search input { width: 100%; min-width: 0; min-height: var(--target); border: 0; background: transparent; color: var(--text); outline: 0; }
 

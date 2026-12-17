@@ -10,7 +10,7 @@ import {
   minutesLabel, overlapLanes, torontoToday, weekDays, weekLabel, weekStart,
 } from "../lib/schedule";
 
-// Committed (confirmed, done) jobs are solid and carry a lock or tick: they are booked and paid for. Open requests are
+// Committed (confirmed, done) jobs are solid and carry a lock or tick: they are booked. Open requests are
 // dashed outlines: they may still change.
 function Commit({ job }) {
   if (job.status === "DONE") return <span className="commit commit--done"><Icon name="check" size={14} />Done</span>;
@@ -21,7 +21,7 @@ function Commit({ job }) {
 function Legend() {
   return (
     <ul className="legend" aria-label="Legend">
-      <li><i className="legend__swatch legend__swatch--committed" />Committed: confirmed or done, deposit in</li>
+      <li><i className="legend__swatch legend__swatch--committed" />Committed: confirmed or done</li>
       <li><i className="legend__swatch legend__swatch--open" />Tentative: still needs a quote or deposit</li>
       <li><i className="legend__swatch legend__swatch--travel" />Travel</li>
     </ul>

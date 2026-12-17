@@ -11,7 +11,7 @@ colors:
   text: "#edeff1"
   text-muted: "#98a1a9"
   text-soft: "#c4c9ce"
-  text-faint: "#6d757c"
+  text-faint: "#8c959c"
   gold: "#f5bf1f"
   gold-hover: "#ffd042"
   gold-ink: "#14110a"
@@ -118,7 +118,7 @@ A graphite ground with a single warm accent and three semantic hues.
 
 ### Neutral
 - **Ground** (#0b0c0d), **Surface** (#121416), **Surface Raised** (#181b1e): page, panels, inset fields and active blocks.
-- **Hairline** (#2a2f34) and **Hairline Strong** (#444c54): all borders. **Text** (#edeff1), **Muted** (#98a1a9), **Soft** (#c4c9ce), **Faint** (#6d757c, disabled only).
+- **Hairline** (#2a2f34) and **Hairline Strong** (#444c54): all borders. **Text** (#edeff1), **Muted** (#98a1a9), **Soft** (#c4c9ce), **Faint** (#8c959c, disabled only).
 
 ### Named Rules
 **The One Gold Rule.** Gold marks the action the operator can take now. If two things are gold, one of them is wrong.

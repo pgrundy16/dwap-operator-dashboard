@@ -37,15 +37,27 @@ function WeeklyChart({ data }) {
     const ro = new ResizeObserver(([entry]) => setCw(Math.max(200, Math.round(entry.contentRect.width))));
     ro.observe(el); return () => ro.disconnect();
   }, []);
-  const W = cw; const H = 250; const L = 44; const B = 28; const T = 12;
+  const W = cw; const H = 250; const B = 28; const T = 12;
   const max = Math.max(...data.map((d) => d.collected + d.outstanding + d.tentative), 1000);
   const top = Math.ceil(max / 1000) * 1000;
+  const [gutter, setGutter] = useState(56);
+  useEffect(() => {
+    const labels = ref.current?.querySelectorAll(".chart__scale");
+    if (!labels?.length) return;
+    const measure = () => setGutter(Math.ceil(Math.max(...Array.from(labels, (label) => label.getComputedTextLength()))) + 12);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    labels.forEach((label) => observer.observe(label));
+    return () => observer.disconnect();
+  }, [top]);
+  const L = Math.min(gutter, W / 2);
   const bw = (W - L) / data.length;
   const y = (v) => T + (H - T - B) * (1 - v / top);
   return (
     <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Revenue by week: collected, still owed, and tentative">
       <defs><pattern id="hatchS" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" className="chart__hatch" /></pattern></defs>
-      {[0, 0.25, 0.5, 0.75, 1].map((f) => <g key={f}><line className="chart__grid" x1={L} x2={W} y1={y(top * f)} y2={y(top * f)} /><text className="chart__tick" x={L - 8} y={y(top * f) + 4} textAnchor="end">{compact(top * f)}</text></g>)}
+      {[0, 0.25, 0.5, 0.75, 1].map((f) => <g key={f}><line className="chart__grid" x1={L} x2={W} y1={y(top * f)} y2={y(top * f)} /><text className="chart__tick chart__scale" x={L - 8} y={y(top * f) + 4} textAnchor="end">{compact(top * f)}</text></g>)}
       {data.map((d, i) => {
         const x = L + i * bw + bw * 0.18; const w = bw * 0.64;
         const hC = (d.collected / top) * (H - T - B); const hO = (d.outstanding / top) * (H - T - B); const hT = (d.tentative / top) * (H - T - B);
@@ -56,7 +68,7 @@ function WeeklyChart({ data }) {
             {d.sample ? <rect fill="url(#hatchS)" x={x} y={base - hC} width={w} height={hC} /> : null}
             <rect className="chart__bar chart__bar--owed" x={x} y={base - hC - hO} width={w} height={hO} />
             <rect className="chart__bar chart__bar--tentative" x={x} y={base - hC - hO - hT} width={w} height={hT} />
-            {bw >= 54 || i % 2 === (data.length - 1) % 2 ? <text className="chart__tick" x={x + w / 2} y={H - 8} textAnchor="middle">{d.label}</text> : null}
+            {(data.length - 1 - i) % Math.max(1, Math.ceil(54 / bw)) === 0 ? <text className="chart__tick" x={i === data.length - 1 ? W - 2 : x + w / 2} y={H - 8} textAnchor={i === data.length - 1 ? "end" : "middle"}>{d.label}</text> : null}
           </g>
         );
       })}
