@@ -189,7 +189,7 @@ Ctrl or Cmd+K, or the header search button. A native dialog that finds a booking
 
 ### Workspaces
 Five pages share one header, one dock and one set of tokens.
-- **Operations**: the queue on the left, the booking on the right. Booking controls are shared with the Pipeline drawer. The queue starts with 40 cards and expands to show a selected booking.
+- **Operations**: the queue on the left, the booking on the right. Booking controls are shared with the Pipeline drawer. The queue opens on the selected page of up to 40 cards. Operators can expand in either direction. On phones the page scrolls as one list. Opening a card moves the name into the booking heading over 220ms on supporting browsers. Reduced motion skips the transition. Back returns focus to the selected card.
 - **Pipeline**: four lanes (New request, Quote recorded, Confirmed, Done and closed). Lane titles are small caps labels, cards are the same job card summary, tinted by status. Draws 40 cards per lane, then "Show more". A card opens the full booking in a drawer.
 - **Week** and **Dispatch**: the schedule by day and the route for one day. Travel time is a hatched block with a text label.
 - **Finances**: three headline figures, with quote and pipeline figures in a disclosure, revenue by week, money by stage, owed by week. Sample history is hatched and labelled. The expandable table provides weekly values and identifies sample rows. Cancelled deposits are excluded from Collected. Booking dates never stand in for payment dates.
