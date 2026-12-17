@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [quality, contracts, ui, build, security, chromium, firefox, webkit]
+        suite: [quality, contracts, ui, security]
     env:
       SUITE: ${{ matrix.suite }}
       BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -58,19 +58,68 @@ jobs:
             quality) npm install --prefix qa --ignore-scripts && npm run lint && npm run format:check && npm run typecheck && npm run check:gas ;;
             contracts) npm test && npm run test:contracts ;;
             ui) npm install --prefix qa --ignore-scripts && npm run test:ui && npm run test:hooks ;;
-            build) npm run check:build ;;
             security) git diff --exit-code -- package-lock.json test-fixtures/booking-site/package-lock.json ;;
-            chromium|firefox|webkit)
-              npm install --prefix qa --ignore-scripts
-              qa/node_modules/.bin/playwright install --with-deps "$SUITE"
-              npm run check:build
-              npm run test:e2e -- "$SUITE" ;;
             *) exit 1 ;;
           esac
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            test-fixtures/booking-site/package-lock.json
+      - run: npm install -g npm@11.11.0
+      - run: npm ci && npm ci --prefix test-fixtures/booking-site && npm run check:build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dashboard
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            test-fixtures/booking-site/package-lock.json
+      - run: npm install -g npm@11.11.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: dashboard
+          path: dist
+      - env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          npm install --prefix qa --ignore-scripts
+          qa/node_modules/.bin/playwright install --with-deps "$ENGINE"
+          npm run test:e2e -- "$ENGINE"
   required:
     if: always()
-    needs: checks
+    needs: [checks, build, browser]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - run: test "${{ needs.checks.result }}" = success
+      - run: |
+          test "${{ needs.checks.result }}" = success
+          test "${{ needs.build.result }}" = success
+          test "${{ needs.browser.result }}" = success
