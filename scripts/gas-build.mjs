@@ -12,7 +12,7 @@ function standalone() {
     return statement.name.text;
   });
   // Only exported, platform-independent functions are supported. No module loader at runtime.
-  const body = source.replace(/^export function /gm, "function ").replaceAll('import("./domain.js").RequestId', "string");
+  const body = source.replace(/^export function /gm, "function ").replaceAll('import("./domain.js").RequestId', "string").replaceAll('import("./domain.js").Command', "Record<string, unknown>");
   return "var DashboardContracts = (function () {\n" + body + "return { " + names.join(", ") + " };\n})();\n";
 }
 

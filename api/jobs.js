@@ -1,186 +1,10 @@
-import { validAppsScriptUrl } from "../server/appsScript.js";
+import { dispatchScript, validAppsScriptUrl } from "../server/appsScript.js";
 import { isAuthenticated, noStore, sameOrigin } from "../server/auth.js";
 
-const ACTIONS = new Set(["sendDeposit", "confirmBooking", "completeJob", "updateBooking", "verifyDeposit", "createBilling", "linkBilling", "reconcileBilling", "communication", "markLost", "cancelBooking", "correctTerminalReason"]);
-const MAX_BODY_BYTES = 16 * 1024;
-const MAX_IDENTIFIER_LENGTH = 128;
-const MAX_PAYMENT_LINK_LENGTH = 2048;
-const MAX_MONEY_AMOUNT = 100_000_000;
+import { command, object as isPlainObject } from "../contracts/scalars.js";
+import { readJson } from "../server/json.js";
 
-function isPlainObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function isIdentifier(value) {
-  return typeof value === "string" &&
-    value === value.trim() && value.length > 0 &&
-    value.length <= MAX_IDENTIFIER_LENGTH &&
-    !/[\u0000-\u001f\u007f]/.test(value);
-}
-
-function isMoneyAmount(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_MONEY_AMOUNT &&
-    Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
-}
-
-
-function requestBodySize(req) {
-  const declaredSize = Number(req.headers["content-length"] || 0);
-  if (Number.isFinite(declaredSize) && declaredSize > 0) return declaredSize;
-  try {
-    return Buffer.byteLength(JSON.stringify(req.body ?? null), "utf8");
-  } catch {
-    return MAX_BODY_BYTES + 1;
-  }
-}
-
-function validateActionPayload(body) {
-  if (!isPlainObject(body)) return { error: "A JSON object is required." };
-  const { action } = body;
-  if (!ACTIONS.has(action)) return { error: "Unsupported action." };
-
-  const billingAction = ["createBilling", "linkBilling", "reconcileBilling"].includes(action);
-  const allowed = action === "communication"
-    ? new Set(["action", "requestId", "operation", "kind", "channel", "language", "messageId", "deliveryStatus", "policyConfirmed"])
-    : ["markLost", "cancelBooking", "correctTerminalReason"].includes(action)
-    ? new Set(["action", "requestId", "reasonCode", "reasonNote"])
-    : billingAction
-    ? new Set(action === "linkBilling" ? ["action", "requestId", "invoiceId"] : ["action", "requestId"])
-    : action === "verifyDeposit"
-    ? new Set(["action", "requestId", "paymentId"])
-    : action === "updateBooking"
-    ? new Set(["action", "jobId", "requestId", "preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"])
-    : action === "sendDeposit"
-    ? new Set(["action", "jobId", "requestId", "quoteTotal", "depositAmount", "balanceDue", "depositLink"])
-    : action === "completeJob"
-      ? new Set(["action", "jobId", "requestId", "actualDurationHours"])
-      : new Set(["action", "jobId", "requestId"]);
-  if (Object.keys(body).some((key) => !allowed.has(key))) {
-    return { error: "The request contains unsupported fields." };
-  }
-
-  if (!isIdentifier(body.requestId) ||
-      (body.jobId !== undefined && !isIdentifier(body.jobId))) {
-    return { error: "A valid Request ID is required." };
-  }
-
-  const normalized = { action };
-  if (body.jobId !== undefined) normalized.jobId = body.jobId.trim();
-  if (body.requestId !== undefined) normalized.requestId = body.requestId.trim();
-
-  if (billingAction) {
-    if (!isIdentifier(body.requestId)) return { error: "A valid Request ID is required." };
-    if (action === "linkBilling") {
-      if (typeof body.invoiceId !== "string" || !/^[A-Za-z0-9_:-]{1,192}$/.test(body.invoiceId)) return { error: "Invalid invoice ID." };
-      normalized.invoiceId = body.invoiceId;
-    }
-  }
-
-  if (action === "communication") {
-    if (!isIdentifier(body.requestId)) return { error: "A valid Request ID is required." };
-    if (body.operation === "approve") {
-      if (!["QUOTE_DEPOSIT", "CONFIRMATION", "RESCHEDULE", "COMPLETION_BALANCE", "CANCELLATION", "LOST_CLOSURE"].includes(body.kind) ||
-          !["EMAIL", "QUO"].includes(body.channel) || !["en", "fr"].includes(body.language) ||
-          body.messageId !== undefined || body.deliveryStatus !== undefined || body.policyConfirmed !== true) return { error: "Invalid communication approval." };
-      Object.assign(normalized, { operation: body.operation, kind: body.kind, channel: body.channel, language: body.language, policyConfirmed: true });
-    } else if (body.operation === "resolve" && typeof body.messageId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(body.messageId) &&
-               ["SENT", "FAILED"].includes(body.deliveryStatus) && body.kind === undefined && body.channel === undefined && body.language === undefined && body.policyConfirmed === undefined) {
-      Object.assign(normalized, { operation: body.operation, messageId: body.messageId, deliveryStatus: body.deliveryStatus });
-    } else return { error: "Invalid communication outcome." };
-  }
-
-  if (["markLost", "cancelBooking", "correctTerminalReason"].includes(action)) {
-    const reasons = action === "markLost" ? ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "OTHER"] :
-      action === "cancelBooking" ? ["CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"] :
-      ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"];
-    if (!isIdentifier(body.requestId) || body.jobId !== undefined || !reasons.includes(body.reasonCode) ||
-        typeof body.reasonNote !== "string" || body.reasonNote.trim().length < 5 || body.reasonNote.length > 500 ||
-        /[\u0000-\u001f\u007f]/.test(body.reasonNote)) return { error: "Invalid terminal reason or Request ID." };
-    normalized.reasonCode = body.reasonCode;
-    normalized.reasonNote = body.reasonNote.trim();
-  }
-
-  if (action === "verifyDeposit") {
-    if (!isIdentifier(body.requestId) || typeof body.paymentId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(body.paymentId)) {
-      return { error: "A Request ID and valid Square payment ID are required." };
-    }
-    normalized.paymentId = body.paymentId;
-  }
-
-  if (action === "updateBooking") {
-    const fields = ["preferredDate", "preferredTime", "estimatedTimeHours", "quoteTotal", "depositAmount", "operatorNotes", "actualDurationHours", "balanceCollected"];
-    if (!fields.some((field) => Object.hasOwn(body, field))) return { error: "No changes supplied." };
-    for (const field of fields) {
-      if (!Object.hasOwn(body, field)) continue;
-      const value = body[field];
-      if (field === "preferredDate") {
-        if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || (Number.isNaN(new Date(value + "T12:00:00Z").getTime()) || new Date(value + "T12:00:00Z").toISOString().slice(0, 10) !== value)) return { error: "Invalid proposed date." };
-      } else if (field === "preferredTime") {
-        if (typeof value !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return { error: "Invalid proposed time." };
-      } else if (field === "operatorNotes") {
-        if (typeof value !== "string" || value.length > 5000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) return { error: "Invalid operator notes." };
-      } else if (field === "balanceCollected") {
-        if (typeof value !== "boolean") return { error: "Balance-collected must be true or false." };
-      } else if (field === "actualDurationHours" && value !== null && value <= 0) {
-        return { error: "Actual duration must be greater than zero." };
-      } else if (field === "estimatedTimeHours") {
-        if (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || value > 24) return { error: "Estimated duration must be greater than zero and no more than 24 hours." };
-      } else if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > (field === "actualDurationHours" ? 1000 : MAX_MONEY_AMOUNT))) {
-        return { error: "Invalid " + field + "." };
-      }
-      if (["quoteTotal", "depositAmount"].includes(field) && value !== null && !isMoneyAmount(value)) {
-        return { error: "Invalid " + field + ". Use a CAD amount with at most two decimal places." };
-      }
-      normalized[field] = value;
-    }
-  }
-
-  if (action === "sendDeposit") {
-    for (const field of ["quoteTotal", "depositAmount", "balanceDue"]) {
-      if (!isMoneyAmount(body[field])) {
-        return { error: `${field} must be between 0 and ${MAX_MONEY_AMOUNT}.` };
-      }
-      normalized[field] = body[field];
-    }
-    if (body.depositAmount > body.quoteTotal) return { error: "Deposit cannot exceed quote." };
-    const expectedBalance = Math.max(Math.round((body.quoteTotal - body.depositAmount) * 100) / 100, 0);
-    if (Math.round(body.balanceDue * 100) !== Math.round(expectedBalance * 100)) {
-      return { error: "Balance due must equal quote total minus deposit amount." };
-    }
-
-    if (body.depositLink !== undefined) {
-      if (typeof body.depositLink !== "string" || body.depositLink.length > MAX_PAYMENT_LINK_LENGTH) {
-        return { error: "The payment link is invalid." };
-      }
-      const link = body.depositLink.trim();
-      if (link) {
-        try {
-          const parsedLink = new URL(link);
-          if (parsedLink.protocol !== "https:" || parsedLink.username || parsedLink.password) {
-            return { error: "The payment link must be a credential-free HTTPS URL." };
-          }
-        } catch {
-          return { error: "The payment link must be a valid HTTPS URL." };
-        }
-      }
-      normalized.depositLink = link;
-    } else {
-      normalized.depositLink = "";
-    }
-  }
-
-  if (action === "completeJob" && body.actualDurationHours !== undefined) {
-    if (typeof body.actualDurationHours !== "number" ||
-        !Number.isFinite(body.actualDurationHours) ||
-        body.actualDurationHours < 0 ||
-        body.actualDurationHours > 1000) {
-      return { error: "Actual duration must be between 0 and 1000 hours." };
-    }
-    normalized.actualDurationHours = body.actualDurationHours;
-  }
-
-  return { payload: normalized };
-}
+export const config = { api: { bodyParser: false } };
 
 export default async function handler(req, res) {
   noStore(res);
@@ -202,10 +26,6 @@ export default async function handler(req, res) {
     return res.status(403).json({ ok: false, error: "Request origin was rejected." });
   }
 
-  if (req.method === "POST" && requestBodySize(req) > MAX_BODY_BYTES) {
-    return res.status(413).json({ ok: false, error: "Request body is too large." });
-  }
-
   const config = {
     url: validAppsScriptUrl(process.env.DASHBOARD_APPS_SCRIPT_URL || ""),
     token: process.env.DASHBOARD_API_TOKEN,
@@ -217,30 +37,20 @@ export default async function handler(req, res) {
   let action = "listJobs";
   let actionPayload = {};
   if (req.method === "POST") {
-    const validation = validateActionPayload(req.body);
-    if (validation.error) {
-      return res.status(400).json({ ok: false, error: validation.error });
+    const parsed = await readJson(req, 16384);
+    if (parsed.status !== 200) return res.status(parsed.status).json({ ok: false, error: "Invalid JSON request or size." });
+    const body = parsed.value;
+    if (!command(body) || (body.depositLink && !URL.canParse(body.depositLink))) {
+      return res.status(400).json({ ok: false, error: "Invalid booking action or fields." });
     }
-    action = validation.payload.action;
-    actionPayload = validation.payload;
+    action = body.action;
+    actionPayload = { ...body };
+    if (body.reasonNote) actionPayload.reasonNote = body.reasonNote.trim();
+    if (action === "sendDeposit") actionPayload.depositLink = body.depositLink || "";
   }
 
   try {
-    const upstream = await fetch(config.url, {
-      method: "POST",
-      headers: {
-        "Accept": "application/json",
-        "Content-Type": "text/plain;charset=utf-8",
-      },
-      body: JSON.stringify({ ...actionPayload, action, token: config.token }),
-      redirect: "follow",
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!upstream.ok) {
-      return res.status(502).json({ ok: false, error: "Could not reach the job service." });
-    }
-
-    const data = await upstream.json();
+    const data = await dispatchScript(config.url, JSON.stringify({ ...actionPayload, action, token: config.token }));
     if (!isPlainObject(data) || data.ok !== true) {
       const message = typeof data?.error === "string" ? data.error : "";
       // Only return explicitly classified calendar errors; never echo arbitrary

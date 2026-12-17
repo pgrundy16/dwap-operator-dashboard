@@ -151,8 +151,13 @@ function handleRequest_(request) {
     }
     assertAuthorized_(request.payload || {});
 
-    var action = request.payload.action || CONFIG.actions.listJobs;
+    var action = request.payload.action;
     validateDashboardPayload_(action, request.payload || {});
+    if (action !== CONFIG.actions.listJobs) {
+      var command = Object.assign({}, request.payload);
+      delete command.token;
+      if (!DashboardContracts.command(command)) throw new Error("Unsupported request field.");
+    }
 
     if (["createBilling", "linkBilling", "reconcileBilling"].indexOf(action) !== -1) {
       return jsonResponse_({ ok: true, job: handleBilling_(request.payload) });

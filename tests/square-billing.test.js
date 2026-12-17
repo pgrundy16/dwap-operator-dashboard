@@ -675,8 +675,8 @@ test("authenticated reconciliation and signed webhook retry, duplicate and older
     globalThis.fetch = async (_url, options) => scriptDenied ? { ok: false, status: 403 } : ({
       ok: true, json: async () => JSON.parse(h.context.doPost({ postData: { contents: options.body } }).text),
     });
-    const headers = { origin: "https://dashboard.example", host: "dashboard.example" }, login = response();
-    sessionHandler({ method: "POST", headers, body: { passphrase: environment.DASHBOARD_PASSPHRASE } }, login);
+    const headers = { "content-type": "application/json", origin: "https://dashboard.example", host: "dashboard.example" }, login = response();
+    await sessionHandler({ method: "POST", headers, body: { passphrase: environment.DASHBOARD_PASSPHRASE } }, login);
     headers.cookie = login.headers["set-cookie"].split(";")[0];
     const created = [response(), response()];
     await Promise.all(created.map(res => jobsHandler({ method: "POST", headers, body: { action: "createBilling", requestId: "REQ-1" } }, res)));
@@ -745,9 +745,9 @@ test("signed-in financial edits are rejected before and after invoice creation w
       else process.env[key] = value;
     }
   });
-  const headers = { origin: "https://dashboard.example", host: "dashboard.example" };
+  const headers = { "content-type": "application/json", origin: "https://dashboard.example", host: "dashboard.example" };
   const login = gatewayResponse();
-  sessionHandler({ method: "POST", headers, body: { passphrase: env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers, body: { passphrase: env.DASHBOARD_PASSPHRASE } }, login);
   assert.equal(login.code, 200);
   headers.cookie = login.headers["set-cookie"].split(";")[0];
   t.mock.method(globalThis, "fetch", async (_url, options) => ({
@@ -1127,7 +1127,7 @@ function gatewayResponse() {
 }
 
 test("interrupted LOST and CANCELLED protect both authenticated boundaries and retry identically", async (t) => {
-  const headers = { host: "dashboard.example", origin: "https://dashboard.example" };
+  const headers = { "content-type": "application/json", host: "dashboard.example", origin: "https://dashboard.example" };
   for (const [target, billing] of [
     ["LOST", "none"], ["CANCELLED", "none"], ["LOST", "intent"], ["CANCELLED", "draft"],
     ["LOST", "invoice"], ["CANCELLED", "invoice"],
@@ -1162,7 +1162,7 @@ test("interrupted LOST and CANCELLED protect both authenticated boundaries and r
         }
       });
       const login = gatewayResponse();
-      sessionHandler({ method: "POST", headers, body: { passphrase: env.DASHBOARD_PASSPHRASE } }, login);
+      await sessionHandler({ method: "POST", headers, body: { passphrase: env.DASHBOARD_PASSPHRASE } }, login);
       const cookie = login.headers["set-cookie"].split(";")[0];
       const upstream = t.mock.method(globalThis, "fetch", async (_url, options) => ({
         ok: true,

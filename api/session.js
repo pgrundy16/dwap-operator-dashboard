@@ -1,6 +1,11 @@
 import { clearSession, noStore, sameOrigin, sessionExpiresAt, setSession, validPassphrase } from "../server/auth.js";
 
-export default function handler(req, res) {
+import { readJson } from "../server/json.js";
+import { object } from "../contracts/scalars.js";
+
+export const config = { api: { bodyParser: false } };
+
+export default async function handler(req, res) {
   noStore(res);
 
   if (req.method === "GET") {
@@ -27,7 +32,11 @@ export default function handler(req, res) {
   }
 
   try {
-    const passphrase = req.body?.passphrase;
+    const parsed = await readJson(req, 8192);
+    if (parsed.status !== 200 || !object(parsed.value) || Object.keys(parsed.value).length !== 1 || typeof parsed.value.passphrase !== "string") {
+      return res.status(parsed.status === 200 ? 400 : parsed.status).json({ ok: false, error: "Invalid login request." });
+    }
+    const passphrase = parsed.value.passphrase;
     if (!validPassphrase(passphrase)) {
       return res.status(401).json({ ok: false, error: "Incorrect passphrase." });
     }

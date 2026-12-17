@@ -42,11 +42,11 @@ function response() {
   };
 }
 
-const sameOriginHeaders = { origin: "https://dashboard.example", host: "dashboard.example" };
+const sameOriginHeaders = { "content-type": "application/json", origin: "https://dashboard.example", host: "dashboard.example" };
 
 test("invoice billing actions enforce session, origin and Request-ID-only payloads", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
   globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1" } }) }; };
@@ -73,7 +73,7 @@ test("invoice billing actions enforce session, origin and Request-ID-only payloa
 
 test("communication approvals reject forged outcomes and require a session and same origin", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
   globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1" } }) }; };
@@ -96,7 +96,7 @@ test("communication approvals reject forged outcomes and require a session and s
 
 test("terminal actions require session, origin, Request ID and bounded reasons", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
   globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1" } }) }; };
@@ -119,7 +119,7 @@ test("terminal actions require session, origin, Request ID and bounded reasons",
 
 test("Square verification requires session and origin, allowlists facts and proxies only Request ID/payment ID", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const body = { action: "verifyDeposit", requestId: "REQ-SYNTHETIC", paymentId: "PAY-SYNTHETIC" };
   const sent = [];
@@ -166,20 +166,20 @@ test("job data requires a valid server session", async () => {
   assert.equal(JSON.stringify(res.body).includes("customerName"), false);
 });
 
-test("login rejects bad credentials and a foreign origin", () => {
+test("login rejects bad credentials and a foreign origin", async () => {
   const bad = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: "wrong" } }, bad);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: "wrong" } }, bad);
   assert.equal(bad.code, 401);
   assert.equal(bad.headers["set-cookie"], undefined);
 
   const foreign = response();
-  sessionHandler({ method: "POST", headers: { origin: "https://other.example", host: "dashboard.example" }, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, foreign);
+  await sessionHandler({ method: "POST", headers: { origin: "https://other.example", host: "dashboard.example" }, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, foreign);
   assert.equal(foreign.code, 403);
 });
 
 test("signed, HTTP-only session permits proxied reads without revealing token", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   assert.equal(login.code, 200);
   assert.match(login.headers["set-cookie"], /HttpOnly/);
   assert.match(login.headers["set-cookie"], /SameSite=Strict/);
@@ -205,7 +205,7 @@ test("signed, HTTP-only session permits proxied reads without revealing token", 
 
 test("writes require same origin and an allowed action", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
 
   const foreign = response();
@@ -223,18 +223,18 @@ test("sessions expire server-side and protected jobs access never reaches Apps S
   Date.now = () => currentTime;
   try {
     const login = response();
-    sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+    await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
     const cookie = login.headers["set-cookie"].split(";")[0];
     assert.equal(login.body.expiresAt, Math.floor(currentTime / 1000) + 12 * 60 * 60);
 
     const active = response();
-    sessionHandler({ method: "GET", headers: { cookie } }, active);
+    await sessionHandler({ method: "GET", headers: { cookie } }, active);
     assert.equal(active.body.authenticated, true);
     assert.equal(active.body.expiresAt, login.body.expiresAt);
 
     currentTime += 12 * 60 * 60 * 1000 + 1000;
     const expired = response();
-    sessionHandler({ method: "GET", headers: { cookie } }, expired);
+    await sessionHandler({ method: "GET", headers: { cookie } }, expired);
     assert.equal(expired.body.authenticated, false);
     assert.equal(expired.body.expiresAt, null);
     let upstreamCalls = 0;
@@ -253,7 +253,7 @@ test("sessions expire server-side and protected jobs access never reaches Apps S
 
 test("job writes reject invalid fields before calling Apps Script", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   let fetchCalls = 0;
   globalThis.fetch = async () => {
@@ -296,7 +296,7 @@ test("authenticated jobs requests load and refresh around a missing Sheet identi
     addedIntake[1] = "REQ-2";
     sheets.Sheet1.cells.push(addedIntake);
     const login = response();
-    sessionHandler({ method: "POST", headers: sameOriginHeaders,
+    await sessionHandler({ method: "POST", headers: sameOriginHeaders,
       body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
     const cookie = login.headers["set-cookie"].split(";")[0];
     const headers = { ...sameOriginHeaders, cookie };
@@ -356,7 +356,7 @@ test("authenticated jobs requests load and refresh around a missing Sheet identi
 
 test("booking updates validate dates, times, amounts, notes and balance state at the gateway", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   let fetchCalls = 0;
   globalThis.fetch = async (_url, options) => {
@@ -396,7 +396,7 @@ test("booking updates validate dates, times, amounts, notes and balance state at
 
 test("job gateway rejects oversized write bodies", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const res = response();
   await jobsHandler({
@@ -409,7 +409,7 @@ test("job gateway rejects oversized write bodies", async () => {
 
 test("gateway rejects non-Apps Script upstream configuration", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const originalUrl = process.env.DASHBOARD_APPS_SCRIPT_URL;
   let fetchCalls = 0;
@@ -446,7 +446,7 @@ test("job response data is available only to an authenticated session", async ()
   assert.equal(fetchCalls, 0);
 
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const allowed = response();
   await jobsHandler({ method: "GET", headers: { cookie } }, allowed);
@@ -457,7 +457,7 @@ test("job response data is available only to an authenticated session", async ()
 
 test("gateway treats malformed upstream jobs as an upstream failure", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: true, jobs: "not-an-array" }) });
   const res = response();
@@ -468,7 +468,7 @@ test("gateway treats malformed upstream jobs as an upstream failure", async () =
 
 test("gateway exposes actionable calendar rollback errors but masks private upstream failures", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const invoke = async (error) => {
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: false, error }) });
@@ -584,7 +584,7 @@ test("CAD display keeps cents when present", () => {
 
 test("gateway exposes allowlisted billing diagnostics while hiding arbitrary provider details", async () => {
   const login = response();
-  sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const safe = "Square billing provider request failed: CREATE_INVOICE / HTTP 400 / BAD_REQUEST.";
   for (const error of [safe, safe.replace("BAD_REQUEST", "PRIVATE_SECRET"), safe + " private customer details", safe.replace("CREATE_INVOICE", "GET_PRIVATE_CUSTOMER")]) {
@@ -594,4 +594,45 @@ test("gateway exposes allowlisted billing diagnostics while hiding arbitrary pro
     assert.equal(res.code, 502);
     assert.equal(res.body.error, error === safe ? safe : "The job service rejected the request.");
   }
+});
+
+test("completion and request size are checked before dispatch even with a false length", async () => {
+  const login = response();
+  await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
+  const headers = { ...sameOriginHeaders, cookie: login.headers["set-cookie"].split(";")[0], "content-length": "1" };
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return Response.json({ ok: true }); };
+  for (const actualDurationHours of [undefined, null, 0, -1, 1001]) {
+    const res = response();
+    await jobsHandler({ method: "POST", headers, body: { action: "completeJob", requestId: "R", actualDurationHours } }, res);
+    assert.equal(res.code, 400);
+  }
+  const res = response();
+  await jobsHandler({ method: "POST", headers, body: { action: "updateBooking", requestId: "R", operatorNotes: "字".repeat(6000) } }, res);
+  assert.equal(res.code, 413);
+  assert.equal(calls, 0);
+});
+
+test("raw login and job streams reject forged fields, invalid UTF-8, wrong media types and dishonest lengths", async () => {
+  const { Readable } = await import("node:stream");
+  const stream = (bytes, headers) => Object.assign(Readable.from([bytes.subarray(0, 3), bytes.subarray(3)]), { method: "POST", headers });
+  const login = response();
+  await sessionHandler(stream(Buffer.from(JSON.stringify({ passphrase: process.env.DASHBOARD_PASSPHRASE })), sameOriginHeaders), login);
+  assert.equal(login.code, 200);
+  const headers = { ...sameOriginHeaders, cookie: login.headers["set-cookie"].split(";")[0] };
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw Error("unexpected dispatch"); };
+  for (const [body, extra, code] of [
+    [Buffer.from('{"role":"admin","passphrase":"x"}'), {}, 400],
+    [Buffer.from([255]), {}, 400],
+    [Buffer.from("{}"), { "content-type": "text/plain" }, 415],
+    [Buffer.from("字".repeat(6000)), { "content-length": "1" }, 413],
+  ]) {
+    for (const handler of [sessionHandler, jobsHandler]) {
+      const res = response();
+      await handler(stream(body, { ...headers, ...extra }), res);
+      assert.equal(res.code, code);
+    }
+  }
+  assert.equal(calls, 0);
 });

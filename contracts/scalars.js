@@ -64,3 +64,67 @@ export function messageHistory(value) {
   }
   return true;
 }
+
+/** @param {unknown} value */
+export function paymentLink(value) {
+  return typeof value === "string" && value.length <= 2048 &&
+    (value === "" || /^https:\/\/[a-z0-9.-]+(?::\d{1,5})?(?:[/?#][^\s\\]*)?$/i.test(value));
+}
+
+/** @param {unknown} body @returns {body is import("./domain.js").Command} */
+export function command(body) {
+  if (!object(body) || !requestId(body.requestId) || !safeTree(body)) return false;
+  const { action, jobId } = body;
+  const keys = Object.keys(body);
+  /** @param {string[]} fields */
+  const exact = fields => keys.every(key => ["action", "requestId", ...fields].includes(key));
+  if (jobId !== undefined && !requestId(jobId)) return false;
+  switch (action) {
+    case "confirmBooking": return exact(["jobId"]);
+    case "completeJob": return exact(["jobId", "actualDurationHours"]) && hours(body.actualDurationHours, 1000);
+    case "createBilling":
+    case "reconcileBilling": return exact([]);
+    case "linkBilling": return exact(["invoiceId"]) && typeof body.invoiceId === "string" && /^[A-Za-z0-9_:-]{1,192}$/.test(body.invoiceId);
+    case "verifyDeposit": return exact(["paymentId"]) && typeof body.paymentId === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(body.paymentId);
+    case "communication":
+      if (body.operation === "resolve") return exact(["operation", "messageId", "deliveryStatus"]) &&
+        typeof body.messageId === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(body.messageId) &&
+        (body.deliveryStatus === "SENT" || body.deliveryStatus === "FAILED");
+      return body.operation === "approve" && exact(["operation", "kind", "channel", "language", "policyConfirmed"]) &&
+        body.policyConfirmed === true && (body.channel === "EMAIL" || body.channel === "QUO") &&
+        (body.language === "en" || body.language === "fr") && typeof body.kind === "string" &&
+        ["QUOTE_DEPOSIT", "CONFIRMATION", "RESCHEDULE", "COMPLETION_BALANCE", "CANCELLATION", "LOST_CLOSURE"].includes(body.kind);
+    case "markLost":
+    case "cancelBooking":
+    case "correctTerminalReason":
+      return exact(["reasonCode", "reasonNote"]) && typeof body.reasonNote === "string" &&
+        body.reasonNote.trim().length >= 5 && body.reasonNote.length <= 500 && !/[\u0000-\u001f\u007f]/.test(body.reasonNote) &&
+        typeof body.reasonCode === "string" && (body.reasonCode === "OTHER" ||
+          (action !== "cancelBooking" && ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT"].includes(body.reasonCode)) ||
+          (action !== "markLost" && ["CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE"].includes(body.reasonCode)));
+    case "sendDeposit": {
+      const quote = cents(body.quoteTotal), deposit = cents(body.depositAmount);
+      return exact(["jobId", "quoteTotal", "depositAmount", "balanceDue", "depositLink"]) &&
+        quote !== null && deposit !== null && deposit <= quote && cents(body.balanceDue) === quote - deposit &&
+        (body.depositLink === undefined || paymentLink(body.depositLink));
+    }
+    case "updateBooking": {
+      const changes = keys.filter(key => !["action", "requestId", "jobId"].includes(key));
+      return changes.length > 0 && changes.every(key => {
+        const value = body[key];
+        switch (key) {
+          case "preferredDate": return dateOnly(value);
+          case "preferredTime": return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+          case "estimatedTimeHours": return hours(value, 24);
+          case "actualDurationHours": return value === null || hours(value, 1000);
+          case "quoteTotal":
+          case "depositAmount": return value === null || cents(value) !== null;
+          case "balanceCollected": return typeof value === "boolean";
+          case "operatorNotes": return typeof value === "string" && value.length <= 5000 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value);
+          default: return false;
+        }
+      });
+    }
+    default: return false;
+  }
+}
