@@ -191,3 +191,42 @@ test("contact links refuse header controls even at trimmed edges", async () => {
   for (const value of ["a@example.invalid\r", "a%0A@example.invalid", "a%0d@example.invalid"]) assert.equal(emailHref(value), null);
   assert.equal(phoneHref("514\n5550100"), null);
 });
+
+test("terminal ledger rejects malformed history and invalid pending transitions", async () => {
+  const { terminalLedger } = await import("../contracts/scalars.js");
+  const { demoJobs } = await import("../src/lib/demoJobs.js");
+  const ledger = structuredClone(demoJobs.find(job => job.status === "LOST").terminalState);
+  assert.equal(terminalLedger(ledger), true);
+  assert.equal(terminalLedger({ ...ledger, financialReview: [] }), false);
+  assert.equal(terminalLedger({ ...ledger, history: [{ ...ledger.history[0], reasonCode: "WEATHER" }] }), false);
+  const pending = {
+    target: "LOST", source: "NEW", reasonCode: "PRICE", reasonNote: "Sample note",
+    startedAt: "2026-11-04T15:00:00Z", actor: "authenticated_dashboard_session",
+  };
+  assert.equal(terminalLedger({ ...ledger, history: [], pending }), true);
+  assert.equal(terminalLedger({ ...ledger, history: [], pending: { ...pending, source: "CONFIRMED" } }), false);
+  assert.equal(terminalLedger({ ...ledger, history: [], pending: { ...pending, actor: "demo_session" } }), false);
+});
+
+test("mutation receipts prove the requested effect even when the booking identity matches", async () => {
+  const { decodeJob, matchesMutation } = await import("../contracts/jobs.js");
+  const base = { requestId: "REQ", jobId: "JOB", status: "NEW" };
+  const examples = [
+    [{ action: "updateBooking", operatorNotes: "New note" }, { operatorNotes: "New note" }, { operatorNotes: "Old note" }],
+    [{ action: "sendDeposit", quoteTotal: 100, depositAmount: 25, balanceDue: 75 },
+      { status: "DEPOSIT_SENT", quoteTotal: 100, depositAmount: 25, balanceDue: 75, depositSentAt: "2026-12-17T20:00:00Z" },
+      { quoteTotal: 100, depositAmount: 25, balanceDue: 75 }],
+    [{ action: "confirmBooking" },
+      { status: "CONFIRMED", confirmedAt: "2026-12-17T20:00:00Z", calendarEventId: "jobs", leadCalendarEventId: "lead" },
+      { status: "CONFIRMED", confirmedAt: "2026-12-17T20:00:00Z", calendarEventId: "lead", leadCalendarEventId: "lead" }],
+    [{ action: "completeJob", actualDurationHours: 2 },
+      { status: "DONE", completedAt: "2026-12-17T20:00:00Z", actualDurationHours: 2 },
+      { status: "DONE", completedAt: "2026-12-17T20:00:00Z", actualDurationHours: 1 }],
+  ];
+  for (const [action, accepted, stale] of examples) {
+    const input = { requestId: base.requestId, ...action };
+    assert.equal(command(input), true);
+    assert.equal(matchesMutation(input, decodeJob({ ...base, ...accepted })), true, input.action);
+    assert.equal(matchesMutation(input, decodeJob({ ...base, ...stale })), false, input.action);
+  }
+});

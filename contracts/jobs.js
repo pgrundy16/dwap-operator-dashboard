@@ -1,5 +1,5 @@
 // @ts-check
-import { cents, dateOnly, hours, instant, messageHistory, object, paymentLink, requestId, safeTree, status } from "./scalars.js";
+import { cents, dateOnly, hours, instant, messageHistory, object, paymentLink, requestId, safeTree, status, terminalLedger, validCadMinor } from "./scalars.js";
 
 const text = ["serviceType", "customerName", "phone", "email", "pickupAddress", "dropoffAddress", "additionalNotes", "operatorNotes", "calendarEventId", "leadCalendarEventId"];
 const flags = ["stairsInvolved", "elevatorAtPickup", "elevatorAtDropoff", "depositPaid", "balanceCollected"];
@@ -12,15 +12,10 @@ function project(source, keys) {
   return Object.fromEntries(keys.filter(key => Object.prototype.hasOwnProperty.call(source, key)).map(key => [key, source[key]]));
 }
 
-/** @param {unknown} n @returns {n is number} */
-function minor(n) {
-  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= 1e10;
-}
-
 /** @param {unknown} payment */
 function validPayment(payment) {
   return object(payment) && typeof payment.paymentId === "string" && /^[A-Za-z0-9_:-]{1,192}$/.test(payment.paymentId) &&
-    minor(payment.amountCents) && minor(payment.refundedCents) && payment.refundedCents <= payment.amountCents &&
+    validCadMinor(payment.amountCents) && validCadMinor(payment.refundedCents) && payment.refundedCents <= payment.amountCents &&
     typeof payment.status === "string" && ["COMPLETED", "APPROVED", "PENDING", "FAILED", "CANCELED"].includes(payment.status);
 }
 
@@ -28,7 +23,7 @@ function validPayment(payment) {
 function evidence(value, id) {
   if (value === undefined || (object(value) && !Object.keys(value).length)) return {};
   if (!object(value) || value.requestId !== id || value.schemaVersion !== 1 || value.environment !== "sandbox" ||
-      !validPayment(value) || !instant(value.squareUpdatedAt) || !instant(value.checkedAt) || !minor(value.expectedDepositCents) ||
+      !validPayment(value) || !instant(value.squareUpdatedAt) || !instant(value.checkedAt) || !validCadMinor(value.expectedDepositCents) ||
       value.currency !== "CAD" || typeof value.outcome !== "string" || !outcomes.includes(value.outcome)) return null;
   if (value.outcome === "VERIFIED" && (value.status !== "COMPLETED" || value.refundedCents !== 0 ||
       !value.expectedDepositCents || value.expectedDepositCents !== value.amountCents)) return null;
@@ -40,7 +35,7 @@ function evidence(value, id) {
 function billing(value, id) {
   if (value === undefined || (object(value) && !Object.keys(value).length)) return {};
   if (!object(value) || value.requestId !== id || value.schemaVersion !== 1 || value.environment !== "sandbox" ||
-      !object(value.intent) || !minor(value.intent.quoteCents) || !minor(value.intent.depositCents) ||
+      !object(value.intent) || !validCadMinor(value.intent.quoteCents) || !validCadMinor(value.intent.depositCents) ||
       value.intent.depositCents > value.intent.quoteCents) return null;
   if (value.publicUrl && (!paymentLink(value.publicUrl) || !/^https:\/\/(?:squareup\.com|squareupsandbox\.com)\/pay-invoice\//.test(String(value.publicUrl)))) return null;
   for (const key of ["customerId", "invoiceId", "orderId"]) {
@@ -48,7 +43,7 @@ function billing(value, id) {
     if (ref !== undefined && ref !== "" && (typeof ref !== "string" || !/^[A-Za-z0-9_:-]{1,192}$/.test(ref))) return null;
   }
   for (const key of ["cardPaidCents", "outstandingCents", "refundedCents", "invoiceVersion"]) {
-    if (value[key] !== undefined && !minor(value[key])) return null;
+    if (value[key] !== undefined && !validCadMinor(value[key])) return null;
   }
   for (const outcome of [value.depositOutcome, value.balanceOutcome]) {
     if (outcome !== undefined && (typeof outcome !== "string" || !outcomes.includes(outcome))) return null;
@@ -72,8 +67,8 @@ function billing(value, id) {
   };
 }
 
-/** @param {unknown} input */
-export function decodeJob(input) {
+/** @param {unknown} input @param {boolean} [allowDemoActor] */
+export function decodeJob(input, allowDemoActor = false) {
   if (!object(input) || !safeTree(input) || !requestId(input.requestId) || !requestId(input.jobId) ||
       typeof input.status !== "string" || !status(input.status.toUpperCase())) return null;
   if (text.some(key => input[key] !== undefined && typeof input[key] !== "string") ||
@@ -85,7 +80,7 @@ export function decodeJob(input) {
   if (input.depositLink !== undefined && !paymentLink(input.depositLink)) return null;
   if (input.estimatedTimeHours != null && !hours(input.estimatedTimeHours, 24)) return null;
   if (input.actualDurationHours != null && !hours(input.actualDurationHours, 1000)) return null;
-  if (input.helpersNeeded != null && !minor(input.helpersNeeded)) return null;
+  if (input.helpersNeeded != null && !validCadMinor(input.helpersNeeded)) return null;
   if (amounts.some(key => input[key] != null && cents(input[key]) === null)) return null;
   const quote = cents(input.quoteTotal), deposit = cents(input.depositAmount), balance = cents(input.balanceDue);
   if (quote === null ? deposit !== null || balance !== null : (deposit ?? 0) > quote || (balance !== null && balance !== quote - (deposit ?? 0))) return null;
@@ -97,10 +92,7 @@ export function decodeJob(input) {
   const history = Object.keys(messages).length ? messages.history : [];
   if (!Array.isArray(history) || !messageHistory(history)) return null;
   const terminal = input.terminalState === undefined ? {} : input.terminalState;
-  if (!object(terminal) || (terminal.schemaVersion !== undefined && terminal.schemaVersion !== 1)) return null;
-  if (terminal.pending !== undefined && (!object(terminal.pending) || !["LOST", "CANCELLED"].includes(String(terminal.pending.target)) || !instant(terminal.pending.startedAt))) return null;
-  if (terminal.history !== undefined && (!Array.isArray(terminal.history) || terminal.history.some(entry =>
-    !object(entry) || !["LOST", "CANCELLED"].includes(String(entry.target)) || !instant(entry.at) || typeof entry.reasonCode !== "string"))) return null;
+  if (!object(terminal) || !terminalLedger(terminal, allowDemoActor)) return null;
   if (input.serviceDetails !== undefined && !object(input.serviceDetails)) return null;
   if (input.riskFlags !== undefined && (!Array.isArray(input.riskFlags) || input.riskFlags.some(flag => typeof flag !== "string"))) return null;
   const fields = project(input, [...text, ...dates, "preferredDate", "preferredTime", "depositLink"]);
@@ -114,8 +106,8 @@ export function decodeJob(input) {
   };
 }
 
-/** @param {unknown} input */
-export function decodeList(input) {
+/** @param {unknown} input @param {boolean} [allowDemoActor] */
+export function decodeList(input, allowDemoActor = false) {
   if (!object(input) || !Array.isArray(input.jobs) || input.jobs.length > 10000 || input.version !== undefined) return null;
   const counts = new Map();
   for (const item of input.jobs) {
@@ -124,11 +116,69 @@ export function decodeList(input) {
   }
   const jobs = [];
   for (const item of input.jobs) {
-    const job = decodeJob(item);
+    const job = decodeJob(item, allowDemoActor);
     if (job && counts.get(job.requestId) === 1) jobs.push(job);
   }
   const identityIssueCount = input.identityIssueCount === undefined ? 0 : input.identityIssueCount;
   const rejected = input.rejectedCount === undefined ? 0 : input.rejectedCount;
-  if (!minor(identityIssueCount) || !minor(rejected)) return null;
+  if (!validCadMinor(identityIssueCount) || !validCadMinor(rejected)) return null;
   return { jobs, identityIssueCount, rejectedCount: rejected + input.jobs.length - jobs.length };
+}
+
+/**
+ * Check the returned snapshot against the requested action. Callers still
+ * inspect persisted state after an ambiguous write.
+ * @param {import("./domain.js").Command} command
+ * @param {ReturnType<typeof decodeJob>} job
+ */
+export function matchesMutation(command, job) {
+  if (!job || job.requestId !== command.requestId ||
+      ("jobId" in command && command.jobId !== undefined && String(job.jobId) !== command.jobId)) return false;
+  /** @type {Record<string, unknown>} */
+  const fields = job;
+  /** @type {Record<string, unknown>} */
+  const billing = job.squareBilling;
+  switch (command.action) {
+    case "updateBooking": {
+      return Object.entries(command).filter(([field]) => !["action", "requestId", "jobId"].includes(field)).every(([field, value]) =>
+        Object.prototype.hasOwnProperty.call(job, field) && fields[field] === value);
+    }
+    case "sendDeposit":
+      return job.status === "DEPOSIT_SENT" && instant(fields.depositSentAt) &&
+        fields.quoteTotal === command.quoteTotal && fields.depositAmount === command.depositAmount &&
+        fields.balanceDue === command.balanceDue && (fields.depositLink || "") === (command.depositLink || "");
+    case "confirmBooking":
+      return job.status === "CONFIRMED" && requestId(fields.calendarEventId) &&
+        fields.calendarEventId !== fields.leadCalendarEventId && instant(fields.confirmedAt);
+    case "completeJob":
+      return job.status === "DONE" && fields.actualDurationHours === command.actualDurationHours &&
+        instant(fields.completedAt);
+    case "verifyDeposit":
+      return job.squareDepositEvidence.paymentId === command.paymentId;
+    case "createBilling":
+    case "reconcileBilling":
+    case "linkBilling":
+      return typeof billing.invoiceId === "string" && billing.invoiceId.length > 0 &&
+        instant(billing.checkedAt) &&
+        (command.action !== "linkBilling" || billing.invoiceId === command.invoiceId);
+    case "communication": {
+      const history = job.communications.history;
+      if (command.operation === "resolve") {
+        return history.some(entry => entry.id === command.messageId && entry.status === command.deliveryStatus);
+      }
+      const last = history[history.length - 1];
+      return last?.status === "PENDING_EXTERNAL" && last.kind === command.kind &&
+        last.channel === command.channel && last.language === command.language;
+    }
+    case "markLost":
+    case "cancelBooking":
+    case "correctTerminalReason": {
+      const history = job.terminalState.history;
+      const last = Array.isArray(history) ? history[history.length - 1] : undefined;
+      const target = command.action === "markLost" ? "LOST" :
+        command.action === "cancelBooking" ? "CANCELLED" : job.status;
+      return !job.terminalState.pending && object(last) && job.status === target && last.target === target &&
+        last.reasonCode === command.reasonCode && last.reasonNote === command.reasonNote.trim();
+    }
+  }
 }

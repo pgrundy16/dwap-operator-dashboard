@@ -1,6 +1,6 @@
 // @ts-check
 import { command, object } from "../../contracts/scalars.js";
-import { decodeList, decodeJob } from "../../contracts/jobs.js";
+import { decodeList, decodeJob, matchesMutation } from "../../contracts/jobs.js";
 import { demoBackend } from "./demoBackend.js";
 
 /** @param {string} url @param {RequestInit} [options] */
@@ -61,7 +61,7 @@ const isDemo = typeof window !== "undefined" && new URLSearchParams(window.locat
 
 export async function fetchJobs() {
   const data = isDemo ? await demoBackend().list() : await request("/api/jobs");
-  const result = decodeList(data);
+  const result = decodeList(data, isDemo);
   if (!result) throw Error("The job service returned an invalid jobs list.");
   return result;
 }
@@ -73,8 +73,8 @@ async function postAction(action, payload) {
   if (!command(body)) throw Error("Invalid booking action or fields.");
   const raw = isDemo ? await demoBackend().act(action, payload) :
     (await request("/api/jobs", { method: "POST", body: JSON.stringify(body) })).job;
-  const job = decodeJob(raw);
-  if (!job || job.requestId !== payload.requestId || (payload.jobId && job.jobId !== payload.jobId)) {
+  const job = decodeJob(raw, isDemo);
+  if (!job || !matchesMutation(body, job)) {
     throw Error("The server did not return a matching updated job.");
   }
   return job;

@@ -49,7 +49,10 @@ test("invoice billing actions enforce session, origin and Request-ID-only payloa
   await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
-  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "NEW" } }) }; };
+  globalThis.fetch = async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return Response.json({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "DEPOSIT_SENT", squareBilling: { schemaVersion: 1, environment: "sandbox", requestId: "REQ-1", invoiceId: "inv:INVOICE-1", status: "UNPAID", checkedAt: "2026-12-17T20:00:00Z", intent: { quoteCents: 10000, depositCents: 1000 } } } });
+  };
   for (const action of ["createBilling", "linkBilling", "reconcileBilling"]) {
     const payload = { action, requestId: "REQ-1", ...(action === "linkBilling" ? { invoiceId: "inv:INVOICE-1" } : {}) };
     for (const [headers, body, status] of [
@@ -76,7 +79,10 @@ test("communication approvals reject forged outcomes and require a session and s
   await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
-  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "NEW" } }) }; };
+  globalThis.fetch = async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return Response.json({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "CONFIRMED", communications: { history: [{ id: "MSG", status: "PENDING_EXTERNAL", kind: "CONFIRMATION", channel: "EMAIL", language: "fr", approvedAt: "2026-12-17T20:00:00Z" }] } } });
+  };
   const body = { action: "communication", requestId: "REQ-1", operation: "approve", kind: "CONFIRMATION", channel: "EMAIL", language: "fr", policyConfirmed: true };
   for (const [headers, payload, expected] of [
     [sameOriginHeaders, body, 401],
@@ -99,7 +105,10 @@ test("terminal actions require session, origin, Request ID and bounded reasons",
   await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
-  globalThis.fetch = async (_url, options) => { sent.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "NEW" } }) }; };
+  globalThis.fetch = async (_url, options) => {
+    sent.push(JSON.parse(options.body));
+    return Response.json({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "LOST", terminalState: { history: [{ target: "LOST", source: "NEW", reasonCode: "PRICE", reasonNote: "Quote declined", correction: false, actor: "authenticated_dashboard_session", at: "2026-12-17T20:00:00Z" }], financialReview: { invoiceReviewRequired: false, refundReviewRequired: false, balanceReviewRequired: false, cardFundsCentsAtTransition: 0, evidenceCheckedAt: "" } } } });
+  };
   const body = { action: "markLost", requestId: "REQ-1", reasonCode: "PRICE", reasonNote: "Quote declined" };
   for (const [headers, payload, expected] of [
     [sameOriginHeaders, body, 401],
@@ -125,7 +134,7 @@ test("Square verification requires session and origin, allowlists facts and prox
   const sent = [];
   globalThis.fetch = async (_url, options) => {
     sent.push(JSON.parse(options.body));
-    return { ok: true, json: async () => ({ ok: true, job: { requestId: body.requestId, jobId: "J", status: "DEPOSIT_SENT" } }) };
+    return { ok: true, json: async () => ({ ok: true, job: { requestId: body.requestId, jobId: "J", status: "DEPOSIT_SENT", squareDepositEvidence: { schemaVersion: 1, environment: "sandbox", requestId: body.requestId, paymentId: body.paymentId, currency: "CAD", status: "COMPLETED", outcome: "VERIFIED", squareUpdatedAt: "2026-12-17T20:00:00Z", checkedAt: "2026-12-17T20:01:00Z", amountCents: 1000, refundedCents: 0, expectedDepositCents: 1000 } } }) };
   };
   for (const [headers, payload, expected] of [
     [sameOriginHeaders, body, 401],

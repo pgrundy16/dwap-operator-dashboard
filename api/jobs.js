@@ -1,5 +1,5 @@
 // @ts-check
-import { decodeList, decodeJob } from "../contracts/jobs.js";
+import { decodeList, decodeJob, matchesMutation } from "../contracts/jobs.js";
 import { dispatchScript, validAppsScriptUrl } from "../server/appsScript.js";
 import { isAuthenticated, noStore, sameOrigin } from "../server/auth.js";
 
@@ -38,6 +38,8 @@ export default async function handler(req, res) {
   }
 
   let action = "listJobs";
+  /** @type {import("../contracts/domain.js").Command | undefined} */
+  let mutation;
   /** @type {Record<string, unknown>} */
   let actionPayload = {};
   if (req.method === "POST") {
@@ -48,6 +50,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: "Invalid booking action or fields." });
     }
     action = body.action;
+    mutation = body;
     actionPayload = { ...body };
     if ("reasonNote" in body) actionPayload.reasonNote = body.reasonNote.trim();
     if (body.action === "sendDeposit") actionPayload.depositLink = body.depositLink || "";
@@ -97,7 +100,7 @@ export default async function handler(req, res) {
       });
     }
     const job = decodeJob(data.job);
-    if (!job || job.requestId !== actionPayload.requestId || (actionPayload.jobId && job.jobId !== actionPayload.jobId)) {
+    if (!mutation || !matchesMutation(mutation, job)) {
       return res.status(502).json({ ok: false, error: "The job service returned an invalid response." });
     }
     return res.status(200).json({ ok: true, job });

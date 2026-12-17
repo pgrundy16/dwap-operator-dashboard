@@ -17,6 +17,7 @@ function squareRead_(config, path, body) {
   } else {
     operation = path === "locations" ? "LIST_LOCATIONS" : path.indexOf("invoices?") === 0 ? "LIST_INVOICES" : path.indexOf("invoices/") === 0 ? "GET_INVOICE" : path.indexOf("orders/") === 0 ? "GET_ORDER" : path.indexOf("payments/") === 0 ? "GET_PAYMENT" : path.indexOf("refunds/") === 0 ? "GET_REFUND" : operation;
   }
+  if (operation === "PROVIDER_REQUEST" || path.length > 4096) throw new Error("Square billing response is invalid.");
   var status = "UNAVAILABLE", code = "TRANSPORT_ERROR", dueDateRejected = false;
   try {
     var options = { method: body === undefined ? "get" : "post", muteHttpExceptions: true, followRedirects: false,
@@ -26,7 +27,11 @@ function squareRead_(config, path, body) {
     var responseStatus = response.getResponseCode();
     if (Number.isInteger(responseStatus) && responseStatus >= 100 && responseStatus <= 599) status = responseStatus;
     var data;
-    try { data = JSON.parse(response.getContentText()); }
+    try {
+      var raw = response.getContentText();
+      if (typeof raw !== "string" || raw.length > 1024 * 1024) throw new Error("provider");
+      data = JSON.parse(raw);
+    }
     catch (error) { code = "MALFORMED_RESPONSE"; throw new Error("provider"); }
     if (status === "UNAVAILABLE" || status < 200 || status >= 300 || (data && data.errors)) {
       // Never echo Square detail/field values, raw bodies, URLs or exceptions.
@@ -290,8 +295,9 @@ function createBillingInvoice_(job, state, config, amounts) {
 }
 
 function squareMoney_(money) {
-  if (!money || money.currency !== "CAD" || !Number.isSafeInteger(money.amount) || money.amount < 0 || money.amount > 10000000000) throw new Error("Square billing response is invalid.");
-  return money.amount;
+  var amount = DashboardContracts.squareCad(money);
+  if (amount === null) throw new Error("Square billing response is invalid.");
+  return amount;
 }
 
 function validateBillingOrder_(order, job, config, amounts, expectedOrderId) {

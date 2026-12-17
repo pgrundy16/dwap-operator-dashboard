@@ -144,3 +144,51 @@ export function draftBalance(quote, deposit) {
   const paid = cents(decimal(deposit === "" || deposit == null ? 0 : deposit));
   return total === null || paid === null ? "" : Math.max(0, total - paid) / 100;
 }
+
+/** @param {unknown} value @param {boolean} [allowDemoActor] */
+export function terminalLedger(value, allowDemoActor = false) {
+  if (!object(value) || (value.schemaVersion !== undefined && value.schemaVersion !== 1)) return false;
+  if (!Object.keys(value).length) return true;
+
+  /** @param {Record<string, unknown>} entry */
+  function validReason(entry) {
+    const { target, reasonCode, reasonNote, actor } = entry;
+    const reasons = target === "LOST" ? ["PRICE", "NO_RESPONSE", "SCHEDULE", "SERVICE_FIT", "OTHER"] :
+      target === "CANCELLED" ? ["CUSTOMER_REQUEST", "WEATHER", "STAFFING", "DUPLICATE", "OTHER"] : [];
+    return typeof reasonCode === "string" && reasons.includes(reasonCode) &&
+      typeof reasonNote === "string" && reasonNote.trim().length >= 5 &&
+      reasonNote.length <= 500 && !/[\u0000-\u001f\u007f]/.test(reasonNote) &&
+      (actor === "authenticated_dashboard_session" || (allowDemoActor && actor === "demo_session"));
+  }
+
+  /** @param {Record<string, unknown>} entry */
+  function validSource(entry) {
+    return entry.target === "LOST" ? entry.source === "NEW" || entry.source === "DEPOSIT_SENT" :
+      entry.source === "CONFIRMED";
+  }
+
+  if (!Array.isArray(value.history) || value.history.length > 21 ||
+      !value.history.every(entry => object(entry) && validReason(entry) && instant(entry.at) &&
+        (entry.correction === true ? entry.source === undefined || entry.source === entry.target :
+          entry.correction === false && validSource(entry)))) return false;
+
+  if (value.pending !== undefined && (!object(value.pending) || !validReason(value.pending) ||
+      !validSource(value.pending) || !instant(value.pending.startedAt))) return false;
+
+  const review = value.financialReview;
+  return object(review) && typeof review.invoiceReviewRequired === "boolean" &&
+    typeof review.refundReviewRequired === "boolean" && typeof review.balanceReviewRequired === "boolean" &&
+    typeof review.cardFundsCentsAtTransition === "number" && Number.isSafeInteger(review.cardFundsCentsAtTransition) &&
+    review.cardFundsCentsAtTransition >= 0 && review.cardFundsCentsAtTransition <= 1e10 &&
+    (review.evidenceCheckedAt === "" || instant(review.evidenceCheckedAt));
+}
+
+/** @param {unknown} value @returns {value is number} */
+export function validCadMinor(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 1e10;
+}
+
+/** @param {unknown} value */
+export function squareCad(value) {
+  return object(value) && value.currency === "CAD" && validCadMinor(value.amount) ? value.amount : null;
+}

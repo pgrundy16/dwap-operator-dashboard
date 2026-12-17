@@ -401,11 +401,6 @@ function updateBooking_(payload) {
         throw error;
       }
     }
-    var persistedRecord = getExistingJobRecord_(payload);
-    if (!bookingPatchMatches_(persistedRecord, updated, patch)) {
-      throw new Error("Saved booking values could not be verified after reloading the Sheet.");
-    }
-    return persistedRecord;
   } finally {
     lock.releaseLock();
   }
@@ -1144,11 +1139,7 @@ function validateStoredRecord_(record, isIntake) {
     if (data.schemaVersion !== undefined && data.schemaVersion !== 1) throw error;
     if (field === "communications" && (!DashboardContracts.messageHistory(data.history) ||
         data.history.some(function(item) { return typeof item.fingerprint !== "string" || !item.fingerprint; }))) throw error;
-    if (field === "terminalState" && ((!data.pending && !Array.isArray(data.history)) ||
-        (data.pending && ["LOST", "CANCELLED"].indexOf(data.pending.target) === -1) ||
-        (data.history !== undefined && (!Array.isArray(data.history) || data.history.some(function(item) {
-          return !item || ["LOST", "CANCELLED"].indexOf(item.target) === -1 || !item.reasonCode;
-        }))))) throw error;
+    if (field === "terminalState" && (!Object.keys(data).length || !DashboardContracts.terminalLedger(data))) throw error;
     if (field === "squareBilling" || field === "squareDepositEvidence") {
       if (data.schemaVersion !== 1 || data.requestId !== record.requestId || data.environment !== "sandbox" || data.source !== "square") throw error;
       if (field === "squareBilling" && (!DashboardContracts.object(data.intent) || !Number.isSafeInteger(data.intent.quoteCents) ||
