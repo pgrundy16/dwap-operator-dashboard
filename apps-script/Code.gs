@@ -219,6 +219,14 @@ function handleRequest_(request) {
   }
 }
 
+function consistentOverlay_(intake, saved) {
+  if (intake.rawDisplayId && saved.rawDisplayId && intake.rawDisplayId !== saved.rawDisplayId) return false;
+  if (!intake.rawStatus || intake.rawStatus === saved.status) return true;
+  // A lost response can leave the intake promoted while Jobs still holds the durable intent.
+  var pending = saved.terminalState && saved.terminalState.pending;
+  return Boolean(pending && pending.source === saved.status && pending.target === intake.rawStatus);
+}
+
 function listJobs_(diagnostics) {
   var spreadsheet = getDashboardSpreadsheet_();
   var bookingsRows = readSheetRows_(spreadsheet, CONFIG.bookingsSheetName, diagnostics).map(function(row) {
@@ -237,6 +245,11 @@ function listJobs_(diagnostics) {
     var jobsRow = jobsByKey[key];
     if (jobsRow) {
       delete jobsByKey[key];
+      if (!consistentOverlay_(bookingRow, jobsRow)) {
+        if (!diagnostics) throw new Error("Conflicting booking identity or status. Reconcile manually.");
+        diagnostics.identityIssueCount++;
+        return null;
+      }
     }
     if (diagnostics && diagnostics.invalid && diagnostics.invalid[key]) return null;
     return normalizeJobRecord_(mergeObjects_(bookingRow, jobsRow || {}));
@@ -1208,7 +1221,12 @@ function readSheetRows_(spreadsheet, sheetName, diagnostics) {
   }).map(function(record) {
     try {
       validateStoredRecord_(record, intake);
-      return normalizeJobRecord_(record);
+      var canonical = normalizeJobRecord_(record);
+      Object.defineProperties(canonical, {
+        rawStatus: { value: normalizeStatus_(record.status) },
+        rawDisplayId: { value: record.jobId },
+      });
+      return canonical;
     } catch (error) {
       if (!diagnostics) throw error;
       diagnostics.invalid = diagnostics.invalid || Object.create(null);
@@ -1855,7 +1873,7 @@ function mergeObjects_(base, override) {
       return;
     }
 
-    if (Object.prototype.hasOwnProperty.call(patch, field) && (field === "depositLink" || field === "operatorNotes" || field === "balanceCollected" || field === "quoteTotal" || field === "depositAmount" || field === "actualDurationHours")) {
+    if (Object.prototype.hasOwnProperty.call(patch, field) && (field === "depositLink" || field === "operatorNotes" || field === "balanceCollected" || field === "quoteTotal" || field === "depositAmount" || field === "balanceDue" || field === "actualDurationHours")) {
       merged[field] = patch[field];
       return;
     }

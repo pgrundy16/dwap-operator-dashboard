@@ -530,6 +530,7 @@ test("payment/refund webhooks resolve invoice through verified order and work fo
   const h = billingHarness(); assertOk(h.action()); h.settle(10000, 40000);
   const headers = h.sheets.Jobs.cells[0];
   h.sheets.Jobs.cells[1][headers.indexOf("status")] = "DONE";
+  h.sheets.Sheet1.cells[1][h.sheets.Sheet1.cells[0].indexOf("Status")] = "DONE";
   h.sheets.Jobs.cells[1][headers.indexOf("completedAt")] = "2020-01-01T00:00:00Z";
   assert.equal(h.webhook("PAY-EVENT", "payment", "PAY-1").ok, true);
   assert.equal(h.context.billingJob_("REQ-1").squareBilling.balanceOutcome, "VERIFIED");
@@ -544,6 +545,7 @@ test("terminal bookings reconcile existing invoices and refunds without creating
   const h = billingHarness(); assertOk(h.action()); h.settle(10000);
   const headers = h.sheets.Jobs.cells[0];
   h.sheets.Jobs.cells[1][headers.indexOf("status")] = "CANCELLED";
+  h.sheets.Sheet1.cells[1][h.sheets.Sheet1.cells[0].indexOf("Status")] = "CANCELLED";
   assert.equal(assertOk(h.action("reconcileBilling")).squareBilling.depositOutcome, "VERIFIED");
   assert.equal(h.action("createBilling").ok, false);
   h.provider.refunds["REFUND-TERMINAL"] = { id: "REFUND-TERMINAL", payment_id: "PAY-1", status: "COMPLETED" };

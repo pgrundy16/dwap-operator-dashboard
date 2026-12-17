@@ -150,3 +150,27 @@ test("internal fields cannot be supplied in public identity-only commands", asyn
     }
   }
 });
+
+test("conflicting identity and status block edits, duplicate groups are suppressed in full", () => {
+  for (const field of ["jobId", "status", "duplicate"]) {
+    const { request, sheets, state } = harness();
+    const [headers, row] = sheets.Jobs.cells;
+    if (field === "duplicate") sheets.Jobs.cells.push([...row]);
+    else row[headers.indexOf(field)] = field === "status" ? "DONE" : "OTHER";
+    const snapshot = JSON.stringify(sheets);
+    const list = request({ action: "listJobs", requestId: undefined, paymentId: undefined });
+    assert.deepEqual(list.jobs, []);
+    assert(list.identityIssueCount > 0);
+    assert.equal(request({ action: "updateBooking", operatorNotes: "test", paymentId: undefined }).ok, false);
+    assert.equal(JSON.stringify(sheets), snapshot);
+    assert.equal(state.calls.length, 0);
+  }
+});
+
+test("CAD edits operate on integer cents, preserve omissions and clear explicitly", () => {
+  const { request } = harness();
+  const update = patch => request({ action: "updateBooking", paymentId: undefined, ...patch });
+  assert.equal(update({ quoteTotal: 0.3, depositAmount: 0.1 }).job.balanceDue, 0.2);
+  assert.equal(update({ operatorNotes: "untouched" }).job.balanceDue, 0.2);
+  assert.equal(update({ quoteTotal: null, depositAmount: null }).job.balanceDue, null);
+});

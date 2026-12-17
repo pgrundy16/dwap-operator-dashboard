@@ -74,7 +74,7 @@ function billingJob_(requestId) {
   var intake = readSheetRows_(spreadsheet, CONFIG.bookingsSheetName).filter(function(row) { return row.requestId === requestId; });
   var jobs = readSheetRows_(spreadsheet, CONFIG.jobsSheetName);
   var matches = jobs.filter(function(row) { return row.requestId === requestId; });
-  if (intake.length !== 1 || matches.length !== 1) {
+  if (intake.length !== 1 || matches.length !== 1 || !consistentOverlay_(intake[0], matches[0])) {
     throw new Error("Square billing requires one intake and Jobs identity.");
   }
   // Use raw rows so late refunds can reconcile archived DONE jobs.

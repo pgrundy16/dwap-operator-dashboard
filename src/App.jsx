@@ -941,7 +941,7 @@ export default function App() {
       <CommandPalette open={paletteOpen} jobs={available ? jobs : []} commands={paletteCommands} onClose={() => setPaletteOpen(false)} onSelectJob={selectJob} onTab={(tab) => { setActiveTab(tab); if (selectedJob) selectJob(selectedJob.requestId); }} />
       <div className="dashboard-notices">
         {malformedCount ? <p role="alert">Partial list. Changes are disabled. Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
-        {identityIssueCount ? <p role="alert">Skipped {identityIssueCount} Sheet row{identityIssueCount === 1 ? "" : "s"} with missing or unmatched Request IDs. Saved job details may be incomplete. Restore the original Request IDs in the workbook, then refresh to enable changes.</p> : null}
+        {identityIssueCount ? <p role="alert">Skipped {identityIssueCount} Sheet row{identityIssueCount === 1 ? "" : "s"} with missing, conflicting or invalid data. Review the original workbook rows, then refresh to enable changes.</p> : null}
         {actionError ? <p role="alert">Could not save job: {actionError}</p> : null}
         {outcome ? <p className="notice--verified" role="status"><span className="notice__text"><Icon name="check" size={16} />{outcome}</span> <button type="button" className="button button--ghost" onClick={() => setOutcome("")}>Dismiss</button></p>
           : feedback.state === "success" && saveState === "idle" ? <p className="notice--verified" role="status">Saved and verified for {feedback.name}.</p> : null}

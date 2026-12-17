@@ -123,6 +123,7 @@ test("recheck uses the current saved deposit without changing financial or opera
 test("terminal booking can recheck only its already linked standalone payment", () => {
   const h = harness(); assert.equal(h.request().ok, true);
   h.sheets.Jobs.cells[1][h.sheets.Jobs.cells[0].indexOf("status")] = "LOST";
+  h.sheets.Sheet1.cells[1][h.sheets.Sheet1.cells[0].indexOf("Status")] = "LOST";
   h.state.payment.updated_at = "2026-12-07T12:01:00Z";
   h.state.payment.refunded_money = { amount: 1000, currency: "CAD" };
   assert.equal(h.request().job.squareDepositEvidence.outcome, "REFUND_REVIEW");
