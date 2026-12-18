@@ -26,7 +26,7 @@ Use a seeded synthetic workbook with legacy and current rows, duplicate display 
 
 ## 1. Automated local verification
 
-Local prerequisites are the reconciled source, reproducible installs and synthetic fixtures. Implement missing suites in the owning package before its exit. The existing acceptance runner invokes Node, both builds and diff checks. Today only test/build/dev/preview scripts exist. Preserve the eight suites in [the baseline](BASELINE.md), including pending-terminal-ui.test.js. Run each slice first, then the complete CI job set on the same candidate.
+Local prerequisites are the reconciled source, reproducible installs and synthetic fixtures. Implement missing suites in the owning package before its exit. The acceptance runner (`scripts/acceptance-local.mjs`) and the npm scripts listed in [TESTING](../TESTING.md) cover lint, format, strict types, Node, contract, UI, hook, browser, GAS parity, both builds, audits, secret scan and diff checks. Preserve the eight suites in [the baseline](BASELINE.md), including pending-terminal-ui.test.js. Run each slice first, then the complete CI job set on the same candidate.
 
 | ID / requirement | Exercise and expected result | Required evidence |
 | --- | --- | --- |
@@ -77,11 +77,34 @@ Operator runs these planned scripts against pinned **isolated** origins after X0
 | X03 · identity and security settings | Owner approves provider/roles, scope model, MFA/recovery, idle/absolute and revocation limits, callback origins, restricted membership/audit store, retention/deletion, backups and restore access. Verify grants and least privilege in provider/Google/Vercel consoles. | Approved policy, assigned owners, dated configuration references and old-session/disabled-account denial. |
 | X04 · operations | Confirm protected branches require CI, deploy approvals, preview protection, isolated runners and bounded fault switches. Set representative latency/load, quota, alert detection, recovery-time/data-loss budgets and recipients before tests. Verify alert routing, restricted log access/retention, backup availability and last compatible rollback bundle. | Dated settings references, thresholds, owners, release pair and rollback authority. Disable isolated faults and verify cleanup after runs. |
 
+## Execution record · independent final review, December 18, 2026
+
+Candidate `codex/m6.5-hardening` @ `486d2b9`. Runner: Claude Opus (independent review) on Node 24.24.0 / npm 11.11.0 with clean locked installs and local Postgres 16, plus GitHub Foundation run 50196506112 on the same SHA (all ten jobs green, including `required`). Layer **L** only: no D, M or X row has run. Full report: `m6.5-review/M6.5-final-review.md` in the project files.
+
+| ID | Result | Evidence and what remains |
+| --- | --- | --- |
+| L01 | PASS (local + CI) · decision pending | Lint, format, 4 strict type targets, locked installs (3 locks), both builds, `git diff --check`, CI on 486d2b9. Required check failed closed on b961d59 (run 50174259529, security job) and passed after the fix. Coverage 91.2 % lines / 85.2 % branches / 79.6 % functions; operator decision on thresholds open. |
+| L02 | PASS for implemented vectors | Contracts 184/184. Legacy Script typing remains a .3 deferral. |
+| L03 | PARTIAL | Quarantine and identity checks pass; D1 (control JSON, duplicate keys, unknown columns) open. |
+| L04 | PASS (local) | M6 lifecycle vectors pass through the new gateway and Script (Node 314/314). |
+| L05 | PASS (local) | calendar-sync suite with barriers; real Google contention is D02. |
+| L06 | PASS (local) | square-deposit and square-billing suites. |
+| L07 | PARTIAL | Webhook suite passes; durable receipts (W1) not built. |
+| L08 | PASS (local) | Communication suites; delivery reality is M02. |
+| L09 | PASS (local) | Policy matrix, relay, gateway and identity suites including the real-Postgres last-admin race. Real tenant rows A1–A12 pending. |
+| L10 | PARTIAL | gitleaks 8.24.3 over 112 commits on all refs: clean. `npm audit` 0 on three locks. Sentinel redaction tests pass. G2, G3, P1 and the deposit-link host remain open. New: F2 (identity DB TLS not enforced), F3 (collector env ceiling). |
+| L11 | **FAIL (F1)** | Failure injection passes locally, but Script telemetry is rejected by `ops:summary`, so the `integrity` rule for `CORRELATION_MISMATCH` cannot fire. The test at `tests/observability.test.js:206` is vacuous. Journal and revision tokens remain an approved .9 gap. |
+| L12 | PASS (local) | Hooks 31/31, UI 29/29. F4 (sign-in button layout) is a low UI defect. |
+| L13 | PARTIAL | Demo smoke (title, shortcut dialog focus/Escape, overflow, axe serious/critical, reload, zero network) at 1440/768/375/320: Chromium locally, all three engines in CI. Lifecycle journeys, offline/reconnect, two contexts and login expiry are not automated in a browser. |
+| L14 | PARTIAL | GAS parity and both load orders pass. Workload measurements need the isolated workbook (D05). |
+
+**Release blockers at this SHA:** F1 (before D05/O-3) and every external row in [OPERATOR-ACTIONS §8](OPERATOR-ACTIONS.md#8-final-consolidated-acceptance-checklist). No other new high-severity defect was found. Accepted risks L1–L6 and the public repository are not re-opened.
+
 ## Final acceptance checklist — pending
 
 - [x] [Accepted M6 integrated](BASELINE.md), source parity checked and R1–R4/A28 dispositions recorded.
 - [ ] Compare final candidate behavior against inherited corrections and close the [public privacy review](SECURITY.md#public-repository-review).
-- [ ] Packages .0–.10 have implementation or approved scope dispositions and linked exit evidence. Final SHA passes L01–L14 and required CI; run records distinguish tests actually executed from planned tests.
+- [ ] Packages .0–.10 have implementation or approved scope dispositions and linked exit evidence. Final SHA passes L01–L14 and required CI; run records distinguish tests actually executed from planned tests. *(486d2b9: required CI green; L11 fails on F1; L03, L07, L10, L13 and L14 partial; see execution record above.)*
 - [ ] X01–X04 verified; D01–D06 and M01–M05 complete on the matching candidate. Reconcile the M6 ledger, identity A1–A12, security findings and per-stage fault table with the results. Attach failure → fix → retest chains and any unsupported observations with impact and owner.
 - [ ] Restore, alerting, privacy, usability and performance evidence reviewed. Remove test fault switches, resolve pending synthetic operations, record rollback reference and update TESTING, architecture, data contract, decisions, tracker and handoff.
 - [ ] Operator signs the dated evidence index, residual risks, tested revisions and release decision before a separate merge review. No check is marked passed by this plan.
