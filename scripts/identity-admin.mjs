@@ -2,7 +2,7 @@
 //   IDENTITY_DATABASE_URL=... node scripts/identity-admin.mjs <command>
 //   migrate | scope <id> <label> | invite <email> <operator|admin> [scope] | list [scope] | audit [count]
 //   suspend <operatorId> [scope] | reinstate <operatorId> [scope] | revoke-sessions <operatorId>
-import { connectPostgres } from "../server/identity/db.js";
+import { connectPostgres, identityDatabaseUrl } from "../server/identity/db.js";
 import { createStore } from "../server/identity/store.js";
 
 const [command, ...args] = process.argv.slice(2);
@@ -11,7 +11,10 @@ if (!url || !command) {
   console.error("Set IDENTITY_DATABASE_URL and pass a command: migrate | scope | invite | list | audit | suspend | reinstate | revoke-sessions");
   process.exit(2);
 }
-const db = connectPostgres(url);
+let safeUrl;
+// Same TLS rule as the gateway: a remote database needs sslmode=verify-full (or require); plaintext only for a local test database.
+try { safeUrl = identityDatabaseUrl(url, { production: false }); } catch (error) { console.error(error instanceof Error ? error.message : "Invalid identity database URL."); process.exit(2); }
+const db = connectPostgres(safeUrl);
 const store = createStore(db);
 const scopeId = process.env.DASHBOARD_SCOPE_ID || "dwap";
 const now = new Date();

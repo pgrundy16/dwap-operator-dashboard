@@ -203,13 +203,27 @@ test("the Script validates the gateway correlation ID, logs a closed event and n
   assert.equal(logs.join("").includes("SENTINEL"), false);
   assert.equal(logs.join("").includes("REQ-1"), false);
   assert.equal(logs.join("").includes(h.properties.DASHBOARD_API_TOKEN), false);
-  for (const line of logs) assert.notEqual(parseEvent(line.replace('"service":"script"', '"service":"jobs"').replace('"v":1,"ts"', '"v":1,"env":"test","build":"unknown","ts"')), undefined);
+  // The raw Script line, unmodified, must be readable by the operations summary (finding F1).
+  for (const line of logs) assert.ok(parseEvent(line), "Script telemetry parses as a v1 event: " + line);
 
   logs.length = 0;
   const bad = post({ ...withAssertion({ ...body, operatorNotes: "x" }, { nowMs }), correlationId: "SENTINEL-NOTE-7731" });
   assert.equal(bad.ok, true, "a malformed ID does not block work");
   assert.equal(logs.map(line => JSON.parse(line)).some(e => e.code === "CORRELATION_MISMATCH"), true);
   assert.equal(logs.join("").includes("SENTINEL"), false);
+  // The runbook's integrity page must fire from the Script's own, unmodified lines.
+  const exported = parseLog(logs.join("\n"));
+  assert.equal(exported.rejected, 0, "no Script line is dropped by the operations parser");
+  assert.deepEqual(evaluateAlerts(exported.events, nowMs + 1000).map(a => a.rule), ["integrity"]);
+  assert.equal(exported.events[0].env, "development", "an unset DASHBOARD_ENV is reported as development");
+  h.properties.DASHBOARD_ENV = "preview";
+  logs.length = 0;
+  post({ ...withAssertion({ ...body, operatorNotes: "y" }, { nowMs }), correlationId: id });
+  assert.ok(logs.length && logs.every(line => parseEvent(line)?.env === "preview"), "DASHBOARD_ENV sets the Script envelope");
+  h.properties.DASHBOARD_ENV = "SENTINEL-NOTE-7731";
+  logs.length = 0;
+  post({ ...withAssertion({ ...body, operatorNotes: "z" }, { nowMs }), correlationId: id });
+  assert.ok(logs.every(line => parseEvent(line)?.env === "development") && !logs.join("").includes("SENTINEL"), "an unknown value is never echoed");
 
   logs.length = 0;
   assert.equal(post({ ...body, correlationId: id }).error, "Unauthorized.");
@@ -235,6 +249,14 @@ test("the browser fault collector is origin-bound, schema-closed, rate-limited a
     for (let i = 0; i < 25; i += 1) await send({ kind: "unhandled" });
     assert.equal(events().filter(e => e.code === "UI_UNHANDLED").length, 19, "20 per minute per address including the first report; excess reports are dropped, not queued");
     assert.equal((await h.send(reportHandler, { method: "GET" })).code, 405);
+
+    // F3: a distributed sender is bounded by an environment-wide ceiling, and traffic over it creates no per-address counter rows.
+    h.clock.ms += 120_000;
+    lines.length = 0;
+    for (let i = 0; i < 70; i += 1) assert.equal((await send({ kind: "transport" }, { "x-vercel-forwarded-for": `203.0.113.${i}` })).code, 204);
+    assert.equal(events().filter(e => e.code === "UI_TRANSPORT").length, 60, "only REPORT_ENV_BUDGET reports per minute are recorded");
+    const rows = await h.db.query("SELECT count(*)::int AS n FROM rate_buckets WHERE key LIKE 'ui-report:%' AND window_start = $1", [Math.floor(h.clock.ms / 60000) * 60]);
+    assert.equal(rows.rows[0].n, 60, "over-ceiling reports never reach the per-address counter");
   } finally { await h.close(); }
 });
 
@@ -245,6 +267,9 @@ test("health: public shell probe reveals only build; deep readiness needs a bear
     process.env.HEALTH_PROBE_TOKEN = "synthetic-health-probe-token-32-chars-minimum";
     const shell = await h.send(healthHandler, { method: "GET" });
     assert.deepEqual(shell.body, { ok: true, build: "unknown" });
+    const head = await h.send(healthHandler, { method: "HEAD", headers: h.headers({ authorization: "Bearer " + process.env.HEALTH_PROBE_TOKEN }) });
+    assert.deepEqual([head.code, head.body], [200, undefined], "HEAD answers the shell probe with headers only, never readiness detail");
+    assert.equal((await h.send(healthHandler, { method: "POST" })).code, 405);
     const wrong = await h.send(healthHandler, { method: "GET", headers: h.headers({ authorization: "Bearer wrong" }) });
     assert.deepEqual(wrong.body, shell.body, "a wrong token learns nothing");
     const deep = await h.send(healthHandler, { method: "GET", headers: h.headers({ authorization: "Bearer " + process.env.HEALTH_PROBE_TOKEN }) });
@@ -286,6 +311,12 @@ test("alert conditions fire on trial thresholds, stay quiet below them and previ
   assert.deepEqual(rules([...slow(10), ...slow(320)].join("\n")), ["latency:fast"]);
   assert.deepEqual(rules(slow(10).join("\n")), [], "one window is not enough");
   assert.deepEqual(rules(ev(11 * 60, { service: "health", action: "health", stage: "probe" })), ["heartbeat-missing"]);
+  // F5: an export with no probe at all is silent by default and pages when a probe is expected.
+  assert.deepEqual(rules(ev(5, {})), []);
+  const expected = evaluateAlerts(parseLog(ev(5, {})).events, NOW, undefined, { expectProbe: true });
+  assert.deepEqual(expected.map(a => a.rule), ["heartbeat-missing"]);
+  assert.match(expected[0]?.preview ?? "", /^heartbeat-missing \[\] health\/health probe unknown PROBE_FAILED/);
+  assert.deepEqual(evaluateAlerts(parseLog(ev(60, { service: "health", action: "health", stage: "probe" })).events, NOW, undefined, { expectProbe: true }), [], "a recent probe satisfies the expectation");
   const hook = evaluateAlerts(parseLog(dep(10) + "\n" + dep(20) + "\n" + dep(30)).events, NOW)[0];
   assert.match(hook.preview, /dependency:script \[production\] jobs\/updateBooking response unknown UPSTREAM_UNAVAILABLE/);
   assert.match(hook.preview, /runbook=docs\/m6\.5\/RUNBOOK\.md/);

@@ -1,7 +1,7 @@
 // @ts-check
 import { createStore } from "./store.js";
 import { createOidc } from "./oidc.js";
-import { connectPostgres } from "./db.js";
+import { connectPostgres, identityDatabaseUrl } from "./db.js";
 
 /** @typedef {{ issuer: string, origins: string[], secure: boolean, scopeId: string, subjectPrefix: string, pseudonymKey: string, relayKey: string, budgets?: { read: number, write: number, billing: number, billingEnv: number }, idleSeconds: number, absoluteSeconds: number, txSeconds: number }} IdentityConfig */
 /** @typedef {{ store: import("./store.js").IdentityStore, oidc: import("./oidc.js").Oidc, now: () => number, config: IdentityConfig }} Runtime */
@@ -35,7 +35,7 @@ export function getRuntime() {
     idleSeconds: 30 * 60, absoluteSeconds: 8 * 3600, txSeconds: 10 * 60,
   };
   current = {
-    store: createStore(connectPostgres(longSecret(env.IDENTITY_DATABASE_URL, 12))),
+    store: createStore(connectPostgres(identityDatabaseUrl(longSecret(env.IDENTITY_DATABASE_URL, 12), { production: env.NODE_ENV === "production" || env.VERCEL_ENV === "production" || env.VERCEL_ENV === "preview" }))),
     oidc: createOidc({ issuer: longSecret(env.OIDC_ISSUER, 12), clientId: longSecret(env.OIDC_CLIENT_ID, 8), clientSecret: longSecret(env.OIDC_CLIENT_SECRET, 16), redirectUri: longSecret(env.OIDC_REDIRECT_URI, 12) }),
     now: () => Date.now(), config,
   };

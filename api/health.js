@@ -12,7 +12,9 @@ import { startTrace } from "../server/telemetry.js";
 export default async function handler(req, res) {
   noStore(res);
   const trace = startTrace(res, "health", "health");
-  if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ ok: false }); }
+  // HEAD is the default of many uptime checkers: answer the public shell probe with headers only (finding F5).
+  if (req.method === "HEAD") { trace.event("probe", "ok", "OK"); return res.status(200).end(); }
+  if (req.method !== "GET") { res.setHeader("Allow", "GET, HEAD"); return res.status(405).json({ ok: false }); }
   const sha = String(process.env.VERCEL_GIT_COMMIT_SHA || "");
   const build = /^[0-9a-f]{40}$/.test(sha) ? sha.slice(0, 12) : "unknown";
   const supplied = String(req.headers.authorization || "");

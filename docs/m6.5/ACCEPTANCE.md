@@ -92,13 +92,13 @@ Candidate `codex/m6.5-hardening` @ `486d2b9`. Runner: Claude Opus (independent r
 | L07 | PARTIAL | Webhook suite passes; durable receipts (W1) not built. |
 | L08 | PASS (local) | Communication suites; delivery reality is M02. |
 | L09 | PASS (local) | Policy matrix, relay, gateway and identity suites including the real-Postgres last-admin race. Real tenant rows A1–A12 pending. |
-| L10 | PARTIAL | gitleaks 8.24.3 over 112 commits on all refs: clean. `npm audit` 0 on three locks. Sentinel redaction tests pass. G2, G3, P1 and the deposit-link host remain open. New: F2 (identity DB TLS not enforced), F3 (collector env ceiling). |
-| L11 | **FAIL (F1)** | Failure injection passes locally, but Script telemetry is rejected by `ops:summary`, so the `integrity` rule for `CORRELATION_MISMATCH` cannot fire. The test at `tests/observability.test.js:206` is vacuous. Journal and revision tokens remain an approved .9 gap. |
-| L12 | PASS (local) | Hooks 31/31, UI 29/29. F4 (sign-in button layout) is a low UI defect. |
-| L13 | PARTIAL | Demo smoke (title, shortcut dialog focus/Escape, overflow, axe serious/critical, reload, zero network) at 1440/768/375/320: Chromium locally, all three engines in CI. Lifecycle journeys, offline/reconnect, two contexts and login expiry are not automated in a browser. |
+| L10 | PARTIAL | gitleaks 8.24.3 over 112 commits on all refs: clean. `npm audit` 0 on three locks. Sentinel redaction tests pass. G2, G3, P1 and the deposit-link host remain open. F2 (identity DB TLS) and F3 (collector environment ceiling) fixed with tests in PR #4. |
+| L11 | FAIL at 486d2b9 (F1) · **fixed in PR #4** | At 486d2b9, Script telemetry was rejected by `ops:summary`, so the `integrity` rule for `CORRELATION_MISMATCH` could not fire, and the assertion at `tests/observability.test.js:206` was vacuous. PR #4 gives Script lines the gateway envelope (`env` from `DASHBOARD_ENV`, `build`). Raw Script lines now parse, and a Script `CORRELATION_MISMATCH` raises `integrity` (test). Journal and revision tokens remain an approved .9 gap. |
+| L12 | PASS (local) | Hooks 31/31, UI 29/29. F4 (sign-in button layout) fixed in PR #4. |
+| L13 | PARTIAL | Demo smoke (title, shortcut dialog focus/Escape, overflow, axe serious/critical, reload, zero network) at 1440/768/375/320: Chromium locally, all three engines in CI. PR #4 adds a sign-in screen check (button spans its column, no overflow, axe) in every engine and width. It fails on the 486d2b9 CSS and passes on the fix. Lifecycle journeys, offline/reconnect, two contexts and login expiry are not automated in a browser. |
 | L14 | PARTIAL | GAS parity and both load orders pass. Workload measurements need the isolated workbook (D05). |
 
-**Release blockers at this SHA:** F1 (before D05/O-3) and every external row in [OPERATOR-ACTIONS §8](OPERATOR-ACTIONS.md#8-final-consolidated-acceptance-checklist). No other new high-severity defect was found. Accepted risks L1–L6 and the public repository are not re-opened.
+**Release blockers at this SHA:** F1 (before D05/O-3), fixed in PR #4 together with F2–F6 (Node 317/317 locally), and every external row in [OPERATOR-ACTIONS §8](OPERATOR-ACTIONS.md#8-final-consolidated-acceptance-checklist). No other new high-severity defect was found. Accepted risks L1–L6 and the public repository are not re-opened.
 
 ## Final acceptance checklist — pending
 

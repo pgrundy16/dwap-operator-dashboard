@@ -8,6 +8,8 @@ import { startTrace } from "../server/telemetry.js";
 export const config = { api: { bodyParser: false } };
 
 const KINDS = /** @type {Record<string, string>} */ ({ render: "UI_RENDER", unhandled: "UI_UNHANDLED", rejection: "UI_REJECTION", transport: "UI_TRANSPORT", decode: "UI_DECODE" });
+/** Reports accepted per minute across all addresses. A real fault storm needs only a few samples. */
+export const REPORT_ENV_BUDGET = 60;
 const NAMES = new Set(["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError", "TimeoutError", "AbortError"]);
 
 /** Browser fault collector. Untrusted by construction: same origin only, 512-byte body, closed schema, per-address rate limit, fixed 204 answer.
@@ -29,7 +31,10 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false });
     }
     // Drop silently when over budget or the limiter is down: a fault flood must never become a second outage.
-    const dropped = await limited(rt, req, /** @type {any} */ ({ setHeader() {}, status() { return this; }, json() {} }), "ui-report", networkAddress(req), 20, 60, trace.id);
+    // Environment ceiling first: it is one counter row, so a distributed flood over the ceiling never creates per-address rows (finding F3).
+    const quiet = /** @type {any} */ ({ setHeader() {}, status() { return this; }, json() {} });
+    const dropped = await limited(rt, req, quiet, "ui-report-env", "all", REPORT_ENV_BUDGET, 60, trace.id) ||
+      await limited(rt, req, quiet, "ui-report", networkAddress(req), 20, 60, trace.id);
     if (dropped) { trace.event("ratelimit", "denied", "RATE_LIMITED"); return res.status(204).end(); }
     trace.event("report", "failed", /** @type {any} */ (KINDS[body.kind]));
     return res.status(204).end();
