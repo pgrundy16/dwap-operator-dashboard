@@ -92,6 +92,10 @@ function handleRequest_(request) {
 
     throw new Error("Unsupported action: " + action);
   } catch (error) {
+    // Waiting for the lock proves nothing was attempted, so the operator can safely try again.
+    if (/lock/i.test(error.message) && /time ?out|obtain/i.test(error.message)) {
+      return jsonResponse_({ ok: false, error: "The workbook is busy. Try again in a moment." });
+    }
     return jsonResponse_({
       ok: false,
       error: error.message,

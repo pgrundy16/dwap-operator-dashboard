@@ -154,3 +154,13 @@ test("Script error text is mapped to a closed catalogue; unclassified text and p
     }
   } finally { await h.close(); }
 });
+
+test("a busy workbook is a 503 with effect none, and it never claims a write may have happened", async () => {
+  const { h, call } = await setup("operator");
+  try {
+    await withFetch(async () => Response.json({ ok: false, error: "The workbook is busy. Try again in a moment." }), async () => {
+      const res = await call("POST", { action: "confirmBooking", requestId: "REQ-1" });
+      assert.equal(res.code, 503); assert.equal(res.body.code, "LOCK_BUSY"); assert.equal(res.body.effect, "none"); assert.equal(res.body.category, "capacity");
+    });
+  } finally { await h.close(); }
+});

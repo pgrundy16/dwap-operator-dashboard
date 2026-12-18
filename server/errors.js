@@ -18,6 +18,7 @@ export const ERRORS = Object.freeze({
   ORIGIN_DENIED: { status: 403, category: "authorization", next: "refresh", message: "Request origin was rejected." },
   ACTION_DENIED: { status: 403, category: "authorization", next: "manual_review", message: "Your role cannot perform this action." },
   RECORD_MISSING: { status: 404, category: "missing", next: "refresh", message: "Job not found for request." },
+  LOCK_BUSY: { status: 503, category: "capacity", next: "wait", message: "The workbook is busy. Try again in a moment." },
   CONFLICT: { status: 409, category: "conflict", next: "refresh", message: "The job changed or cannot move to that state. Refresh and review before retrying." },
   RECONCILIATION_REQUIRED: { status: 409, category: "partial", next: "reconcile", message: "A previous step needs review before this can continue." },
   RATE_LIMITED: { status: 429, category: "capacity", next: "wait", message: "Too many requests. Wait a moment and try again." },

@@ -96,7 +96,7 @@ export default async function handler(req, res) {
       await finish("error", classified.code);
       return sendError(res, classified.code, {
         correlationId: correlation, ...(classified.message ? { message: classified.message } : {}),
-        effect: classified.code === "RECONCILIATION_REQUIRED" ? "partial" : classified.code === "UPSTREAM_REJECTED" && req.method === "POST" ? "unknown" : "none",
+        effect: classified.code === "LOCK_BUSY" ? "none" : classified.code === "RECONCILIATION_REQUIRED" ? "partial" : classified.code === "UPSTREAM_REJECTED" && req.method === "POST" ? "unknown" : "none",
       });
     }
     if (data.version !== undefined) throw Error("Unsupported response version");

@@ -92,5 +92,13 @@ function verifyAssertion_(payload) {
   var cache = CacheService.getScriptCache();
   if (cache.get("jti:" + claims.jti)) throw failure;
   cache.put("jti:" + claims.jti, "1", 120);
-  return { id: claims.sub, role: claims.role, operationId: claims.op };
+  return { id: claims.sub, role: claims.role, operationId: claims.op, deadline: claims.dl };
+}
+
+// The gateway abandons a request about 15 s after it starts. Never queue for the lock past that point: a wait that outlives the caller
+// ends in an answer nobody receives. Leave two seconds for the readback after the lock is won. A timeout here proves nothing was written.
+function lockWaitMs_(defaultMs) {
+  if (!currentActor_ || typeof currentActor_.deadline !== "number") return defaultMs;
+  var remaining = currentActor_.deadline * 1000 - new Date().getTime();
+  return Math.max(1000, Math.min(defaultMs, remaining - 2000));
 }

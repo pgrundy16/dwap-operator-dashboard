@@ -24,6 +24,7 @@ export function classifyScriptError(message) {
   ].includes(message) ? message : null;
   const safeError = reconciliationError || calendarError || lifecycleError || notFoundError || validationError || paymentError || billingError || billingDiagnostic || communicationError || terminalError;
   const status = billingDiagnostic ? 502 : reconciliationError || calendarError || lifecycleError || paymentError || billingError || terminalError || communicationError ? 409 : notFoundError ? 404 : validationError ? 400 : 502;
+  if (message === "The workbook is busy. Try again in a moment.") return { message, status: 503, code: "LOCK_BUSY" };
   const manual = /manual|rollback failed|uncertain|needs invoice recovery|pending/i.test(message);
   /** @type {keyof typeof import("./errors.js").ERRORS} */
   const code = !safeError ? "UPSTREAM_REJECTED" : billingDiagnostic ? "UPSTREAM_REJECTED" : notFoundError ? "RECORD_MISSING" : validationError ? "INVALID_INPUT"

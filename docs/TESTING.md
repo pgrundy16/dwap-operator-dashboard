@@ -53,3 +53,8 @@ The [manifest of scripts](../package.json) configures Node's built-in test runne
 Use Node from .nvmrc and npm 11.11.0. Run `npm ci` and `npm ci --prefix test-fixtures/booking-site`. The separate QA tools require `npm ci --prefix qa --ignore-scripts` and `qa/node_modules/.bin/playwright install --with-deps chromium firefox webkit`. The QA lock is committed. Install Gitleaks 8.24.3. Run `npm run scan:staged` before committing and `node scripts/acceptance-local.mjs` before review. The latter prints only gate results. Run an individual failing script privately. Use `npm run coverage` and `npm run coverage:ui` for separate V8 samples. Vite SSR and VM coverage attribution is incomplete.
 
 The Foundation workflow runs on PRs, hardening/main pushes and Mondays. Require **required** only after verifying positive and deliberately failing jobs on an isolated branch. Browser jobs build and scan locally, then serve that output via Playwright interception. No server, credentials, trace or live website is needed.
+
+
+## Identity, relay and gateway suites (M6.5.7–6.5.9)
+
+`tests/identity.test.js` (sign-in, tokens, sessions, CSRF, limits, step-up, admin API, policy matrix) runs real SQL on in-memory Postgres (PGlite) with a mock issuer that signs real RS256 ID tokens; `tests/gateway-authz.test.js` covers gateway authorization, audit and ambiguous outcomes; `tests/relay.test.js` exercises the Script's assertion checks and lock clamp; `tests/browser-security.test.js` checks headers. Older gateway suites sign in through `tests/helpers/legacy-session.js`, which uses the same real code. Hooks and the error boundary run under `npm run test:hooks`. These establish local behavior only.

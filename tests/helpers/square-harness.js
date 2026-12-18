@@ -65,7 +65,8 @@ export function harness() {
     PropertiesService: { getScriptProperties: () => ({ getProperty: name => properties[name] || null }) },
     SpreadsheetApp: { openById: () => ({ getSheetByName: name => sheets[name], getSpreadsheetTimeZone: () => "America/Toronto" }), flush() {} },
     LockService: { getScriptLock: () => ({
-      waitLock() {
+      waitLock(ms) {
+        (state.lockWaits ??= []).push(ms);
         if (state.acquired !== state.released) throw Error("Simulated lock timeout");
         state.acquired++;
       },

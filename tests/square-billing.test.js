@@ -81,13 +81,13 @@ test("billing creation and webhook reconciliation hold the script lock at provid
   h.state.respond = (url, options) => {
     if (url.endsWith("/v2/invoices") && options.payload) {
       checks++;
-      assert.match(h.action().error, /lock timeout/);
-      assert.match(h.action("reconcileBilling").error, /lock timeout/);
-      assert.match(h.webhook().error, /lock timeout/);
+      assert.match(h.action().error, /workbook is busy/);
+      assert.match(h.action("reconcileBilling").error, /workbook is busy/);
+      assert.match(h.webhook().error, /workbook is busy/);
     }
     if (checks === 1 && url.includes("/v2/payments/")) {
       checks++;
-      assert.match(h.action("reconcileBilling").error, /lock timeout/);
+      assert.match(h.action("reconcileBilling").error, /workbook is busy/);
     }
     return respond(url, options);
   };
@@ -175,8 +175,8 @@ test("communication approval and resolution reject contention at the Jobs write 
   const resolve = { action: "communication", operation: "resolve", messageId: "synthetic-message", deliveryStatus: "SENT", paymentId: undefined };
   const save = h.context.saveJobRecord_;
   h.context.saveJobRecord_ = job => {
-    assert.match(h.request(approve).error, /lock timeout/);
-    assert.match(h.request(resolve).error, /lock timeout/);
+    assert.match(h.request(approve).error, /workbook is busy/);
+    assert.match(h.request(resolve).error, /workbook is busy/);
     save(job);
   };
   const approved = assertOk(h.request(approve));

@@ -84,3 +84,18 @@ test("the Square webhook relay is independent of human identity", () => {
   const swapped = withAssertion({ ...valid(h), token: h.properties.SQUARE_WEBHOOK_TOKEN }, { nowMs: nowMs(h) });
   assert.equal(post(h, swapped).error, "Unauthorized.");
 });
+
+test("lock waits never outlive the gateway's request deadline, and a busy workbook is reported as safely retryable", () => {
+  const h = harness();
+  const read = { token: h.properties.DASHBOARD_API_TOKEN, action: "updateBooking", requestId: "REQ-1", operatorNotes: "Synthetic note" };
+  assert.equal(post(h, withAssertion(read, { nowMs: nowMs(h) })).ok, true);
+  assert.ok(h.state.lockWaits[0] <= 10000 && h.state.lockWaits[0] >= 1000, "20 s default is clamped to the gateway's 12 s budget less a readback reserve: " + h.state.lockWaits[0]);
+  // A competing holder: the next acquire times out. Nothing was written, and the message says so without internal detail.
+  h.state.acquired += 1;
+  const before = JSON.stringify(h.sheets);
+  const busy = post(h, withAssertion({ ...read, operatorNotes: "Another note" }, { nowMs: nowMs(h) }));
+  assert.equal(busy.ok, false);
+  assert.equal(busy.error, "The workbook is busy. Try again in a moment.");
+  assert.equal(JSON.stringify(h.sheets), before);
+  h.state.released += 1;
+});
