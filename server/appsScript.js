@@ -19,10 +19,11 @@ export function validAppsScriptUrl(value) {
   }
 }
 
-/** @param {string} url @param {string} body @returns {Promise<unknown>} */
-export async function dispatchScript(url, body) {
+/** One bounded POST. No retry here: a write whose outcome is unknown must be reconciled by an operator, never replayed.
+ * @param {string} url @param {string} body @param {{ timeoutMs?: number }} [options] @returns {Promise<unknown>} */
+export async function dispatchScript(url, body, options = {}) {
   if (!validAppsScriptUrl(url) || Buffer.byteLength(body) > 16384) throw Error("Invalid dispatch");
-  const signal = AbortSignal.timeout(15000);
+  const signal = AbortSignal.timeout(Math.min(25000, Math.max(1000, options.timeoutMs ?? 15000)));
   let response = await fetch(url, {
     method: "POST", headers: { Accept: "application/json", "Content-Type": "text/plain;charset=utf-8" },
     body, redirect: "manual", signal,

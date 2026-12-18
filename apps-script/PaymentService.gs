@@ -1,7 +1,6 @@
 // A provider read plus one replaceable snapshot; never a charge or lifecycle write.
 function verifySquareDeposit_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = acquireLock_(20000);
   try {
     var props = PropertiesService.getScriptProperties();
     var token = props.getProperty("SQUARE_SANDBOX_ACCESS_TOKEN");

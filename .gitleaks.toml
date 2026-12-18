@@ -1,0 +1,9 @@
+# Only inert, clearly synthetic test values are exempt. Real-looking credentials still fail the scan.
+title = "dwap-dashboard"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic values used by tests"
+regexes = ['''synthetic-[a-z0-9-]{8,}''']

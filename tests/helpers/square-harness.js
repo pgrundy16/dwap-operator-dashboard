@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { createHash } from "node:crypto";
 
 const source = dashboardSource();
+import { relayProperties, relayServices, withAssertion } from "./relay.js";
 const token = "synthetic-dashboard-token-at-least-32-characters";
 
 function sheet(initial) {
@@ -38,11 +39,12 @@ function sheet(initial) {
 }
 
 export function harness() {
-  const properties = { DASHBOARD_API_TOKEN: token, SQUARE_WEBHOOK_TOKEN: "synthetic-webhook-token-at-least-32-characters", DASHBOARD_SPREADSHEET_ID: "synthetic-sheet", SQUARE_ENVIRONMENT: "sandbox", SQUARE_SANDBOX_ACCESS_TOKEN: "synthetic-square-token", SQUARE_SANDBOX_LOCATION_ID: "LOCATION-1" };
+  const properties = { ...relayProperties, DASHBOARD_API_TOKEN: token, SQUARE_WEBHOOK_TOKEN: "synthetic-webhook-token-at-least-32-characters", DASHBOARD_SPREADSHEET_ID: "synthetic-sheet", SQUARE_ENVIRONMENT: "sandbox", SQUARE_SANDBOX_ACCESS_TOKEN: "synthetic-square-token", SQUARE_SANDBOX_LOCATION_ID: "LOCATION-1" };
   const sheets = {};
   const state = { now: "2026-12-07T15:00:00Z", calls: [], acquired: 0, released: 0, httpStatus: 200, invalidJson: false, networkFailure: false,
     payment: { id: "PAY-1", reference_id: "REQ-1", location_id: "LOCATION-1", source_type: "CARD", status: "COMPLETED", amount_money: { amount: 10000, currency: "CAD" }, updated_at: "2026-12-07T12:00:00Z", customer_id: "CUSTOMER-1", order_id: "ORDER-1", card_details: { private: "must-not-persist" } },
   };
+  const relay = relayServices();
   class ClockDate extends Date {
     constructor(...args) { super(...(args.length ? args : [state.now])); }
     static now() { return Date.parse(state.now); }
@@ -53,8 +55,9 @@ export function harness() {
       assert.equal(mode, "FULL"); state.requiredScopes = Array.from(scopes);
       if (state.authorizationRequired) throw Error("Synthetic Google consent prompt");
     } },
-    Utilities: { DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" },
-      base64EncodeWebSafe: value => Buffer.from(value).toString("base64url"), getUuid: () => "synthetic-message",
+    CacheService: relay.CacheService,
+    Utilities: { ...relay.utilities, DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" },
+      getUuid: () => "synthetic-message",
       computeDigest: (_algorithm, value) => Array.from(createHash("sha256").update(value).digest()), formatDate: (date, timeZone) => {
       const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date).map(({ type, value }) => [type, value]));
       return `${parts.year}-${parts.month}-${parts.day}`;
@@ -62,7 +65,8 @@ export function harness() {
     PropertiesService: { getScriptProperties: () => ({ getProperty: name => properties[name] || null }) },
     SpreadsheetApp: { openById: () => ({ getSheetByName: name => sheets[name], getSpreadsheetTimeZone: () => "America/Toronto" }), flush() {} },
     LockService: { getScriptLock: () => ({
-      waitLock() {
+      waitLock(ms) {
+        (state.lockWaits ??= []).push(ms);
         if (state.acquired !== state.released) throw Error("Simulated lock timeout");
         state.acquired++;
       },
@@ -84,6 +88,12 @@ export function harness() {
   const intakeHeaders = oldHeaders.map(name => name === "status" ? "Status" : name);
   sheets.Sheet1 = sheet([intakeHeaders, oldHeaders.map(name => record[name] ?? "")]);
   sheets.Jobs = sheet([oldHeaders, oldHeaders.map(name => record[name] ?? "")]);
-  const request = (overrides = {}) => JSON.parse(context.doPost({ postData: { contents: JSON.stringify({ token, action: "verifyDeposit", requestId: "REQ-1", paymentId: "PAY-1", ...overrides }) } }).text);
+  const request = (overrides = {}) => {
+    const payload = { token, action: "verifyDeposit", requestId: "REQ-1", paymentId: "PAY-1", ...overrides };
+    // Square webhooks use their own credential; every dashboard action also carries the gateway's signed assertion.
+    const body = payload.action === "squareWebhook" || payload.assertion === null ? payload : withAssertion(payload, { nowMs: Date.parse(state.now) });
+    if (body.assertion === null) delete body.assertion;
+    return JSON.parse(context.doPost({ postData: { contents: JSON.stringify(body) } }).text);
+  };
   return { context, state, properties, sheets, request };
 }

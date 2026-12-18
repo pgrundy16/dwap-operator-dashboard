@@ -5,7 +5,8 @@ export interface Request extends AsyncIterable<Uint8Array> {
   headers: IncomingHttpHeaders;
 }
 export interface Response {
-  setHeader(name: string, value: string): void;
+  setHeader(name: string, value: string | string[]): void;
   status(code: number): Response;
+  end(body?: string): void;
   json(body: { ok: boolean; [field: string]: unknown }): void;
 }

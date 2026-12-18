@@ -2,7 +2,8 @@ import { decodeJob } from "../contracts/jobs.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import jobsHandler from "../api/jobs.js";
-import sessionHandler from "../api/session.js";
+import { rebase } from "./helpers/relay.js";
+import sessionHandler from "./helpers/legacy-session.js";
 import { harness } from "./helpers/square-harness.js";
 
 function billingHarness() {
@@ -80,13 +81,13 @@ test("billing creation and webhook reconciliation hold the script lock at provid
   h.state.respond = (url, options) => {
     if (url.endsWith("/v2/invoices") && options.payload) {
       checks++;
-      assert.match(h.action().error, /lock timeout/);
-      assert.match(h.action("reconcileBilling").error, /lock timeout/);
-      assert.match(h.webhook().error, /lock timeout/);
+      assert.match(h.action().error, /workbook is busy/);
+      assert.match(h.action("reconcileBilling").error, /workbook is busy/);
+      assert.match(h.webhook().error, /workbook is busy/);
     }
     if (checks === 1 && url.includes("/v2/payments/")) {
       checks++;
-      assert.match(h.action("reconcileBilling").error, /lock timeout/);
+      assert.match(h.action("reconcileBilling").error, /workbook is busy/);
     }
     return respond(url, options);
   };
@@ -174,8 +175,8 @@ test("communication approval and resolution reject contention at the Jobs write 
   const resolve = { action: "communication", operation: "resolve", messageId: "synthetic-message", deliveryStatus: "SENT", paymentId: undefined };
   const save = h.context.saveJobRecord_;
   h.context.saveJobRecord_ = job => {
-    assert.match(h.request(approve).error, /lock timeout/);
-    assert.match(h.request(resolve).error, /lock timeout/);
+    assert.match(h.request(approve).error, /workbook is busy/);
+    assert.match(h.request(resolve).error, /workbook is busy/);
     save(job);
   };
   const approved = assertOk(h.request(approve));
@@ -660,7 +661,7 @@ test("stale and conflicting payment observations preserve newer reconciled refun
 test("authenticated reconciliation and signed webhook retry, duplicate and older delivery preserve current evidence", async () => {
   const { default: jobsHandler } = await import("../api/jobs.js");
   const { default: webhookHandler } = await import("../api/square-webhook.js");
-  const { default: sessionHandler } = await import("../api/session.js");
+  const { default: sessionHandler } = await import("./helpers/legacy-session.js");
   const { createHmac } = await import("node:crypto");
   const { Readable } = await import("node:stream");
   const h = billingHarness();
@@ -676,7 +677,7 @@ test("authenticated reconciliation and signed webhook retry, duplicate and older
     Object.assign(process.env, environment);
     let scriptDenied = false;
     globalThis.fetch = async (_url, options) => scriptDenied ? { ok: false, status: 403 } : ({
-      ok: true, json: async () => JSON.parse(h.context.doPost({ postData: { contents: options.body } }).text),
+      ok: true, json: async () => JSON.parse(h.context.doPost({ postData: { contents: rebase(options.body, Date.parse(h.state.now)) } }).text),
     });
     const headers = { "content-type": "application/json", origin: "https://dashboard.example", host: "dashboard.example" }, login = response();
     await sessionHandler({ method: "POST", headers, body: { passphrase: environment.DASHBOARD_PASSPHRASE } }, login);
@@ -757,7 +758,7 @@ test("signed-in financial edits are rejected before and after invoice creation w
   headers.cookie = login.headers["set-cookie"].split(";")[0];
   t.mock.method(globalThis, "fetch", async (_url, options) => ({
     ok: true,
-    json: async () => JSON.parse(h.context.doPost({ postData: { contents: options.body } }).text),
+    json: async () => JSON.parse(h.context.doPost({ postData: { contents: rebase(options.body, Date.parse(h.state.now)) } }).text),
   }));
   async function post(action, patch = {}) {
     const res = gatewayResponse();
@@ -1118,7 +1119,7 @@ function terminalFixture(h, target) {
   const stored = h.context.billingJob_("REQ-1");
   assert.equal(stored.status, source);
   assert.equal(stored.terminalState.pending.target, target);
-  assert.equal(stored.terminalState.pending.actor, "authenticated_dashboard_session");
+  assert.match(stored.terminalState.pending.actor, /^operator:[0-9a-f-]{36}$/, "new intents name the verified operator, not the legacy shared session");
   return { ...h, terminal, events, unrelated, calendarCalls: () => calendarCalls };
 }
 
@@ -1171,7 +1172,7 @@ test("interrupted LOST and CANCELLED protect both authenticated boundaries and r
       const cookie = login.headers["set-cookie"].split(";")[0];
       const upstream = t.mock.method(globalThis, "fetch", async (_url, options) => ({
         ok: true,
-        json: async () => JSON.parse(h.context.doPost({ postData: { contents: options.body } }).text),
+        json: async () => JSON.parse(h.context.doPost({ postData: { contents: rebase(options.body, Date.parse(h.state.now)) } }).text),
       }));
       const api = async (body) => {
         const res = gatewayResponse();

@@ -1,41 +1,48 @@
 // @ts-check
 import { decodeList, decodeJob, matchesMutation } from "../contracts/jobs.js";
 import { dispatchScript, validAppsScriptUrl } from "../server/appsScript.js";
-import { isAuthenticated, noStore, sameOrigin } from "../server/auth.js";
+import { noStore } from "../server/auth.js";
+import { sendError } from "../server/errors.js";
+import { signAssertion } from "../server/identity/assertion.js";
+import { limited, principalFor, randomUUID, sameOrigin } from "../server/identity/guard.js";
+import { authorize, budgetFor } from "../server/identity/policy.js";
+import { getRuntime } from "../server/identity/runtime.js";
+import { classifyScriptError } from "../server/scriptErrors.js";
 
 import { command, object as isPlainObject } from "../contracts/scalars.js";
 import { readJson } from "../server/json.js";
 
 export const config = { api: { bodyParser: false } };
 
-/** @param {import("../server/http.js").Request} req @param {import("../server/http.js").Response} res */
+// Per actor per minute; billing also has a shared environment ceiling. Calibrate against isolated load measurements (docs/m6.5/IDENTITY.md).
+const DEFAULT_BUDGETS = { read: 60, write: 20, billing: 5, billingEnv: 30 };
+
+/** Authenticated, authorized and rate-limited job gateway. The browser supplies only an action; identity, role and scope come from the server-side session.
+ * @param {import("../server/http.js").Request} req @param {import("../server/http.js").Response} res */
 export default async function handler(req, res) {
   noStore(res);
+  const correlation = randomUUID();
 
   if (req.method !== "GET" && req.method !== "POST") {
     res.setHeader("Allow", "GET, POST");
-    return res.status(405).json({ ok: false, error: "Method not allowed." });
+    return sendError(res, "METHOD_UNSUPPORTED", { correlationId: correlation });
   }
 
-  try {
-    if (!isAuthenticated(req)) {
-      return res.status(401).json({ ok: false, error: "Please sign in again." });
-    }
-  } catch {
-    return res.status(503).json({ ok: false, error: "Dashboard authentication is not configured." });
-  }
+  /** @type {import("../server/identity/runtime.js").Runtime} */
+  let rt;
+  try { rt = getRuntime(); } catch { return sendError(res, "SERVICE_CONFIGURATION", { correlationId: correlation, message: "Dashboard authentication is not configured." }); }
 
-  if (req.method === "POST" && !sameOrigin(req)) {
-    return res.status(403).json({ ok: false, error: "Request origin was rejected." });
-  }
+  if (req.method === "POST" && !sameOrigin(req, rt.config.origins)) return sendError(res, "ORIGIN_DENIED", { correlationId: correlation });
 
-  const config = {
+  let principal;
+  try { principal = await principalFor(rt, req, { touch: true }); } catch { return sendError(res, "AUTH_UNAVAILABLE", { correlationId: correlation }); }
+  if (!principal) return sendError(res, "SESSION_EXPIRED", { correlationId: correlation });
+
+  const target = {
     url: validAppsScriptUrl(process.env.DASHBOARD_APPS_SCRIPT_URL || ""),
     token: process.env.DASHBOARD_API_TOKEN,
   };
-  if (!config.url || !config.token || config.token.length < 32) {
-    return res.status(503).json({ ok: false, error: "Dashboard data is not configured." });
-  }
+  if (!target.url || !target.token || target.token.length < 32) return sendError(res, "SERVICE_CONFIGURATION", { correlationId: correlation });
 
   let action = "listJobs";
   /** @type {import("../contracts/domain.js").Command | undefined} */
@@ -44,11 +51,9 @@ export default async function handler(req, res) {
   let actionPayload = {};
   if (req.method === "POST") {
     const parsed = await readJson(req, 16384);
-    if (parsed.status !== 200) return res.status(parsed.status).json({ ok: false, error: "Invalid JSON request or size." });
+    if (parsed.status !== 200) return sendError(res, parsed.status === 413 ? "BODY_TOO_LARGE" : parsed.status === 415 ? "UNSUPPORTED_MEDIA" : "INVALID_INPUT", { correlationId: correlation });
     const body = parsed.value;
-    if (!command(body) || ("depositLink" in body && body.depositLink && !URL.canParse(body.depositLink))) {
-      return res.status(400).json({ ok: false, error: "Invalid booking action or fields." });
-    }
+    if (!command(body) || ("depositLink" in body && body.depositLink && !URL.canParse(body.depositLink))) return sendError(res, "INVALID_INPUT", { correlationId: correlation });
     action = body.action;
     mutation = body;
     actionPayload = { ...body };
@@ -56,43 +61,48 @@ export default async function handler(req, res) {
     if (body.action === "sendDeposit") actionPayload.depositLink = body.depositLink || "";
   }
 
+  const nowSeconds = Math.floor(rt.now() / 1000);
+  const decision = authorize({ role: principal.role, mfaAt: principal.mfaAt }, action, nowSeconds);
+  /** @param {string} result @param {string} [code] */
+  const record = (result, code) => rt.store.audit({
+    at: new Date(rt.now()), correlationId: correlation, actorId: principal.operatorId, action, scopeId: principal.scopeId,
+    targetRef: mutation?.requestId ?? null, result: /** @type {any} */ (result), code, detail: { role: principal.role },
+  });
+  if (!decision.allowed) {
+    await record("denied", decision.reason).catch(() => undefined);
+    return sendError(res, decision.reason === "STEP_UP_REQUIRED" ? "STEP_UP_REQUIRED" : "ACTION_DENIED", { correlationId: correlation });
+  }
   try {
-    const data = await dispatchScript(config.url, JSON.stringify({ ...actionPayload, action, token: config.token }));
+    const bucket = decision.rule.bucket;
+    if (await limited(rt, req, res, "actor-" + bucket, principal.operatorId, (rt.config.budgets ?? DEFAULT_BUDGETS)[bucket], 60, correlation)) return;
+    if (bucket === "billing" && await limited(rt, req, res, "env-billing", "all", (rt.config.budgets ?? DEFAULT_BUDGETS).billingEnv, 60, correlation)) return;
+    // Durable intent before any side effect: if this write fails the action is refused, never silently unaudited.
+    if (req.method === "POST") await record("allowed");
+  } catch {
+    return sendError(res, "AUTH_UNAVAILABLE", { correlationId: correlation });
+  }
+
+  const operationId = randomUUID();
+  const dispatchBody = { ...actionPayload, action, token: target.token };
+  const assertion = signAssertion({ key: rt.config.relayKey, nowSeconds, actorId: principal.operatorId, role: String(principal.role), scopeId: principal.scopeId, mfaAt: principal.mfaAt, command: { ...actionPayload, action }, operationId, deadlineSeconds: budgetFor(action).deadlineSeconds });
+  /** @param {"ok" | "error" | "unknown"} result @param {string} code */
+  const finish = (result, code) => req.method === "POST" ? record(result, code).catch(() => undefined) : undefined;
+
+  try {
+    const data = await dispatchScript(target.url, JSON.stringify({ ...dispatchBody, assertion }), { timeoutMs: budgetFor(action).dispatchMs });
     if (!isPlainObject(data) || data.ok !== true) {
       const message = isPlainObject(data) && typeof data.error === "string" ? data.error : "";
-      // Only return explicitly classified calendar errors; never echo arbitrary
-      // upstream exceptions that might reveal spreadsheet or customer details.
-      const calendarError = /^(?:Calendar (?:conflict:|requires |time is |event |has |synchronization )|Calendar for Jobs |Lead calendar |Lead event |Jobs event is saved|Jobs calendar event |Scheduled event |No calendar event |Cannot reschedule |Calendar updated but |Calendar or Sheet update failed|Booking edit failed and data rollback failed|Booking lifecycle update failed and rollback failed|Booking intake status rollback failed|Booking intake Request ID is missing or duplicated|Booking intake row was not found|Booking intake Sheet is missing|Duplicate Request ID in booking intake Sheet|The booking Sheet did not preserve|Booking Sheet schedule save failed)/.test(message)
-        && message.length <= 450 ? message : null;
-      const lifecycleError = /^Cannot (?:record deposit|confirm booking|complete job|edit booking|mark lost|cancel booking|correct terminal reason) from status [A-Z_]+\.$/.test(message) ? message : null;
-      const notFoundError = message === "Job not found for request." ? message : null;
-      const paymentError = /^Square deposit (?:is not configured for Sandbox|requires a recorded positive deposit|requires invoice reconciliation|requires a supported booking status|identity is missing or duplicated|payment cannot be replaced|lookup failed; retry verification|response was invalid|payment does not match this request|save could not be verified; reload and recheck)\.$/.test(message) ? message : null;
-      const validationError = /^(Deposit cannot exceed quote\.|A quote is required before recording a deposit\.|Quote and deposit amounts are required\.|Balance due must equal quote total minus deposit amount\.|Explicit actual duration required\.|Record actual job duration before completion\.|Cannot reschedule a completed job\.|Balance may only be marked collected when the job is complete\.|Calendar time does not exist in Toronto time \(DST gap or invalid date\)\.|Saved booking values could not be verified(?: after reloading the Sheet)?\.)$/.test(message) ? message : null;
-      const billingError = /^Square billing (?:is not configured for Sandbox|requires one intake and Jobs identity|requires a recorded quote and supported status|requires a saved customer name and email|amounts are locked; reconcile the existing invoice|identity or amounts do not match|provider request failed; reload and retry|response is invalid|save is uncertain; reload and reconcile|creation needs manual recovery|invoice cannot be replaced|requires an associated invoice|has too many payments for automatic reconciliation|(?:standalone deposit|existing payment) needs invoice recovery)\.$/.test(message) ? message : null;
-      const billingDiagnostic = /^Square billing provider request failed: (?:CREATE_CUSTOMER|CREATE_ORDER|CREATE_INVOICE|PUBLISH_INVOICE|GET_INVOICE|GET_ORDER|GET_PAYMENT|GET_REFUND|LIST_LOCATIONS|LIST_INVOICES|PROVIDER_REQUEST) \/ HTTP (?:[1-5]\d{2}|UNAVAILABLE) \/ (?:UNAUTHORIZED|ACCESS_TOKEN_EXPIRED|ACCESS_TOKEN_REVOKED|INSUFFICIENT_SCOPES|FORBIDDEN|NOT_FOUND|BAD_REQUEST|INVALID_VALUE|MISSING_REQUIRED_PARAMETER|INVALID_EMAIL_ADDRESS|INVALID_LOCATION|INVALID_LOCATION_ID|IDEMPOTENCY_KEY_REUSED|VERSION_MISMATCH|RATE_LIMITED|INTERNAL_SERVER_ERROR|SERVICE_UNAVAILABLE|PROVIDER_REJECTED|MALFORMED_RESPONSE|TRANSPORT_ERROR|SCRIPT_AUTHORIZATION_REQUIRED)\.$/.test(message) ? message : null;
-      const communicationError = /^(?:Communication (?:requires an exact Request ID|policy check is required|is unavailable for this booking status|requires valid saved contact information|already approved or recorded; inspect history before retrying|outcome already recorded or missing|history needs review|save is uncertain; reload before retrying)\.|Invalid communication (?:operation|approval|outcome)\.)$/.test(message) ? message : null;
-      const terminalError = /^(?:Terminal (?:change requires an exact Request ID|history needs manual review|transition is pending; retry it before correction|transition is pending; retry it before other changes|history is missing; reconcile manually|reason save is uncertain; reload before retrying|calendar identity is missing; reconcile manually|intent save is uncertain; reload before retrying|intent is invalid; reconcile manually|transition is pending with another reason; retry the saved transition|status save is uncertain; reload and retry|status already recorded; use reason correction|calendar event does not match this Request ID; reconcile manually|calendar event is still active; retry the transition)\.|(?:Cancellation requires the saved Jobs calendar event ID|Lost lead requires the saved lead calendar event ID|Jobs calendar status could not be verified; retry cancellation|Jobs calendar status is ambiguous; reconcile manually)\.|Invalid terminal reason(?: for this status)?\.)$/.test(message) ? message : null;
-      const reconciliationError = [
-        "Square deposit observation is stale or invalid. Reconcile manually.",
-        "Square deposit observations conflict. Reconcile manually.",
-        "Stored Square deposit evidence is invalid. Reconcile manually.",
-        "Calendar identity is ambiguous. Reconcile manually.",
-        "Missing or duplicate Request ID. Reconcile manually.",
-        "Jobs Request ID has no intake row. Reconcile manually.",
-        "Missing or ambiguous Request ID column.",
-        "Cannot replace a workbook formula. Reconcile manually.",
-      ].includes(message) ? message : null;
-      const safeError = reconciliationError || calendarError || lifecycleError || notFoundError || validationError || paymentError || billingError || billingDiagnostic || communicationError || terminalError;
-      const status = billingDiagnostic ? 502 : reconciliationError || calendarError || lifecycleError || paymentError || billingError || terminalError || communicationError ? 409 : notFoundError ? 404 : validationError ? 400 : 502;
-      return res.status(status).json({
-        ok: false,
-        error: safeError || "The job service rejected the request.",
+      const classified = classifyScriptError(message);
+      await finish("error", classified.code);
+      return sendError(res, classified.code, {
+        correlationId: correlation, ...(classified.message ? { message: classified.message } : {}),
+        effect: classified.effect ?? (req.method === "POST" ? "unknown" : "none"),
       });
     }
     if (data.version !== undefined) throw Error("Unsupported response version");
     if (req.method === "GET") {
       const list = decodeList(data);
-      if (!list) return res.status(502).json({ ok: false, error: "The job service returned an invalid jobs list." });
+      if (!list) return sendError(res, "UPSTREAM_INVALID", { correlationId: correlation, message: "The job service returned an invalid jobs list." });
       return res.status(200).json({
         ok: true, jobs: list.jobs,
         ...(list.identityIssueCount ? { identityIssueCount: list.identityIssueCount } : {}),
@@ -101,10 +111,15 @@ export default async function handler(req, res) {
     }
     const job = decodeJob(data.job);
     if (!mutation || !matchesMutation(mutation, job)) {
-      return res.status(502).json({ ok: false, error: "The job service returned an invalid response." });
+      await finish("unknown", "UPSTREAM_INVALID");
+      return sendError(res, "UPSTREAM_INVALID", { correlationId: correlation, effect: "unknown" });
     }
-    return res.status(200).json({ ok: true, job });
-  } catch {
-    return res.status(502).json({ ok: false, error: "The job service is unavailable." });
+    await finish("ok", "OK");
+    return res.status(200).json({ ok: true, job, correlationId: correlation });
+  } catch (error) {
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    await finish("unknown", timedOut ? "DEADLINE_EXCEEDED" : "UPSTREAM_UNAVAILABLE");
+    // A transport failure after dispatch cannot prove the Script did nothing, so a write reports effect=unknown and is never replayed automatically.
+    return sendError(res, timedOut ? "DEADLINE_EXCEEDED" : "UPSTREAM_UNAVAILABLE", { correlationId: correlation, effect: req.method === "POST" ? "unknown" : "none" });
   }
 }

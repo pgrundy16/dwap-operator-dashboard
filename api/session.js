@@ -1,50 +1,75 @@
 // @ts-check
-import { clearSession, noStore, sameOrigin, sessionExpiresAt, setSession, validPassphrase } from "../server/auth.js";
-
+import { noStore } from "../server/auth.js";
+import { sendError } from "../server/errors.js";
+import { newToken, sha256Hex } from "../server/identity/crypto.js";
+import { clearSessionCookie, cookie, limited, networkAddress, principalFor, randomUUID, sameOrigin, SESSION_COOKIE, setTxCookie } from "../server/identity/guard.js";
+import { getRuntime } from "../server/identity/runtime.js";
+import { STEP_UP_SECONDS } from "../server/identity/policy.js";
 import { readJson } from "../server/json.js";
 import { object } from "../contracts/scalars.js";
 
 export const config = { api: { bodyParser: false } };
 
-/** @param {import("../server/http.js").Request} req @param {import("../server/http.js").Response} res */
+/** Individual sign-in lifecycle. GET reports status without extending the session, POST starts a hosted login or a step-up,
+ * DELETE revokes the server-side session. @param {import("../server/http.js").Request} req @param {import("../server/http.js").Response} res */
 export default async function handler(req, res) {
   noStore(res);
-
-  if (req.method === "GET") {
-    try {
-      const expiresAt = sessionExpiresAt(req);
-      return res.status(200).json({ ok: true, authenticated: expiresAt !== null, expiresAt });
-    } catch {
-      return res.status(503).json({ ok: false, error: "Dashboard authentication is not configured." });
-    }
-  }
-
-  if (!sameOrigin(req)) {
-    return res.status(403).json({ ok: false, error: "Request origin was rejected." });
-  }
-
-  if (req.method === "DELETE") {
-    clearSession(res);
-    return res.status(200).json({ ok: true });
-  }
-
-  if (req.method !== "POST") {
-    res.setHeader("Allow", "GET, POST, DELETE");
-    return res.status(405).json({ ok: false, error: "Method not allowed." });
-  }
+  const correlation = randomUUID();
+  /** @type {import("../server/identity/runtime.js").Runtime} */
+  let rt;
+  try { rt = getRuntime(); } catch { return sendError(res, "SERVICE_CONFIGURATION", { correlationId: correlation, message: "Dashboard authentication is not configured." }); }
 
   try {
-    const parsed = await readJson(req, 8192);
-    if (parsed.status !== 200 || !object(parsed.value) || Object.keys(parsed.value).length !== 1 || typeof parsed.value.passphrase !== "string") {
-      return res.status(parsed.status === 200 ? 400 : parsed.status).json({ ok: false, error: "Invalid login request." });
+    const network = networkAddress(req);
+    if (req.method === "GET") {
+      if (await limited(rt, req, res, "session-read", network, 120, 60, correlation)) return;
+      const principal = await principalFor(rt, req, { touch: false });
+      if (!principal) return res.status(200).json({ ok: true, authenticated: false, expiresAt: null });
+      return res.status(200).json({
+        ok: true, authenticated: true, expiresAt: principal.absoluteExpiresAt, idleExpiresAt: principal.idleExpiresAt,
+        operator: { name: principal.displayName || principal.email, role: principal.role, scopeId: principal.scopeId },
+        stepUpUntil: principal.mfaAt + STEP_UP_SECONDS,
+      });
     }
-    const passphrase = parsed.value.passphrase;
-    if (!validPassphrase(passphrase)) {
-      return res.status(401).json({ ok: false, error: "Incorrect passphrase." });
+
+    if (req.method !== "POST" && req.method !== "DELETE") {
+      res.setHeader("Allow", "GET, POST, DELETE");
+      return sendError(res, "METHOD_UNSUPPORTED", { correlationId: correlation });
     }
-    const expiresAt = setSession(res);
-    return res.status(200).json({ ok: true, expiresAt });
+    if (!sameOrigin(req, rt.config.origins)) return sendError(res, "ORIGIN_DENIED", { correlationId: correlation });
+
+    if (req.method === "DELETE") {
+      const token = cookie(req, SESSION_COOKIE);
+      if (token) {
+        const hash = sha256Hex(token);
+        const principal = await rt.store.getPrincipal(hash, new Date(rt.now()), rt.config.scopeId);
+        await rt.store.revokeSession(hash, "logout", new Date(rt.now()));
+        await rt.store.audit({ at: new Date(rt.now()), correlationId: correlation, actorId: principal?.operatorId ?? "anonymous", action: "session.logout", scopeId: principal?.scopeId, result: "ok" });
+      }
+      clearSessionCookie(res, rt.config);
+      return res.status(200).json({ ok: true });
+    }
+
+    const parsed = await readJson(req, 1024);
+    if (parsed.status !== 200 || !object(parsed.value) || Object.keys(parsed.value).length !== 1 || (parsed.value.action !== "start" && parsed.value.action !== "stepUp")) {
+      return sendError(res, parsed.status === 413 ? "BODY_TOO_LARGE" : "INVALID_INPUT", { correlationId: correlation });
+    }
+    if (await limited(rt, req, res, "login-start-net", network, 10, 60, correlation) || await limited(rt, req, res, "login-start-env", "all", 60, 60, correlation)) return;
+
+    const kind = parsed.value.action === "stepUp" ? "stepup" : "login";
+    let sessionHash;
+    if (kind === "stepup") {
+      const principal = await principalFor(rt, req, { touch: false });
+      if (!principal) return sendError(res, "SESSION_EXPIRED", { correlationId: correlation });
+      sessionHash = principal.sessionHash;
+    }
+    const tx = rt.oidc.newTransaction();
+    const txToken = newToken();
+    await rt.store.createAuthTx({ hash: sha256Hex(txToken), kind, state: tx.state, nonce: tx.nonce, verifier: tx.verifier, sessionHash, expiresAt: new Date(rt.now() + rt.config.txSeconds * 1000) });
+    const redirect = await rt.oidc.authorizationUrl(tx);
+    setTxCookie(res, rt.config, txToken);
+    return res.status(200).json({ ok: true, redirect });
   } catch {
-    return res.status(503).json({ ok: false, error: "Dashboard authentication is not configured." });
+    return sendError(res, "AUTH_UNAVAILABLE", { correlationId: correlation });
   }
 }

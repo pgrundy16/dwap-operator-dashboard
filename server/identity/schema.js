@@ -1,0 +1,72 @@
+// @ts-check
+// Private identity database. Apply with scripts/identity-admin.mjs migrate. Never expose through a public data API.
+export const SCHEMA_VERSION = 1;
+export const SCHEMA = [
+`CREATE TABLE IF NOT EXISTS schema_info (version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`,
+`CREATE TABLE IF NOT EXISTS scopes (
+  id text PRIMARY KEY CHECK (id ~ '^[a-z0-9][a-z0-9-]{0,62}$'),
+  label text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now())`,
+`CREATE TABLE IF NOT EXISTS operators (
+  id uuid PRIMARY KEY,
+  issuer text,
+  subject text,
+  email text NOT NULL CHECK (length(email) BETWEEN 3 AND 254 AND email = lower(email)),
+  display_name text NOT NULL DEFAULT '',
+  state text NOT NULL CHECK (state IN ('invited','active','suspended','removed')),
+  auth_version integer NOT NULL DEFAULT 1,
+  invite_expires_at timestamptz,
+  invited_by uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((subject IS NULL) = (issuer IS NULL)),
+  CHECK (state <> 'active' OR subject IS NOT NULL))`,
+`CREATE UNIQUE INDEX IF NOT EXISTS operators_subject ON operators (issuer, subject) WHERE subject IS NOT NULL`,
+`CREATE UNIQUE INDEX IF NOT EXISTS operators_live_email ON operators (email) WHERE state IN ('invited','active','suspended')`,
+`CREATE TABLE IF NOT EXISTS memberships (
+  operator_id uuid NOT NULL REFERENCES operators(id),
+  scope_id text NOT NULL REFERENCES scopes(id),
+  role text NOT NULL CHECK (role IN ('operator','admin')),
+  granted_by uuid,
+  granted_at timestamptz NOT NULL DEFAULT now(),
+  revoked_at timestamptz,
+  PRIMARY KEY (operator_id, scope_id))`,
+`CREATE TABLE IF NOT EXISTS auth_transactions (
+  hash text PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('login','stepup')),
+  state text NOT NULL,
+  nonce text NOT NULL,
+  verifier text NOT NULL,
+  session_hash text,
+  expires_at timestamptz NOT NULL)`,
+`CREATE TABLE IF NOT EXISTS sessions (
+  hash text PRIMARY KEY,
+  operator_id uuid NOT NULL REFERENCES operators(id),
+  auth_version integer NOT NULL,
+  created_at timestamptz NOT NULL,
+  last_activity_at timestamptz NOT NULL,
+  idle_expires_at timestamptz NOT NULL,
+  absolute_expires_at timestamptz NOT NULL,
+  mfa_at timestamptz NOT NULL,
+  revoked_at timestamptz,
+  revoke_reason text)`,
+`CREATE INDEX IF NOT EXISTS sessions_operator ON sessions (operator_id) WHERE revoked_at IS NULL`,
+`CREATE TABLE IF NOT EXISTS rate_buckets (
+  key text NOT NULL,
+  window_start bigint NOT NULL,
+  count integer NOT NULL,
+  PRIMARY KEY (key, window_start))`,
+// Append-only: the application role is granted INSERT and SELECT only (see docs/m6.5/IDENTITY.md).
+`CREATE TABLE IF NOT EXISTS audit_events (
+  id bigserial PRIMARY KEY,
+  at timestamptz NOT NULL,
+  correlation_id text NOT NULL,
+  actor_id text NOT NULL,
+  action text NOT NULL,
+  scope_id text,
+  target_ref text,
+  result text NOT NULL,
+  code text,
+  detail jsonb NOT NULL DEFAULT '{}'::jsonb)`,
+`INSERT INTO schema_info (version) VALUES (1) ON CONFLICT DO NOTHING`,
+];

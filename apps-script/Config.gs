@@ -27,6 +27,8 @@ function getConfig_() {
     leadCalendarId: properties.getProperty("LEAD_CALENDAR_ID"),
     jobsCalendarId: properties.getProperty("JOBS_CALENDAR_ID"),
     apiToken: properties.getProperty("DASHBOARD_API_TOKEN"),
+    relayKey: properties.getProperty("DASHBOARD_RELAY_KEY"),
+    scopeId: properties.getProperty("DASHBOARD_SCOPE_ID"),
   };
 
   return config;

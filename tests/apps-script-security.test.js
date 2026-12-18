@@ -1,13 +1,16 @@
 import { dashboardSource } from "./helpers/gas.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import vm from "node:vm";
 import { test } from "node:test";
 import { harness } from "./helpers/square-harness.js";
+import { relayProperties, relayServices, withAssertion } from "./helpers/relay.js";
 
 const configuredToken = "synthetic-apps-script-token-for-tests-only";
 const configuredProperties = {
   DASHBOARD_API_TOKEN: configuredToken,
+  ...relayProperties,
   DASHBOARD_SPREADSHEET_ID: "synthetic-test-sheet-id",
   LEAD_CALENDAR_ID: "synthetic-test-lead-calendar-id",
   JOBS_CALENDAR_ID: "synthetic-test-calendar-id",
@@ -15,7 +18,9 @@ const configuredProperties = {
 const source = dashboardSource();
 
 function loadScript() {
+  const relay = relayServices();
   const context = vm.createContext({
+    CacheService: relay.CacheService,
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: (name) => configuredProperties[name] || null,
@@ -23,6 +28,8 @@ function loadScript() {
     },
     SpreadsheetApp: { openById: (spreadsheetId) => ({ spreadsheetId }) },
     Utilities: {
+      ...relay.utilities, DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" },
+      computeDigest: (_algorithm, value) => Array.from(createHash("sha256").update(value).digest()),
       formatDate: (date, timeZone, pattern) => {
         const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
           timeZone, year: "numeric", month: "2-digit", day: "2-digit",
@@ -72,7 +79,7 @@ test("Apps Script rejects malformed JSON and unsupported payload fields", () => 
   assert.equal(malformed.error, "Invalid JSON request.");
 
   const extraField = readResponse(script.doPost({
-    postData: { contents: JSON.stringify({ token: configuredToken, action: "confirmBooking", requestId: "REQ-1", jobId: "TEST-1", customerEmail: "leak@example.com" }) },
+    postData: { contents: JSON.stringify(withAssertion({ token: configuredToken, action: "confirmBooking", requestId: "REQ-1", jobId: "TEST-1", customerEmail: "leak@example.com" })) },
   }));
   assert.equal(extraField.ok, false);
   assert.equal(extraField.error, "Unsupported request field.");
@@ -117,7 +124,7 @@ test("Apps Script independently rejects forged terminal status and invalid reaso
     { action: "markLost", requestId: "REQ-1", reasonCode: "OTHER", reasonNote: "x" },
     { action: "correctTerminalReason", jobId: "JOB-1", reasonCode: "OTHER", reasonNote: "Missing Request ID" },
   ]) {
-    const result = readResponse(script.doPost({ postData: { contents: JSON.stringify({ token: configuredToken, ...payload }) } }));
+    const result = readResponse(script.doPost({ postData: { contents: JSON.stringify(withAssertion({ token: configuredToken, ...payload })) } }));
     assert.equal(result.ok, false);
     assert.match(result.error, /Unsupported request field|Invalid terminal reason|valid Request ID/);
   }
@@ -342,7 +349,7 @@ test("Apps Script independently rejects invalid mutations with no service writes
     [{ action: "unsupported" }, /Unsupported action/],
   ]) {
     const before = JSON.stringify(sheets);
-    const result = readResponse(context.doPost({ postData: { contents: JSON.stringify({ ...valid, ...overrides }) } }));
+    const result = readResponse(context.doPost({ postData: { contents: JSON.stringify(withAssertion({ ...valid, ...overrides }, { nowMs: Date.parse(state.now) })) } }));
     assert.equal(result.ok, false);
     assert.match(result.error, error);
     assert.equal(JSON.stringify(sheets), before);
@@ -351,7 +358,7 @@ test("Apps Script independently rejects invalid mutations with no service writes
 
   sheets.Sheet1.cells.push([...sheets.Sheet1.cells[1]]);
   const before = JSON.stringify(sheets);
-  const result = readResponse(context.doPost({ postData: { contents: JSON.stringify(valid) } }));
+  const result = readResponse(context.doPost({ postData: { contents: JSON.stringify(withAssertion(valid, { nowMs: Date.parse(state.now) })) } }));
   assert.equal(result.ok, false);
   assert.match(result.error, /duplicate Request ID/);
   assert.equal(JSON.stringify(sheets), before);

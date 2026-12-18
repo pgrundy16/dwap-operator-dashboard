@@ -1,11 +1,13 @@
 import { memo, useState } from "react";
 import { formatCurrency, formatDate, formatDateTime } from "../lib/formatters";
+import { useOperator } from "../lib/operatorContext";
 
 const label = (value) => typeof value === "string" ? value.replaceAll("_", " ") : "Not checked";
 const money = (cents) => Number.isSafeInteger(cents) ? formatCurrency(cents / 100) : "Not checked";
 
 export const BillingPanel = memo(function BillingPanel({ job, isSaving, isReadOnly, onAction }) {
   const [invoiceId, setInvoiceId] = useState("");
+  const isAdmin = useOperator().role === "admin";
   const billing = job.squareBilling || {};
   const pending = job.terminalState?.pending;
   const disabled = isSaving || isReadOnly || Boolean(pending) || !["DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status) || !(job.quoteTotal > 0) || job.depositAmount === null;
@@ -49,14 +51,14 @@ export const BillingPanel = memo(function BillingPanel({ job, isSaving, isReadOn
         <button type="button" className="button button--secondary" disabled={disabled} onClick={() => onAction("createBilling")}>Create / resume Sandbox invoice</button>
         <button type="button" className="button button--secondary" disabled={reconcileDisabled} onClick={() => onAction("reconcileBilling")}>Reconcile Square payments</button>
       </div>
-      <details>
+      {isAdmin ? <details>
         <summary>Recover an existing invoice</summary>
         <p>Inspect Square using this booking’s Request ID first. Enter the existing invoice ID to recover a lost creation response. The server checks its order, location and amounts and refuses replacement. If Square offers cancellation and refund together, complete that action there, then reconcile here.</p>
         <label>Existing Square Sandbox invoice ID
           <input type="text" value={invoiceId} onChange={event => setInvoiceId(event.target.value)} maxLength={192} disabled={disabled} />
         </label>
         <button type="button" className="button button--secondary" disabled={disabled || !/^[A-Za-z0-9_:-]{1,192}$/.test(invoiceId)} onClick={() => onAction("linkBilling", invoiceId)}>Check and associate existing invoice</button>
-      </details>
+      </details> : <p className="muted">Associating an existing invoice needs an administrator.</p>}
       {Array.isArray(billing.payments) && billing.payments.length > 0 && <ul>{billing.payments.map(payment => <li key={payment.paymentId}>{payment.paymentId}: {label(payment.status)}, {money(payment.amountCents)}, refunded {money(payment.refundedCents)}</li>)}</ul>}
     </article>
   );

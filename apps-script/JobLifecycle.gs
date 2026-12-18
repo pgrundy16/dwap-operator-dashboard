@@ -9,8 +9,7 @@ function assertNoPendingTerminal_(job) {
 }
 
 function updateBooking_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = acquireLock_(20000);
   try {
     var job = getExistingJobRecord_(payload);
     assertNoPendingTerminal_(job);
@@ -143,8 +142,7 @@ function updateBooking_(payload) {
 }
 
 function updateJobForDeposit_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = acquireLock_(20000);
   try {
   var job = getExistingJobRecord_(payload);
   assertNoPendingTerminal_(job);
@@ -174,8 +172,7 @@ function updateJobForDeposit_(payload) {
 }
 
 function confirmBooking_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = acquireLock_(20000);
   try {
     var job = getExistingJobRecord_(payload);
     assertNoPendingTerminal_(job);
@@ -252,8 +249,7 @@ function confirmBooking_(payload) {
 }
 
 function completeJob_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = acquireLock_(20000);
   try {
   var job = getExistingJobRecord_(payload);
   assertNoPendingTerminal_(job);
@@ -302,8 +298,7 @@ function terminalFinancialReview_(job, target) {
 }
 
 function updateTerminalState_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  var lock = acquireLock_(20000);
   try {
     var job = getExistingJobRecord_(payload);
     if (!payload.requestId || payload.requestId !== job.requestId) throw new Error("Terminal change requires an exact Request ID.");
@@ -320,7 +315,7 @@ function updateTerminalState_(payload) {
       if (!last || last.target !== job.status) throw new Error("Terminal history is missing; reconcile manually.");
       if (last.reasonCode === payload.reasonCode && last.reasonNote === payload.reasonNote.trim()) return job;
       history.push({ target: job.status, reasonCode: payload.reasonCode, reasonNote: payload.reasonNote.trim(),
-        at: nowIso_(), actor: "authenticated_dashboard_session", correction: true });
+        at: nowIso_(), actor: terminalActor_(), correction: true });
       job.terminalState = { history: history, financialReview: state.financialReview || terminalFinancialReview_(job, job.status) };
       saveJobRecord_(job);
       var corrected = getExistingJobRecord_(payload);
@@ -337,7 +332,7 @@ function updateTerminalState_(payload) {
       if (state.pending.source !== job.status ||
           (target === "LOST" ? ["NEW", "DEPOSIT_SENT"].indexOf(state.pending.source) === -1 : state.pending.source !== "CONFIRMED") ||
           !state.pending.startedAt || isNaN(Date.parse(state.pending.startedAt)) ||
-          state.pending.actor !== "authenticated_dashboard_session") throw new Error("Terminal intent is invalid; reconcile manually.");
+          !validTerminalActor_(state.pending.actor)) throw new Error("Terminal intent is invalid; reconcile manually.");
       if (state.pending.target !== target || state.pending.reasonCode !== payload.reasonCode || state.pending.reasonNote !== payload.reasonNote.trim()) {
         throw new Error("Terminal transition is pending with another reason; retry the saved transition.");
       }
@@ -349,7 +344,7 @@ function updateTerminalState_(payload) {
         if (stagedJobsEvent) job.calendarEventId = stagedJobsEvent.getId();
       }
       state.pending = { target: target, source: job.status, reasonCode: payload.reasonCode,
-        reasonNote: payload.reasonNote.trim(), startedAt: nowIso_(), actor: "authenticated_dashboard_session" };
+        reasonNote: payload.reasonNote.trim(), startedAt: nowIso_(), actor: terminalActor_() };
       state.history = history;
       state.financialReview = terminalFinancialReview_(job, target);
       job.terminalState = state;
@@ -409,4 +404,13 @@ function saveLifecycleRecord_(previous, updated, payload, fields) {
     if (rollbackFailed) throw new Error("Booking lifecycle update failed and rollback failed; manual reconciliation required.");
     throw error;
   }
+}
+
+// Attribution: new records name the verified operator. Records written before individual sign-in keep the legacy literal and are never reassigned to a person.
+function terminalActor_() {
+  return currentActor_ ? "operator:" + currentActor_.id : "legacy_shared_session";
+}
+
+function validTerminalActor_(actor) {
+  return actor === "authenticated_dashboard_session" || actor === "legacy_shared_session" || /^operator:[0-9a-f-]{36}$/.test(String(actor));
 }

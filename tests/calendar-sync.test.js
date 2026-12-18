@@ -763,8 +763,8 @@ test("competing lifecycle calls encounter a held lock inside confirmation and te
   h.context.saveJobRecord_ = value => {
     if (!competed) {
       competed = true;
-      assert.throws(() => h.context.confirmBooking_(key), /lock timeout/);
-      assert.throws(() => h.context.updateTerminalState_(lost), /lock timeout/);
+      assert.throws(() => h.context.confirmBooking_(key), /workbook is busy/);
+      assert.throws(() => h.context.updateTerminalState_(lost), /workbook is busy/);
     }
     write(value);
   };
@@ -774,8 +774,8 @@ test("competing lifecycle calls encounter a held lock inside confirmation and te
   assert.throws(() => h.context.updateTerminalState_(lost), /Cannot mark lost/);
   h.context.saveJobRecord_ = value => {
     if (value.terminalState?.pending) {
-      assert.throws(() => h.context.updateTerminalState_({ ...cancel, reasonNote: "A different reason" }), /lock timeout/);
-      assert.throws(() => h.context.completeJob_({ ...key, actualDurationHours: 2 }), /lock timeout/);
+      assert.throws(() => h.context.updateTerminalState_({ ...cancel, reasonNote: "A different reason" }), /workbook is busy/);
+      assert.throws(() => h.context.completeJob_({ ...key, actualDurationHours: 2 }), /workbook is busy/);
     }
     write(value);
   };

@@ -5,7 +5,7 @@ import { BrandMark } from "./BrandMark";
 import { Icon } from "./icons";
 import { formatCurrency } from "../lib/formatters";
 
-export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError, isBusy, monthName, monthRevenue, monthCompleted, onRefresh, isRefreshDisabled, onSignOut, shortcutsOn, onToggleShortcuts, onOpenPalette, demo }) {
+export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError, isBusy, monthName, monthRevenue, monthCompleted, onRefresh, isRefreshDisabled, onSignOut, shortcutsOn, onToggleShortcuts, onOpenPalette, demo, identity }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -55,6 +55,7 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
               <Icon name="profile" />
             </button>
             <div className="profile__menu" hidden={!isMenuOpen}>
+              {identity ? <p className="profile__who">{identity.name} · {identity.role === "admin" ? "Administrator" : "Operator"}</p> : null}
               <button type="button" onClick={onToggleShortcuts} aria-pressed={shortcutsOn}>Keyboard shortcuts: {shortcutsOn ? "on" : "off"}</button>
               {onSignOut ? <button type="button" onClick={onSignOut}>Sign out</button> : null}
             </div>

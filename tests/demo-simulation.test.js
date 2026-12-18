@@ -108,18 +108,13 @@ test("queue groups follow the dispatch order and age only open leads", () => {
   assert.equal(waitingDays({ status: "CONFIRMED", submittedAt: "2030-03-01T14:00:00Z" }, today), null);
 });
 
-test("sign-in offers password managers one fixed account name and the brand is configurable in one file", async (t) => {
+test("sign-in is hosted by the provider so the brand stays configurable in one file and company-neutral", async (t) => {
   const vite = await createServer({ server: { middlewareMode: true, ws: false } });
   t.after(() => vite.close());
   const { LoginGate } = await vite.ssrLoadModule("/src/components/LoginGate.jsx");
   const { BRAND, COMPANY_NAME } = await vite.ssrLoadModule("/src/lib/brand.js");
   const html = renderToStaticMarkup(createElement(LoginGate, { onUnlock() {}, errorMessage: "" }));
-  const username = [...html.matchAll(/<input\b[^>]*>/g)].map(([m]) => m).find((m) => m.includes('name="username"'));
-  assert.ok(username);
-  assert.match(username, /autoComplete="username"/i);
-  assert.match(username, /aria-hidden="true"/);
-  assert.match(username, /tabindex="-1"/i);
-  assert.match(html, /autoComplete="current-password"/i);
+  assert.doesNotMatch(html, /<input\b/, "credentials are typed only on the provider's page");
   assert.ok(!html.includes(BRAND.companyName.replaceAll("&", "&amp;")), "sign-in stays company-neutral");
   assert.equal(COMPANY_NAME, BRAND.companyName);
   assert.doesNotMatch(BRAND.companyName, /PLACEHOLDER|\[|\]/);

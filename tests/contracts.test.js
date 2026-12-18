@@ -108,8 +108,8 @@ test("client rejects invalid envelopes, expired sign-ins, malformed records and 
     globalThis.fetch = async () => Response.json(data);
     await assert.rejects(api.fetchJobs());
   }
-  globalThis.fetch = async () => Response.json({ ok: true, expiresAt: 1 });
-  await assert.rejects(api.login("synthetic"));
+  globalThis.fetch = async () => Response.json({ ok: true, authenticated: true, expiresAt: 1, operator: { name: "A", role: "admin" }, stepUpUntil: 1 });
+  await assert.rejects(api.getSession(), /Invalid session response/);
   globalThis.fetch = async () => Response.json({ ok: true, job });
   await assert.rejects(api.updateBooking({ requestId: "other", operatorNotes: "safe" }));
   for (const patch of [{ requestId: " R" }, { status: "UNKNOWN" }, { balanceCollected: "false" },

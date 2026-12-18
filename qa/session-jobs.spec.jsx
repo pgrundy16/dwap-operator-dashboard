@@ -4,7 +4,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 vi.mock("../src/lib/api.js", () => ({
-  getSession: vi.fn(), login: vi.fn(), logout: vi.fn(), fetchJobs: vi.fn(),
+  getSession: vi.fn(), startSignIn: vi.fn(), startStepUp: vi.fn(), logout: vi.fn(), fetchJobs: vi.fn(),
 }));
 import * as api from "../src/lib/api.js";
 import { useSession } from "../src/lib/useSession.js";
@@ -24,16 +24,16 @@ function useSessionAndJobs() {
   return { session, store };
 }
 
-test("a sign-in answer that arrives after the session was locked is ignored", async () => {
+test("a sign-in start failure that arrives after the session was locked is ignored", async () => {
   api.getSession.mockResolvedValue({ authenticated: false, expiresAt: null });
   const late = deferred();
-  api.login.mockReturnValue(late.promise);
+  api.startSignIn.mockReturnValue(late.promise);
   const view = renderHook(() => useSession(), { wrapper: StrictMode });
   await waitFor(() => expect(view.result.current.status).toBe("locked"));
   let attempt;
   act(() => { attempt = view.result.current.signIn("pass"); });
   act(() => view.result.current.lock("Signed out elsewhere"));
-  late.resolve({ ok: true, expiresAt: future() });
+  late.reject(new Error("Sign-in could not be started."));
   await act(async () => { await attempt; });
   expect(view.result.current.status).toBe("locked");
   expect(view.result.current.loginError).toBe("Signed out elsewhere");
@@ -90,10 +90,18 @@ test("a list read that was started in an earlier session never fills the next on
   oldRead.resolve(list(job("private-A")));
   await act(async () => { await oldRead.promise; });
   expect(view.result.current.store.jobs).toEqual([]);
-  api.login.mockResolvedValue({ ok: true, expiresAt: future() });
+  // The provider round trip reloads the page; the next load finds a fresh session for the second person.
+  api.startSignIn.mockResolvedValue();
+  await act(() => view.result.current.session.signIn());
+  expect(api.startSignIn).toHaveBeenCalledTimes(1);
+  expect(view.result.current.store.jobs).toEqual([]);
+  api.getSession.mockResolvedValue({ authenticated: true, expiresAt: future(), operator: { name: "Bea", role: "operator" }, stepUpUntil: future() });
   api.fetchJobs.mockResolvedValue(list(job("B-only")));
-  await act(() => view.result.current.session.signIn("pass"));
-  await waitFor(() => expect(view.result.current.store.jobs.map((j) => j.requestId)).toEqual(["B-only"]));
+  const next = renderHook(useSessionAndJobs, { wrapper: StrictMode });
+  await waitFor(() => expect(next.result.current.session.operator).toEqual({ name: "Bea", role: "operator" }));
+  view.rerender();
+  await waitFor(() => expect(next.result.current.store.jobs.map((j) => j.requestId)).toEqual(["B-only"]));
+  expect(view.result.current.store.jobs).toEqual([]);
 });
 
 test("the newest read wins when answers arrive out of order, and a refresh cannot hide a failure", async () => {
@@ -186,4 +194,24 @@ test("a verified save makes the draft clean again", () => {
   expect(view.result.current.draft.balanceDue).toBe(700);
   view.rerender({ selected: { ...a, quoteTotal: 800, depositAmount: 100 } });
   expect(view.result.current.dirty).toBe(false);
+});
+
+test("an administrator override asks for a fresh factor and a stale one is never treated as fresh", async () => {
+  api.getSession.mockResolvedValue({ authenticated: true, expiresAt: future(), operator: { name: "Ada", role: "admin" }, stepUpUntil: Math.floor(Date.now() / 1000) - 10 });
+  const view = renderHook(() => useSession());
+  await waitFor(() => expect(view.result.current.isAuthenticated).toBe(true));
+  expect(view.result.current.operator.role).toBe("admin");
+  expect(view.result.current.hasFreshFactor()).toBe(false);
+  api.startStepUp.mockResolvedValue();
+  await act(() => view.result.current.stepUp());
+  expect(api.startStepUp).toHaveBeenCalledTimes(1);
+});
+
+test("the provider return marker is shown once, generically, and removed from the address", async () => {
+  api.getSession.mockResolvedValue({ authenticated: false, expiresAt: null });
+  window.history.replaceState(null, "", "/?auth=failed");
+  const view = renderHook(() => useSession());
+  await waitFor(() => expect(view.result.current.status).toBe("locked"));
+  expect(view.result.current.loginError).toMatch(/could not be completed/i);
+  expect(window.location.search).toBe("");
 });

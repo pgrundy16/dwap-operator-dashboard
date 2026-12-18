@@ -100,3 +100,62 @@ Use synthetic records with colliding display IDs, two distinct scopes/workbooks,
 | A12 | Simulate mismatched gateway/Script versions, private store/provider outage, rollback and restore. Legacy cookie/key never accepted. Replayed delivery reconciles once. Unknown outcomes remain pending. | Rehearse freeze, cutover, first-release rollback to closed mode, restore revocation and named-admin reopening. Record revisions and release decision. |
 
 **Next checkpoint.** Operator records gate 0 choices. Sol High then starts with matrix fixtures and schema constraints at step 1. Require engineering review of authority, storage grants, lock/revocation races and provider proof before the adapter or migration proceeds.
+
+
+## Implementation status · December 18, 2026
+
+**Provider resolved: Auth0 hosted sign-in with a confidential web client, plus an isolated private Postgres.** Rationale and cost are in the [operator guide](OPERATOR-ACTIONS.md#1-decision-needed-approve-the-provider-and-its-small-recurring-cost). The code is generic OIDC, so the choice is reversible. **Local verification only.** No tenant, database, deployment or real sign-in exists yet, so every row below is "implemented, locally verified, external evidence pending". Branch `claude/project-thread-k1h1hq`, commits 7bdea9a and 7f3d0f7 and the follow-ups on that branch.
+
+**Deliberate deviations from the plan above** (each is a decision for review):
+
+1. **Signed assertion instead of one-use online redemption (step 3 of request flows).** The gateway signs a 30 second assertion (HMAC-SHA256, independent key) binding actor, role, scope, action, Request ID, a digest of the exact command, last factor time, a 12 second request deadline and a one-use ID. The Script verifies it itself and records the ID in `CacheService`. This avoids a Script-to-Vercel round trip under the lock and a second credential. **Cost:** revocation is checked at admission, not at redemption, so work admitted up to 30 seconds before a revocation may still run (it is audited under its original actor). The one-use ID cache is best-effort (Apps Script cache can evict), so replay protection inside the 30 seconds is defence in depth, not the only control. Financial and communication commands remain protected by their own persisted intent and idempotency keys.
+2. **Invitation binds on first verified sign-in by email, then only by `(issuer, subject)`.** The app holds no provider management credential, so it cannot create the Auth0 user. The admin creates the invitation here and the user in Auth0 (sign-ups stay disabled); a verified email on an unexpired, unconsumed invitation binds exactly once. A removed person's email never re-activates: a rehire is a new record. Auth0 tenant administrators remain a trusted group.
+3. **No provider-event integration.** An Auth0 block or password reset does not revoke a local session by itself. Mitigation: removal goes through the app (immediate, one transaction) and sessions idle out in 30 minutes and cap at 8 hours. The plan said not to enable independent provider recovery unless this is demonstrated, so **the operator must accept this limitation (L1) or keep recovery admin-assisted.**
+4. **One scope, whole workbook** (as proposed). A new person starts with no access.
+5. **Team administration is an API and CLI** (`api/admin.js`, `scripts/identity-admin.mjs`). No admin screen yet.
+
+| Requirement | State |
+| --- | --- |
+| Individual authentication, hosted provider, no credentials in the browser | Implemented. Authorization code + PKCE S256, state, nonce, `RS256` only, pinned issuer and audience, endpoints must share the issuer host, redirects refused, 8 s timeouts. |
+| MFA required and fresh | Implemented. `prompt=login`, `max_age=0`, `amr` must contain `mfa`, `auth_time` within 5 minutes. **Provider claims must be confirmed on the real tenant (A3/A5).** |
+| Sessions: opaque, hashed at rest, revocable, idle 30 min / absolute 8 h, rotation on step-up | Implemented. Status polling never extends. Logout and role/state change revoke server-side. Cookies `HttpOnly; Secure; SameSite=Strict; Path=/api`, host-only. |
+| Roles and server-side authorization | Implemented in a pure policy table (every command classified, unknown denied) and independently in `Auth.gs`. Overrides (`linkBilling`, `correctTerminalReason`) are admin-only with a five-minute factor. |
+| Attribution | Gateway audit for every action (intent before dispatch, outcome after readback). New terminal intents record `operator:<id>`; old records stay `authenticated_dashboard_session` / `legacy_shared_session` and are never assigned to a person. **Limit (L3):** communication and billing entries in the Sheet carry no actor, only the gateway audit does. |
+| Onboarding, removal, last-admin protection, no self-service changes | Implemented and tested, including a concurrent demotion race. |
+| Durable abuse controls | Implemented. Postgres fixed-window counters, platform-verified network key only (`x-vercel-forwarded-for`), pseudonymized keys, denied when the store is down. Budgets per minute: login start 10/network and 60 total, reads 60, writes 20, billing 5 per actor and 30 total, admin 10, invites 10/hour. **Not yet calibrated (A9).** |
+| Recovery | Provider-hosted reset. Lost factor is admin-assisted: suspend, reset the factor at the provider, then **reinstate** (admin API or CLI; fresh MFA still required at the next sign-in). A removed person is a new invitation; removal clears the provider binding so the old subject can never resolve again. |
+| Demo isolation | Unchanged. `?demo=1` makes no session or jobs request (CSP check and existing tests). |
+
+### Acceptance rows
+
+| ID | Local result (Node, PGlite Postgres, mock issuer with real signing) | Pending external evidence |
+| --- | --- | --- |
+| A1 | Matrix test over all 13 actions × roles plus unknown names, direct Script check of role and factor | Two named roles on a deployed pair |
+| A2 | Gateway scope is the session scope only; **list projection and per-record scoping not built** (one scope = whole workbook) | Unchanged |
+| A3 | Wrong issuer, audience, key, nonce, stale `auth_time`, no MFA, replayed and unbound callbacks, expired transaction refused. Origin allowlist, forwarded host ignored. | Cookie attributes through Vercel, real provider claims |
+| A4 | Idle, absolute, polling, logout with a copied cookie, suspension | Timed disable against the SLA |
+| A5 | Uninvited, unverified email, expired and reused invitation, suspended, removed-and-recreated | Real invite, enrollment, reset, lost factor, provider block |
+| A6 | Last-admin race, self-change refusal, role change revokes sessions. **The race is proven on real multi-connection Postgres 16** (`tests/identity-postgres.test.js`, 20 rounds of mutual demotion and suspension; the test fails when the scope-row lock is removed). Reinstate, re-invite of a removed address, scope-bound sessions. | Same test running against the CI service container; bootstrap path verification |
+| A7 | Tampered, retargeted, other-action, other-scope, stale, replayed, wrong-key, webhook/human token swap | Script properties and endpoint pinning |
+| A8 | Intent/outcome audit, audit failure blocks the write, ambiguous result recorded as `unknown` | Restricted audit role and retention |
+| A9 | Shared counters, spoofed header, window reset, store outage fails closed | Load measurement and calibration |
+| A10 | Full existing M6 suites pass through the new gateway and Script (286 Node tests) | Repeat isolated M6 paths |
+| A11 | Vitest: expiry, account switch, step-up, return marker; Chromium CSP load of demo and sign-in | Two accounts/tabs on devices, assistive technology |
+| A12 | Mismatched Script/gateway refuse safely (no assertion = denied) | Rollback rehearsal |
+
+### Accepted limitations awaiting your sign-off
+
+**L1** provider-side block or reset does not end a live session (≤ 30 min idle, ≤ 8 h absolute). **L2** assertion replay cache is best-effort. **L3** Sheet-resident history lacks per-actor attribution outside terminal records. **L4** list reads are not audited. **L5** no admin screen. **L6** budgets are initial values.
+
+### Independent review remediation · December 18, 2026
+
+Opus review (verdict: ready to merge once findings 1–4 are fixed) is answered on the same branch. **Sign-offs recorded from the operator:** the Auth0 + private Postgres decision is approved; limitations L1–L6 are accepted; the repository is intended to be public.
+
+| Finding | Remediation |
+| --- | --- |
+| 1 High: concurrent mutual suspension or demotion could leave zero admins | `setRole` and `deactivate` first lock the scope row (`SELECT … FOR UPDATE`), serialising every admin-count decision. Reproduced on real Postgres, fails without the lock, passes with it. PGlite is single-connection and cannot show this race, so the real-Postgres test runs in CI against a service container and locally when `IDENTITY_TEST_DATABASE_URL` is set. |
+| 4 Medium: lost-factor recovery could not work | `reinstate` added (suspended to active, bumps `auth_version`, audited, never self-targeted, admin API and CLI). Removal now clears issuer and subject, so a removed identity cannot resolve and the address can be invited again. |
+| 6 Low-Med: any verified provider connection could bind an invitation | `OIDC_SUBJECT_PREFIX` (for example `auth0|`) restricts binding. Operator step: also disable every social or enterprise connection on the Auth0 application. |
+| 8 Low: unauthenticated cookie lookups reached the database unbounded | Per-network 240 lookups a minute before the principal query; over the limit the request is treated as unauthenticated. |
+| 9 Low: session scope was "first membership" | Both principal queries now filter on the configured scope. |
+| 7 Low: replay check not atomic | The one-use ID is claimed while holding the script lock (reads claim immediately). A refused lock leaves the assertion usable, because nothing was attempted. L2 remains: the Apps Script cache can still evict. |
