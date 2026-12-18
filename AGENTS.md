@@ -23,7 +23,7 @@ React/Vite operator UI → same-origin Vercel API → Google Apps Script → Goo
 
 ## Read on demand
 
-- [Handoff](docs/HANDOFF.md) for resuming work. [Roadmap](docs/ROADMAP.md) for scope and gates.
+- [Audit](docs/AUDIT-M0-M6.5.md) for verified status, verdicts and the M6.5 numbering map. [Handoff](docs/HANDOFF.md) for resuming work. [Roadmap](docs/ROADMAP.md) for scope and gates.
 - [Architecture](docs/architecture.md) for system boundaries and entry points. [Decisions](docs/DECISIONS.md) for design rationale.
 - [Testing](docs/TESTING.md) for commands and acceptance. [README](README.md) for setup.
 - [Developer workflow](docs/DEVELOPMENT_WORKFLOW.md) for the operator's session and model guide.
