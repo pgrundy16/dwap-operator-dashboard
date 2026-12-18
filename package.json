@@ -22,7 +22,10 @@
     "coverage:ui": "node --experimental-test-coverage --test-coverage-include=\"src/**\" --test tests/confirm-sheet.test.js tests/dashboard-parity.test.js tests/workspace-states.test.js tests/demo-simulation.test.js",
     "test:hooks": "qa/node_modules/.bin/vitest run --config qa/vitest.config.js",
     "typecheck": "tsc && tsc -p tsconfig.browser.json && tsc -p tsconfig.server.json && npm run build:gas && tsc -p tsconfig.gas.json",
-    "build:gas": "node scripts/gas-build.mjs"
+    "build:gas": "node scripts/gas-build.mjs",
+    "release:manifest": "node scripts/release.mjs manifest",
+    "release:dry-run": "node scripts/release.mjs dry-run",
+    "ops:summary": "node scripts/ops-summary.mjs"
   },
   "dependencies": {
     "jose": "6.3.1",

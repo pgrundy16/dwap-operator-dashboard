@@ -19,7 +19,7 @@ function standalone() {
 // The deployable dashboard Script inventory. Add a file here when adding it under apps-script/. The operator copies exactly this set.
 export const DASHBOARD_SCRIPT_FILES = [
   "Auth.gs", "Billing.gs", "BookingRepository.gs", "CalendarService.gs", "CommunicationService.gs", "Config.gs", "JobLifecycle.gs",
-  "JobRepository.gs", "PaymentService.gs", "Router.gs", "SquareService.gs", "Time.gs", "Validation.gs",
+  "JobRepository.gs", "PaymentService.gs", "Router.gs", "SquareService.gs", "Telemetry.gs", "Time.gs", "Validation.gs",
 ];
 
 export function gasFiles() {

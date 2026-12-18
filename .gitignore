@@ -29,3 +29,7 @@ outputs/
 
 # Local Square webhook payloads can contain customer and account data
 private/square-webhooks/
+
+# Apps Script project bindings and OAuth credentials never belong in Git (docs/m6.5/DEPLOYMENT.md)
+.clasp.json
+.clasprc.json

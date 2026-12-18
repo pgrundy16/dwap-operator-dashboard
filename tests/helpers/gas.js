@@ -27,7 +27,7 @@ export function dashboardSource(entries = Object.entries(inventory)) {
     "JobRepository.gs": ["listJobs_", "saveJobRecord_", "CANONICAL_HEADERS"], "BookingRepository.gs": ["writeBookingStatus_"],
     "CalendarService.gs": ["findJobsEvent_"], "JobLifecycle.gs": ["confirmBooking_", "completeJob_", "updateTerminalState_"],
     "CommunicationService.gs": ["updateCommunication_"], "PaymentService.gs": ["verifySquareDeposit_"],
-    "SquareService.gs": ["squareRead_", "diagnoseSquareSandboxConnection"], "Billing.gs": ["handleBilling_", "handleSquareWebhook_"],
+    "SquareService.gs": ["squareRead_", "diagnoseSquareSandboxConnection"], "Telemetry.gs": ["telemetryBegin_", "telemetryLog_"], "Billing.gs": ["handleBilling_", "handleSquareWebhook_"],
   };
   for (const [file, names] of Object.entries(owners)) for (const name of names) assert.equal(globals.get(name), file, name + " belongs in " + file);
   return scripts.map(([, source]) => source).join("\n");

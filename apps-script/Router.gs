@@ -20,20 +20,31 @@ function doPost(e) {
 }
 
 function handleRequest_(request) {
+  telemetryBegin_(request && request.payload);
+  var output = routeRequest_(request);
+  return output;
+}
+
+function routeRequest_(request) {
   try {
     if (!request || request.method !== "POST") {
       throw new Error("Method not allowed.");
     }
     if (request.payload && request.payload.action === "squareWebhook") {
+      telemetryStage_("execute");
+      telemetryLog_("forward", "started", "OK");
       return jsonResponse_(handleSquareWebhook_(request.payload));
     }
     assertAuthorized_(request.payload || {});
     currentActor_ = verifyAssertion_(request.payload || {});
     delete request.payload.assertion;
+    telemetryStage_("validate");
 
     var action = request.payload.action;
     if (action === CONFIG.actions.listJobs) claimAssertion_();
     validateDashboardPayload_(action, request.payload || {});
+    telemetryStage_("execute");
+    telemetryLog_("dispatch", "started", "OK");
     if (action !== CONFIG.actions.listJobs) {
       var command = Object.assign({}, request.payload);
       delete command.token;
@@ -95,7 +106,8 @@ function handleRequest_(request) {
   } catch (error) {
     // Waiting for the lock proves nothing was attempted, so the operator can safely try again.
     if (error && error.lockBusy_ === true) {
-      return jsonResponse_({ ok: false, error: "The workbook is busy. Try again in a moment." });
+      telemetryFinish_(null, error);
+      return ContentService.createTextOutput(JSON.stringify({ ok: false, error: "The workbook is busy. Try again in a moment." })).setMimeType(ContentService.MimeType.JSON);
     }
     return jsonResponse_({
       ok: false,
@@ -105,5 +117,6 @@ function handleRequest_(request) {
 }
 
 function jsonResponse_(payload) {
+  telemetryFinish_(payload, null);
   return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(ContentService.MimeType.JSON);
 }

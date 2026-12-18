@@ -1,0 +1,72 @@
+name: Release candidate
+# Prepares and verifies a versioned candidate and, only after a named reviewer approves the `production-release` environment, tags it.
+# It NEVER deploys: Vercel promotion and the Apps Script version are operator actions (docs/m6.5/DEPLOYMENT.md). No deployment secret exists in this workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Semantic version, e.g. 0.2.0-rc.1 (must have a CHANGELOG.md section)"
+        required: true
+        type: string
+      dry_run:
+        description: "Verify only. Untick to request the approval-gated tag."
+        required: true
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  verify:
+    # The same required gates a pull request must pass, on this exact commit.
+    uses: ./.github/workflows/foundation.yml
+  candidate:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm install -g npm@11.11.0 && npm ci
+      - name: Local release gates (version, changelog, clean tree, Script inventory)
+        run: node scripts/release.mjs dry-run "$VERSION"
+      - name: Value-free release manifest
+        run: npm run build:gas && node scripts/release.mjs manifest --out outputs/release-manifest.json && node scripts/release.mjs verify outputs/release-manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-manifest
+          path: |
+            outputs/release-manifest.json
+            outputs/gas.sha256
+          if-no-files-found: error
+          retention-days: 7
+  tag:
+    # Runs only when a dry run was not requested, and only after a required reviewer approves the `production-release` environment
+    # (Settings -> Environments; operator checklist item R3). Writes one annotated tag. Deploys nothing.
+    if: ${{ !inputs.dry_run }}
+    needs: candidate
+    runs-on: ubuntu-latest
+    environment: production-release
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: true
+      - name: Create annotated tag on the verified commit
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[0-9]+)?$ ]]
+          git tag -a "v$VERSION" -m "Release v$VERSION (verified by workflow run $GITHUB_RUN_ID; not a deployment)" "$GITHUB_SHA"
+          git push origin "refs/tags/v$VERSION"

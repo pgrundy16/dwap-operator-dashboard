@@ -1,4 +1,5 @@
 import { Component } from "react";
+import { reportFault } from "../lib/faultReport.js";
 
 // Last line of defence for the whole app. A render fault drops all booking data from memory (nothing private stays on screen),
 // tells the operator plainly, and offers a reload. It never shows the error message, stack or any record content.
@@ -11,6 +12,7 @@ export class ErrorBoundary extends Component {
   componentDidCatch(error) {
     // Only the error class and a local reference leave this component; component stacks and messages can contain booking text.
     console.error(`UI fault ${this.state.reference}: ${error?.name ?? "Error"}`);
+    reportFault("render", error, this.state.reference);
   }
   render() {
     if (!this.state.failed) return this.props.children;
