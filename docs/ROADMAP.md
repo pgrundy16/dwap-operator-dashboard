@@ -2,7 +2,7 @@
 
 Deliver a portfolio-quality Operator Dashboard for reviewing intake, scheduling jobs, and managing billing and customer communications. Keep the booking website and Time Ticket independently deployable. Use synthetic data for portfolio and acceptance evidence. Production adoption and any visibility changes have their own release checks.
 
-**Current sequence** M0–M5 baseline → M6 accepted and merged → M6.5 engineering and security hardening → M7–M11 in order → resource scheduling discovery. The [handoff](HANDOFF.md) carries the current checkpoint.
+**Current sequence** M0–M5 baseline → M6 accepted and merged → M6.5 hardening (code merged, acceptance pending) → M7–M11 in order → Post-M11 phases A–D. The [handoff](HANDOFF.md) carries the current checkpoint.
 
 ## Dashboard milestones and gates
 
@@ -10,17 +10,17 @@ Deliver a portfolio-quality Operator Dashboard for reviewing intake, scheduling 
 | --- | --- |
 | M0 — Repository and data protection | **Source baseline established.** Independent public repository, ignore rules, sanitized fixtures, and server-only configuration in place. M6 A28 passed by operator confirmation for credential and deployment retirement. [Public history and privacy verification](m6.5/SECURITY.md#public-repository-review) remains open under .8. |
 | M1 — Shared architecture | **Test contract documented and partly verified.** Confirm tab/header mappings, Request ID and display Job ID, lifecycle, manual payment boundary, Toronto time and app ownership on schema changes. Production mappings and Time Ticket allocation remain open. [Data contract](data-contract.md) |
-| M2 — Authenticated gateway | **Implemented and locally tested for one operator.** Same-origin gateway, signed session, server-held Apps Script token and independent validation. Individual identities, authorization and attribution, revocation and durable abuse controls are M6.5 gates. |
+| M2 — Authenticated gateway | **Individual identity implemented locally, isolated acceptance pending.** Same-origin gateway, opaque revocable session, server-held Apps Script token and independent validation. Individual identities, authorization and attribution, revocation and durable abuse controls are M6.5 gates. |
 | M3 — Reliable job loading | **Implemented locally.** Demo/live separation, loading/empty/error/retry and expiry states, malformed-row handling, and Toronto formatting. [A05 and Batch 6](m6-acceptance-ledger.md) document operator-reported isolated intake → Sheet → dashboard and UI checks. Production remains unverified. |
 | M4 — Operator booking management | **Accepted on isolated baseline; merged.** Validated edits, quotes/deposits/balance, notes and actual duration, contact links, lifecycle guards/dialogs, and persistence across refresh. Payment amounts and balance flags in this baseline are operator records. |
 | M5 — Calendar synchronization | **Accepted on isolated baseline; merged.** Distinct lead and Jobs IDs, one reconciled event per Request ID, conflict alternatives, retry-safe lead transfer, confirmed rescheduling and DONE event update. Applicable fault recovery, DST and colour rollback checks were completed during M6 closeout. Broader concurrency/load coverage remains bounded by documented Google lock and provider limitations. [M6 ledger](m6-acceptance-ledger.md) |
 | M6 — Complete operational workflow | **Complete and merged.** Square billing and reconciliation, manually approved customer communication, terminal outcomes and complete lifecycle acceptance are recorded in the [M6 acceptance ledger](m6-acceptance-ledger.md). The release preserves main's custom booking contact fields. |
-| M6.5 — Architecture, security and reliability hardening | **In progress before M7.** Redesign authentication and the operator workspace (.0), preserving M6 behavior. Coordinate with React extraction (.6). Follow [package status](m6.5/PROGRESS.md) and [acceptance gates](m6.5/ACCEPTANCE.md). Remediate the security audit, standardize errors and validation, add multi-operator identity and type checks, improve observability and deployment automation, modularize Apps Script and React with targeted hooks, retire technical debt, and close baseline test gaps. [Hardening and audit plan](hardening-plan.md) |
-| M7 — AI-assisted quoting | **Planned.** Obtain/version quoting rules. Apply deterministic pricing constraints in code, call the model from the server and evaluate it against the versioned quoting rules. Validate structured recommendations for classification, missing inputs, risk, duration, crew, rationale, and English/French drafts. Reject malformed or out-of-policy output. |
-| M8 — Human approval | **Planned.** Show editable recommendations, rationale and message previews. Require explicit approval before retaining approved values or initiating external actions. Persist approval and repeat-action keys. |
-| M9 — Approved external action automation | **Planned.** Build on M6 payment verification and operator-initiated communications. Automate approved Square, Quo and required email actions with provider/test accounts, privacy rules, webhook/signature validation where relevant, idempotency, delivery/error records, invoice IDs and verified payment status. Failures must be visible and recoverable. |
-| M10 — End-to-end tests and production hardening | **Planned.** Exercise deployed synthetic intake, roles, invalid requests, service failure, lifecycle and financial integrity, calendar conflicts/retries, AI constraints and approval, automated cross-service actions, repeated actions, and mobile. Document limitations and recovery operations. This extends M6.5 coverage to the M7–M9 system. |
-| M11 — Portfolio and production release | **Planned.** Prepare README, architecture diagram, environment instructions, synthetic screenshots, implemented/planned features, tests, known limits, and a Time Ticket link. Review files and full Git history for credentials and real data, and confirm deployment configuration before any production use or visibility change. |
+| M6.5 — Architecture, security and reliability hardening | **Partial implementation on `codex/m6.5-hardening`, scope decisions and verification outstanding ([audit](AUDIT-M0-M6.5.md)).** Redesign authentication and the operator workspace (.0), preserving M6 behavior. Coordinate with React extraction (.6). Follow [package status](m6.5/PROGRESS.md) and [acceptance gates](m6.5/ACCEPTANCE.md). Remediate the security audit, standardize errors and validation, add multi-operator identity and type checks, improve observability and deployment automation, modularize Apps Script and React with targeted hooks, retire technical debt, and close baseline test gaps. [Hardening and audit plan](hardening-plan.md) |
+| M7 — AI-assisted quoting | **Planned.** See [plan](#m7m11-implementation-plan). |
+| M8 — Human approval | **Planned.** See [plan](#m7m11-implementation-plan). |
+| M9 — Approved external action automation | **Planned.** See [plan](#m7m11-implementation-plan). |
+| M10 — End-to-end tests and production hardening | **Planned.** See [plan](#m7m11-implementation-plan). |
+| M11 — Portfolio and production release | **Planned.** See [plan](#m7m11-implementation-plan). |
 
 M4–M5 isolated acceptance was reported complete and merged at `2e21819`. M6 acceptance was completed and merged at `1b47ab2`. The [M6 acceptance ledger](m6-acceptance-ledger.md) is the release record; detailed manual procedures preserve historical execution guidance. See [testing](TESTING.md) for automated versus deployed evidence.
 
@@ -45,8 +45,75 @@ Time Ticket follows its own [repository roadmap](https://github.com/pgrundy16/dw
 
 Coordinate M1 workbook verification and Request ID mapping before Time Ticket M2/M3 integration. Dashboard M6 and Time Ticket offline/security work are independent once their shared contract is stable.
 
+## M7–M11 implementation plan
+
+Authoritative as of the [engineering audit](AUDIT-M0-M6.5.md). The milestones below are planned. Existing M6 services remain in place. M7 starts only after [M6.5 acceptance](m6.5/ACCEPTANCE.md#final-acceptance-checklist--pending). Rule for every milestone: the model recommends, deterministic code constrains, a signed-in operator approves, and only then does an existing service act. No model output authorizes an external action or overrides a financial constraint.
+
+### M7 — AI-assisted quoting
+
+- **Objective.** Produce a validated, explainable quote recommendation and bilingual draft messages for each new request, without taking any action.
+- **Prerequisites.** M6.5 accepted. Business-owned quoting rules supplied by the operator. Model and provider compared on bilingual evaluation quality, privacy, latency and cost. Selection and budget approved by the operator (decision card required; use the account's existing providers where possible).
+- **Scope.** Versioned quoting rules file (rates, minimums, crew sizes, surcharges, service classes, tax). Deterministic pricing module in shared contracts that clamps every recommendation (floor, ceiling, deposit rule, CAD rounding). Server-side model call from the gateway only, with timeout, bounded retry on transient errors, and per-actor and global spend limits. Schema-validated structured output: service classification, missing-information list, crew and duration, price with rationale, risk flags, English and French drafts.
+- **Tasks.** (1) Rules capture and versioning. (2) Pricing module and property tests. (3) Provider adapter and prompt with customer text treated as untrusted data. (4) Output validator, malformed/out-of-policy rejection and visible failure state. (5) Evaluation set of synthetic bookings, including adversarial and French cases, with pass thresholds. (6) Minimal UI to display recommendations read-only. (7) Privacy review: field minimization, no retention at the provider where configurable, redaction in telemetry.
+- **Dependencies.** M6 pricing and templates, M6.5 identity, errors and telemetry. Provides recommendation records to M8.
+- **Testing.** Unit and property tests for pricing clamps. Evaluation harness run against a recorded provider fixture in CI and against the live provider manually. Prompt-injection suite. Timeout, 5xx, malformed JSON and refusal cases. Confirm no code path writes quote, deposit, status, calendar or messages from model output.
+- **Acceptance.** Every evaluation case meets its threshold. No out-of-policy value reaches the UI as valid. A failed model call leaves the manual quote flow fully usable. Recorded cost per recommendation is within the operator's budget.
+- **Done.** Rules versioned, evaluation report committed, limitations documented, operator signs off the evaluation results.
+
+### M8 — Human approval
+
+- **Objective.** Make every AI-derived value an explicit, attributable, editable operator decision.
+- **Prerequisites.** M7 recommendation records. Existing M6 communication approval and M6.5 actor attribution.
+- **Scope.** Recommendation review screen with rationale and message previews. Edit before approve. Approve, reject with reason, request revision. Approval records bound to Request ID, recommendation version, rules version, actor, role and time. Stale-approval protection (recommendation or job revision changed since display). Duplicate-approval prevention by stable key.
+- **Tasks.** Persist approvals and recommendations with explicit retention and audit guarantees. Evaluate the existing Jobs ledger against those guarantees. Gateway action with server-side role check and revision token. UI states for approved, rejected, superseded and stale. Audit entries through existing telemetry.
+- **Dependencies.** M7. Implement revision checks before enabling approval if still open at .9.
+- **Testing.** Role matrix, stale and double-submit races, partial-failure readback, referential traceability from recommendation to approval to resulting action.
+- **Acceptance.** No action possible without a matching, current approval. Any resulting action can be traced to its approval and recommendation.
+- **Done.** Documented approval contract and lifecycle, tests green, operator walkthrough on the isolated stack.
+
+### M9 — Approved external action automation
+
+- **Objective.** Let an approved recommendation trigger Square and communication actions that M6 currently requires the operator to perform by hand.
+- **Prerequisites.** M8. Square and messaging provider test accounts. Operator approval for each provider.
+- **Scope.** Reuse M6 Square invoice, webhook and reconciliation services. Add approved invoice and payment-request generation, approved email and Quo sending where an API exists, delivery evidence from the provider (distinct from operator-attested outcomes), action audit records, bounded retries, reconciliation and operator intervention. Also the billing follow-up: auditable resolution of cash or external remittances and refund exceptions, keeping pending, completed and failed refunds distinct. Includes durable webhook event receipts with expiry (open item W1).
+- **Tasks.** Recheck actor scope and current approval immediately before execution. Key each effect by approval ID and action type. Validate signed callbacks and reject replays. Provider adapters behind interfaces already used by M6. Delivery status ingestion. Failed-action queue with retry, cancel and manual-resolve. Telemetry and alerts for stuck actions.
+- **Testing.** Provider sandboxes and contract tests, duplicate-trigger and replay tests, crash-between-effect-and-record recovery, no real customers or money.
+- **Acceptance.** Each approved action produces at most one external effect. Every effect has a provider reference and audit record. Failures are visible and recoverable without duplicate sends.
+- **Done.** Sandbox end-to-end run recorded, runbook updated, operator accepts.
+
+### M10 — End-to-end testing and final production hardening
+
+- **Objective.** After M9 sandbox acceptance, prove the M7–M9 system under realistic and adversarial conditions on top of the M6.5 test and security infrastructure.
+- **Scope and tasks.** AI evaluation regression in CI. Deployed synthetic run through intake, quote, approval, action, payment, calendar and closure. Cross-service failure injection, concurrency and recovery. AI-specific threats (prompt injection, data exfiltration, cost abuse). Financial and calendar integrity reconciliation. Production configuration acceptance. Performance, accessibility and responsive passes. Full regression across the application. Retest list bounds G3, retention P1 and Script data integrity D1. Only explicitly approved residual work can carry forward.
+- **Acceptance.** All gates green on the deployed stack, no open release blockers, limitations and recovery operations documented.
+- **Done.** Signed final acceptance record, replacing duplicated checklists.
+
+### M11 — Portfolio and production release
+
+- **Objective.** After M10 sign-off, publish a portfolio-ready, privacy-reviewed repository and, if the operator chooses, a production release.
+- **Scope and tasks.** Professional README. Architecture and sequence diagrams. Synthetic demo and screenshots. Environment and deployment instructions. Verified-versus-planned feature list. Known limitations. Final security and privacy review including a fresh full-history credential scan and a review of commit-author metadata (see audit finding). Operational and recovery documentation. Release version and changelog. Link to the Time Ticket project. Any production use or visibility change requires explicit operator approval.
+- **Acceptance and done.** Rehearse clean setup, demo isolation, manifest verification and rollback. Reviewer can set up the demo from the README alone. No real data or credentials in files or history. Release tagged through the approval-gated workflow.
+
+### Frontend "Coming soon" reconciliation
+
+The header disclosure (`DemoChip.jsx`, `src/lib/demoNotes.js`) lists all nine items in demo mode. Week and Dispatch disclose estimates in live mode too. Finances hides sample cards in live mode. Operations and Pipeline have no upcoming entries. All five dock destinations work in the rendered DOM. Disabled save, lifecycle, billing and refresh controls protect state or permissions. The intake fixture’s placeholder place IDs are synthetic test inputs.
+
+| Upcoming item and workspace | Current foundation | Phase and dependencies | What proves it works |
+| --- | --- | --- | --- |
+| Crew availability and assignments · Week | Sample day-view crew and Finances capacity | A · roster, shifts and resource model | Assign and substitute a qualified crew, reflect load and reject overlaps. |
+| Live drive times between jobs · Week | Estimated travel blocks | B · A and routing API | Recompute gaps after rescheduling and label unavailable estimates. |
+| Real addresses and live traffic · Dispatch | Preview map and sample coordinates | B · approved geocoding and traffic provider | Verify authorized stops, traffic changes and degraded routing without changing bookings. |
+| Routing that respects customer time windows · Dispatch | Local stop ordering | B · travel estimates and recorded windows | Keep feasible arrivals in bounds and flag infeasible stops. |
+| Sending a route to the crew · Dispatch | Preview only | B · assignment, M9 messaging and approval | Deliver the approved version once to the assigned crew and reconcile failures. |
+| Square payouts and fees · Finances | Sample payout, M6 payment IDs | C · authorized payout feed | Match settlement totals and fees to provider records and flag discrepancies. |
+| Revenue history beyond the loaded jobs · Finances | Current records and demo bars | C · historical access and retention | Totals survive pagination and reconcile refunds across date boundaries. |
+| Crew labour and fuel costs for real margins · Finances | Demo rates | C · approved time and fuel sources | Reproduce job margins and show missing costs as unknown. |
+| Tax reports · Finances | Sample HST reserve | C · approved jurisdiction and tax rules | Reconcile a known period including refunds and rounding. Sample HST is no tax rule. |
+
 ## After M11
 
-- **Crews, vehicles and equipment.** Plan employee/crew/vehicle assignments, resource-specific availability, concurrent capacity, substitutions and reassignments. Compare resource calendars with a scheduling data model.
-- **Travel and working time.** Evaluate routing and traffic, travel between jobs, departure/return locations, geographic grouping and loading/prep buffers. Model business hours, employee shifts, breaks, maximum hours, closures and holidays. Generate conflict alternatives from resource availability and assess Time Ticket integration.
-- **Cryptographic modernization.** Review transport, signing, hashing, encryption and key establishment against applicable current guidance and provider support. [Cryptography follow-up](hardening-plan.md#cryptography-follow-up)
+- **A · Capacity first (committed planning).** Compare resource calendars with a dedicated scheduling model. Map employees to independent crews and crews to vehicles and equipment. Support concurrent jobs only with sufficient capacity. Check reassignment, substitution, conflicts and alternatives against configurable hours, shifts, individual availability, breaks, absences, holidays, closures, maximum hours and applicable labour rules. Evaluate a read-only Time Ticket integration separately.
+- **B · Travel after A (committed planning).** Evaluate routing APIs, depot departure and return, traffic between consecutive jobs, preparation, loading and unloading buffers, geographic grouping and optimization. Validate customer windows and sending routes as product extensions before committing to delivery.
+- **C · Reporting (optional).** Validate demand and source access for each Finances row independently. Prioritize provider reconciliation before derived margins or tax reporting.
+- **D · Cryptography (independent review).** Inventory encryption, signing, hashing, authentication, key establishment, dependencies and provider support. Compare against then-current NIST and Canadian Centre for Cyber Security guidance. Assess post-quantum applicability and agility. Retain appropriate mechanisms. Use established protocols and libraries only. Document and test key rotation, compatibility, staged migration and rollback.
+- **Residual engineering work.** Before M7 resolve or explicitly disposition each open [package](m6.5/PROGRESS.md). Proposed destinations only if approved: revision checks before M8, durable action journal and webhook receipts before M9 execution, list and privacy controls before production, further Script typing, module extraction, point lookup and React separation as maintenance. Resolve deposit-link host policy and fixture abuse controls before exposing affected flows. No security blocker rolls forward by default.

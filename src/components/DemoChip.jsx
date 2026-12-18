@@ -24,7 +24,7 @@ export function DemoChip({ view, isDemo, onReset }) {
   if (!isDemo && !partly) return null;
   return (
     <div className="demo-chip" ref={wrap}>
-      <button type="button" className="demo-chip__button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="demo-chip__button" aria-label={isDemo ? "Demo data" : "Partly demo"} aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((v) => !v)}>
         <span className="demo-chip__dot" aria-hidden="true" />{isDemo ? <>Demo<span className="demo-chip__more"> data</span></> : <>Partly<span className="demo-chip__more"> demo</span></>}
       </button>
       <div className="demo-chip__panel" id={panelId} hidden={!open} role="group" aria-label="About this data">

@@ -1,19 +1,5 @@
-# DWAP dashboard handoff · December 18, 2026
+# DWAP dashboard handoff
 
-**Revision.** `codex/m6.5-hardening` @ `486d2b9` contains accepted M6 (`main` @ `902b1ae` is an ancestor) and M6.5.0–6.5.10, merged through PRs #1–#3. PR #4, branch `claude/project-thread-geumhg`, adds the final-review records and the F1–F6 fixes. Nothing is merged to `main` and nothing is deployed.
+**Hold M7 and main.** The [audit](AUDIT-M0-M6.5.md) covers `fb4f76a`, including PR #4 and accepted main `902b1ae`, plus the demo disclosure correction. The [roadmap](ROADMAP.md) supersedes the parallel planning draft at `9dd233d`. Avoid merging duplicate documentation.
 
-**Verified on 486d2b9.** The independent final review reran every automated gate locally and in GitHub Foundation run 50196506112. [L-layer record](m6.5/ACCEPTANCE.md#execution-record--independent-final-review-december-18-2026).
-
-**Fixed in PR #4, with regression tests.**
-- **F1:** Script telemetry now carries `env` (from the `DASHBOARD_ENV` Script Property) and `build`. `ops:summary` reads it, so a Script `CORRELATION_MISMATCH` pages `integrity`. The vacuous assertion is replaced.
-- **F2:** the identity database requires `sslmode=verify-full` (`require` is normalised) everywhere except a local non-production database. This applies in both the gateway and `identity-admin.mjs`.
-- **F3:** `/api/report` has an environment ceiling, checked before the per-address counter.
-- **F4:** the sign-in button spans its column, and a browser check runs in every engine and width.
-- **F5:** `/api/health` answers `HEAD`, and `ops:summary` has a new `--expect-probe` option.
-- **F6:** a gateway/Script policy parity test.
-
-Locally: Node 317/317 (real Postgres), contracts 184/184, UI 29/29, hooks 31/31, lint, format, types, GAS parity, both builds, audits 0 and Chromium e2e.
-
-**Open, operator.** [OPERATOR-ACTIONS §8](m6.5/OPERATOR-ACTIONS.md#8-final-consolidated-acceptance-checklist), in order. Step 0 is merging PR #4 into `codex/m6.5-hardening` after its CI is green. Then work through the decisions, repository protection, account reviews, the isolated pair, candidate and Script parity, rotation and retirement, A1–A12, observability, D01–D06, M01–M05 with rollback, and sign-off.
-
-**Next step.** Merge PR #4 into the hardening branch, then start §8 step 1. `codex/m6.5-hardening` → `main` stays blocked until §8 is signed.
+**Next action** is [step 0](m6.5/OPERATOR-ACTIONS.md#8-final-consolidated-acceptance-checklist) on a clean hardening candidate. Keep unrelated staged tooling out. After dependency installation, lint, formatting, all four type targets, contracts (184/184), UI (29/29), hooks (32/32), GAS (2/2) and both builds passed. Regression had 315 passes and zero failures. Two PostgreSQL concurrency skips keep npm test red. Use Foundation on the exact clean candidate for PostgreSQL 16, online audits, gitleaks and browser checks. Confirm Preview isolation before any push. No external acceptance or merge approval.

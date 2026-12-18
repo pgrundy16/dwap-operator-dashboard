@@ -55,7 +55,7 @@ The Time Ticket test config currently points to header row 1, date B (2), projec
 
 ## Dashboard operator updates (`Jobs` tab)
 
-The dashboard requires both sheets for reads and appends missing optional canonical headers on save without moving existing columns. It merges `Jobs` over booking rows only by exact Request ID. A supplied display ID must match. The source of truth for canonical header names and order is `CANONICAL_HEADERS` in [Code.gs](../apps-script/Code.gs). Check actual header positions in the target workbook.
+The dashboard requires both sheets for reads and appends missing optional canonical headers on save without moving existing columns. It merges `Jobs` over booking rows only by exact Request ID. A supplied display ID must match. The source of truth for canonical header names and order is `CANONICAL_HEADERS` in [JobRepository.gs](../apps-script/JobRepository.gs). Check actual header positions in the target workbook.
 
 | Group | Fields | Meaning |
 | --- | --- | --- |
