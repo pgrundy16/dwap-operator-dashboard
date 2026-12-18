@@ -28,6 +28,8 @@ function handleRequest_(request) {
       return jsonResponse_(handleSquareWebhook_(request.payload));
     }
     assertAuthorized_(request.payload || {});
+    currentActor_ = verifyAssertion_(request.payload || {});
+    delete request.payload.assertion;
 
     var action = request.payload.action;
     validateDashboardPayload_(action, request.payload || {});

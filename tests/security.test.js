@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import sessionHandler from "../api/session.js";
+import sessionHandler from "./helpers/legacy-session.js";
 import jobsHandler from "../api/jobs.js";
 import { fetchJobs } from "../src/lib/api.js";
 import { formatCurrency, formatDate, formatDateTime, formatJobTime, isPastTorontoDate } from "../src/lib/formatters.js";
 import { emailHref, phoneHref } from "../src/lib/contactLinks.js";
 import { calculateJobMetrics } from "../src/lib/jobMetrics.js";
+import { rebase } from "./helpers/relay.js";
 import { harness } from "./helpers/square-harness.js";
 
 const oldEnv = {
@@ -42,6 +43,9 @@ function response() {
   };
 }
 
+/** The gateway adds a signed assertion; its content is verified by the dedicated relay tests. */
+function stripAssertion(body) { const { assertion, ...rest } = JSON.parse(body); assert.equal(typeof assertion, "string"); return rest; }
+
 const sameOriginHeaders = { "content-type": "application/json", origin: "https://dashboard.example", host: "dashboard.example" };
 
 test("invoice billing actions enforce session, origin and Request-ID-only payloads", async () => {
@@ -50,7 +54,7 @@ test("invoice billing actions enforce session, origin and Request-ID-only payloa
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
   globalThis.fetch = async (_url, options) => {
-    sent.push(JSON.parse(options.body));
+    sent.push(stripAssertion(options.body));
     return Response.json({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "DEPOSIT_SENT", squareBilling: { schemaVersion: 1, environment: "sandbox", requestId: "REQ-1", invoiceId: "inv:INVOICE-1", status: "UNPAID", checkedAt: "2026-12-17T20:00:00Z", intent: { quoteCents: 10000, depositCents: 1000 } } } });
   };
   for (const action of ["createBilling", "linkBilling", "reconcileBilling"]) {
@@ -80,7 +84,7 @@ test("communication approvals reject forged outcomes and require a session and s
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
   globalThis.fetch = async (_url, options) => {
-    sent.push(JSON.parse(options.body));
+    sent.push(stripAssertion(options.body));
     return Response.json({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "CONFIRMED", communications: { history: [{ id: "MSG", status: "PENDING_EXTERNAL", kind: "CONFIRMATION", channel: "EMAIL", language: "fr", approvedAt: "2026-12-17T20:00:00Z" }] } } });
   };
   const body = { action: "communication", requestId: "REQ-1", operation: "approve", kind: "CONFIRMATION", channel: "EMAIL", language: "fr", policyConfirmed: true };
@@ -106,7 +110,7 @@ test("terminal actions require session, origin, Request ID and bounded reasons",
   const cookie = login.headers["set-cookie"].split(";")[0];
   const sent = [];
   globalThis.fetch = async (_url, options) => {
-    sent.push(JSON.parse(options.body));
+    sent.push(stripAssertion(options.body));
     return Response.json({ ok: true, job: { requestId: "REQ-1", jobId: "J", status: "LOST", terminalState: { history: [{ target: "LOST", source: "NEW", reasonCode: "PRICE", reasonNote: "Quote declined", correction: false, actor: "authenticated_dashboard_session", at: "2026-12-17T20:00:00Z" }], financialReview: { invoiceReviewRequired: false, refundReviewRequired: false, balanceReviewRequired: false, cardFundsCentsAtTransition: 0, evidenceCheckedAt: "" } } } });
   };
   const body = { action: "markLost", requestId: "REQ-1", reasonCode: "PRICE", reasonNote: "Quote declined" };
@@ -133,7 +137,7 @@ test("Square verification requires session and origin, allowlists facts and prox
   const body = { action: "verifyDeposit", requestId: "REQ-SYNTHETIC", paymentId: "PAY-SYNTHETIC" };
   const sent = [];
   globalThis.fetch = async (_url, options) => {
-    sent.push(JSON.parse(options.body));
+    sent.push(stripAssertion(options.body));
     return { ok: true, json: async () => ({ ok: true, job: { requestId: body.requestId, jobId: "J", status: "DEPOSIT_SENT", squareDepositEvidence: { schemaVersion: 1, environment: "sandbox", requestId: body.requestId, paymentId: body.paymentId, currency: "CAD", status: "COMPLETED", outcome: "VERIFIED", squareUpdatedAt: "2026-12-17T20:00:00Z", checkedAt: "2026-12-17T20:01:00Z", amountCents: 1000, refundedCents: 0, expectedDepositCents: 1000 } } }) };
   };
   for (const [headers, payload, expected] of [
@@ -196,7 +200,7 @@ test("signed, HTTP-only session permits proxied reads without revealing token", 
 
   let sent;
   globalThis.fetch = async (_url, options) => {
-    sent = JSON.parse(options.body);
+    sent = stripAssertion(options.body);
     return { ok: true, json: async () => ({ ok: true, jobs: [] }) };
   };
   const res = response();
@@ -234,14 +238,14 @@ test("sessions expire server-side and protected jobs access never reaches Apps S
     const login = response();
     await sessionHandler({ method: "POST", headers: sameOriginHeaders, body: { passphrase: process.env.DASHBOARD_PASSPHRASE } }, login);
     const cookie = login.headers["set-cookie"].split(";")[0];
-    assert.equal(login.body.expiresAt, Math.floor(currentTime / 1000) + 12 * 60 * 60);
+    assert.equal(login.body.expiresAt, Math.floor(currentTime / 1000) + 8 * 60 * 60);
 
     const active = response();
     await sessionHandler({ method: "GET", headers: { cookie } }, active);
     assert.equal(active.body.authenticated, true);
     assert.equal(active.body.expiresAt, login.body.expiresAt);
 
-    currentTime += 12 * 60 * 60 * 1000 + 1000;
+    currentTime += 8 * 60 * 60 * 1000 + 1000;
     const expired = response();
     await sessionHandler({ method: "GET", headers: { cookie } }, expired);
     assert.equal(expired.body.authenticated, false);
@@ -317,8 +321,7 @@ test("authenticated jobs requests load and refresh around a missing Sheet identi
     };
     const appsScriptFetch = async (_url, options) => {
       upstreamCalls++;
-      const payload = { ...JSON.parse(options.body), token: properties.DASHBOARD_API_TOKEN };
-      const output = context.doPost({ postData: { contents: JSON.stringify(payload) } });
+      const output = context.doPost({ postData: { contents: JSON.stringify({ ...JSON.parse(rebase(options.body, Date.parse(state.now))), token: properties.DASHBOARD_API_TOKEN }) } });
       return { ok: true, json: async () => JSON.parse(output.text) };
     };
     globalThis.fetch = appsScriptFetch;
@@ -370,7 +373,7 @@ test("booking updates validate dates, times, amounts, notes and balance state at
   let fetchCalls = 0;
   globalThis.fetch = async (_url, options) => {
     fetchCalls += 1;
-    return { ok: true, json: async () => ({ ok: true, job: { ...JSON.parse(options.body), jobId: "J", status: "NEW" } }) };
+    return { ok: true, json: async () => ({ ok: true, job: { ...stripAssertion(options.body), jobId: "J", status: "NEW" } }) };
   };
   const invalid = [
     { preferredDate: "" },

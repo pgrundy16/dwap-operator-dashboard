@@ -5,7 +5,7 @@ import ts from "typescript-eslint";
 import { dashboardSource } from "../tests/helpers/gas.js";
 
 const scriptNames = Object.fromEntries([...dashboardSource().matchAll(/^(?:function|var) (\w+)/gm)].map(match => [match[1], "readonly"]));
-const services = Object.fromEntries("ScriptApp LockService ContentService Calendar CalendarApp SpreadsheetApp PropertiesService UrlFetchApp Utilities Session Logger".split(" ").map(name => [name, "readonly"]));
+const services = Object.fromEntries("ScriptApp CacheService LockService ContentService Calendar CalendarApp SpreadsheetApp PropertiesService UrlFetchApp Utilities Session Logger".split(" ").map(name => [name, "readonly"]));
 export default [
   { ignores: ["**/dist/**", "**/node_modules/**", "outputs/**", "test-fixtures/supabase-booking/**"] },
   { files: ["**/*.{js,mjs,jsx,gs,ts}"], rules: {

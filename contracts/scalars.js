@@ -158,7 +158,7 @@ export function terminalLedger(value, allowDemoActor = false) {
     return typeof reasonCode === "string" && reasons.includes(reasonCode) &&
       typeof reasonNote === "string" && reasonNote.trim().length >= 5 &&
       reasonNote.length <= 500 && !/[\u0000-\u001f\u007f]/.test(reasonNote) &&
-      (actor === "authenticated_dashboard_session" || (allowDemoActor && actor === "demo_session"));
+      (actor === "authenticated_dashboard_session" || actor === "legacy_shared_session" || (typeof actor === "string" && /^operator:[0-9a-f-]{36}$/.test(actor)) || (allowDemoActor && actor === "demo_session"));
   }
 
   /** @param {Record<string, unknown>} entry */
