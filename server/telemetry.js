@@ -10,7 +10,7 @@ import { ADMIN_ACTIONS, POLICY } from "./identity/policy.js";
 export const SCHEMA_VERSION = 1;
 export const RUNBOOK = "docs/m6.5/RUNBOOK.md";
 
-const SERVICES = ["jobs", "session", "admin", "authcb", "webhook", "report", "health"];
+const SERVICES = ["jobs", "session", "admin", "authcb", "webhook", "report", "health", "script"];
 const STAGES = ["request", "config", "origin", "session", "authorize", "ratelimit", "intent", "dispatch", "readback", "execute", "response", "signature", "forward", "login", "callback", "logout", "stepup", "report", "probe", "telemetry"];
 const OUTCOMES = ["started", "ok", "denied", "failed", "pending", "duplicate", "recovered", "unknown", "ignored"];
 const EFFECTS = ["none", "unknown", "partial"];

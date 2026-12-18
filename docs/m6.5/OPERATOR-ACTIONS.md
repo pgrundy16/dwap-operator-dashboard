@@ -99,3 +99,28 @@ Operator, December 18, 2026: provider decision (Auth0 hosted sign-in plus isolat
 ### 7.4 Costs and approvals needed
 
 No paid monitoring service is assumed or provisioned. Possible costs you decide on: a plan with longer Vercel log retention (O-5), a managed Postgres backup tier (O-6), an optional external uptime checker. **Approval needed before production:** deployment itself, the `production-release` reviewers (R3), and every item above marked R4, R8 and O-3 to O-7.
+
+## 8. Final consolidated acceptance checklist
+
+**December 18, 2026 · candidate `486d2b9`.** This is the one list of checks that are still outstanding for M6.5 acceptance. It orders and de-duplicates sections 2, 4, 5 and 7 and [ACCEPTANCE.md](ACCEPTANCE.md) D/M/X; those sections keep the detailed steps. Nothing here is done.
+
+**Already satisfied, do not repeat:**
+- Provider, L1–L6 and public-repository sign-offs (section 6).
+- Unchanged M6 ledger cases. M01 covers only the cases whose boundary changed: the gateway, the Script entry and identity.
+- L-layer results in the [execution record](ACCEPTANCE.md#execution-record--independent-final-review-december-18-2026). These are re-run automatically by CI on any new SHA.
+- Firefox, WebKit and Chromium demo smoke in CI.
+
+| Step | ID | Check | Evidence | Depends on |
+| --- | --- | --- | --- | --- |
+| 0 | F1–F6 | **Code fixes: done in PR #4** (Script telemetry reaches `ops:summary`, identity-database TLS enforced, report ceiling, health `HEAD`, sign-in layout, policy parity test). Merge PR #4 into `codex/m6.5-hardening` once its `Foundation / required` is green; everything below runs on the resulting SHA. Also set the optional `DASHBOARD_ENV` Script Property per environment. | PR link, run URL | — |
+| 1 | Decisions | Privacy table and retention (P1, §4.9, O-7); alert thresholds and responders (O-4); log retention and access (O-5); recovery targets and backups (O-6); X04 latency/quota/error budgets; sign the deferral table in the final review (W1, .9 journal, G2, D1, deposit-link host, .3/.5/.6 slices) and the coverage-threshold decision (L01). | Dated decision records | — |
+| 2 | R1, R2, R3 | Protect `main` and `codex/m6.5-hardening`; prove that a failing PR cannot merge; create `production-release` with required reviewers and a branch restriction. | Ruleset reference, disposable PR, environment reference | 0 |
+| 3 | §4.2, R4, §4.5–4.8 | Actions artifact retention; Vercel separation, Preview Protection and promotion roles. The second Vercel project (`dwap-operator-dashboard-mgxp`) is the intentional booking-intake fixture deployment (operator, December 18). Both projects build a Preview for every pushed branch: confirm the fixture project builds `test-fixtures/booking-site` (its Root Directory or build settings), and that neither project's Previews hold production secrets; Google editor, sharing and OAuth review; Square scopes and webhook; intake Supabase separation. | Settings references | — |
+| 4 | §2.1–2.6, R8, X01–X03 | Build the isolated pair: identity database (TLS `sslmode=verify-full`, migrate, scope, append-only audit role), Auth0 tenant (sign-ups off, MFA Always, other connections off, `amr` and `auth_time` present), independent secrets, **Script before gateway**, two admins, `DASHBOARD_PASSPHRASE` removed. Run `release.mjs env` and `compare` on both environment files. | Command output, version tuple, owner confirmation | 0, 1 |
+| 5 | R5, R6 | Release candidate run (dry run), manifest digest; Script export parity reports no missing, extra or changed file. | Run URL, digest, parity output | 2, 4 |
+| 6 | §4.3, §4.4 | Rotate credentials by class and retire old `/exec` deployments and previews. Each old URL denies a synthetic read. | Revocation dates, denial results | 4 |
+| 7 | A1–A12 | Identity suite on the isolated pair. In particular: A3 (cookie flags, `x-vercel-forwarded-for`), A4 (timed revocation), A5 (lost factor, provider block), A9 (budget calibration). | Per-row results | 4 |
+| 8 | O-1, O-2, O-3, O-8 | Find one correlation ID in both logs; schedule the probe (GET or HEAD) and run `ops:summary --expect-probe`; deliver one synthetic alert including a Script-leg `integrity` event; run the incident drill. | Search results, probe config, delivery time, drill notes | 0, 1, 4 |
+| 9 | D01–D06 | Deployed automation on the isolated pair: entry points, Google contention with overlap evidence, Square Sandbox contracts, perimeter and identity, reliability against budgets, compatibility and restore. | Per ACCEPTANCE §2 | 5, 7, 8 |
+| 10 | M01–M05, R7, R10 | Affected M6 ledger cases; communications; usability on desktop, tablet and phone with keyboard and screen reader (including the F4 fix); account and provider reality; incident, rollback and restore rehearsal. Remove fault switches and reconcile fixtures. | Per ACCEPTANCE §3, timeline, recovery time | 9 |
+| 11 | Sign-off | Dated evidence index, residual risks, tested revisions and release decision; then a separate merge review. | Signed record | 1–10 |

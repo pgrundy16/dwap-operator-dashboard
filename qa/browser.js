@@ -47,7 +47,36 @@ for (const engine of process.argv[2] ? [process.argv[2]] : Object.keys(engines))
       await page.waitForFunction(() => /^\(\d+\) Operator Dashboard/.test(document.title));
       assert.deepEqual(violations, []);
       await context.close();
-      console.log(engine, width, "demo, title, shortcut, focus, overflow, axe, reload passed");
+
+      // Hosted sign-in screen (no demo): the only /api request answered is the signed-out session probe; nothing is submitted.
+      const signIn = await browser.newContext({ viewport: { width, height: 850 }, serviceWorkers: "block" });
+      const login = await signIn.newPage();
+      const loginViolations = [];
+      login.on("pageerror", () => loginViolations.push("page error"));
+      await signIn.route("**/*", route => {
+        const url = new URL(route.request().url());
+        if (url.origin === origin && url.pathname === "/api/session" && route.request().method() === "GET") {
+          return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, authenticated: false, expiresAt: null }) });
+        }
+        const path = resolve(root, "." + (url.pathname === "/" ? "/index.html" : url.pathname));
+        if (url.origin !== origin || url.pathname.startsWith("/api/") || !path.startsWith(root + sep) || !existsSync(path)) {
+          loginViolations.push("unexpected request");
+          return route.abort();
+        }
+        return route.fulfill({ path });
+      });
+      await login.goto(origin + "/");
+      const button = login.getByRole("button", { name: /continue to sign in/i });
+      await button.waitFor();
+      // The primary action spans the content column (finding F4) and nothing overflows.
+      const [buttonWidth, columnWidth] = await button.evaluate(el => [el.getBoundingClientRect().width, el.parentElement?.getBoundingClientRect().width ?? 0]);
+      assert(Math.abs(buttonWidth - columnWidth) <= 1, `sign-in button spans its column in ${engine} at ${width}px (${buttonWidth} vs ${columnWidth})`);
+      assert(await login.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const loginAudit = await new AxeBuilder({ page: login }).analyze();
+      assert.deepEqual(loginAudit.violations.filter(v => ["serious", "critical"].includes(v.impact)).map(v => v.id), [], `Sign-in accessibility violations in ${engine} at ${width}px`);
+      assert.deepEqual(loginViolations, []);
+      await signIn.close();
+      console.log(engine, width, "demo, title, shortcut, focus, overflow, axe, reload passed; sign-in layout and axe passed");
     }
   } finally {
     await browser.close();

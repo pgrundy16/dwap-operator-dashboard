@@ -61,8 +61,11 @@ export function summarize(events) {
   })).sort((a, b) => (a.service + a.action).localeCompare(b.service + b.action));
 }
 
-/** @param {Ev[]} events @param {number} nowMs @returns {{ rule: string, severity: "page" | "ticket", preview: string }[]} */
-export function evaluateAlerts(events, nowMs, t = THRESHOLDS) {
+/** `expectProbe` (ops:summary --expect-probe) also pages when the evaluated window holds no probe at all, which is what a monitor that
+ * stopped long ago looks like in a short export. Without it the rule only fires after probes were seen (finding F5).
+ * @param {Ev[]} events @param {number} nowMs @param {typeof THRESHOLDS} [t] @param {{ expectProbe?: boolean }} [options]
+ * @returns {{ rule: string, severity: "page" | "ticket", preview: string }[]} */
+export function evaluateAlerts(events, nowMs, t = THRESHOLDS, options = {}) {
   /** @type {{ rule: string, severity: "page" | "ticket", preview: string }[]} */
   const alerts = [];
   const sorted = [...events].sort((a, b) => at(a) - at(b));
@@ -96,6 +99,7 @@ export function evaluateAlerts(events, nowMs, t = THRESHOLDS) {
 
   const probes = sorted.filter(e => e.service === "health" && e.stage === "probe");
   if (probes.length && nowMs - at(/** @type {Ev} */ (probes.at(-1))) > t.heartbeatMs) add("heartbeat-missing", "page", /** @type {Ev} */ (probes.at(-1)));
+  else if (!probes.length && options.expectProbe) add("heartbeat-missing", "page", { service: "health", action: "health", stage: "probe", outcome: "unknown", code: "PROBE_FAILED" });
   return alerts;
 }
 

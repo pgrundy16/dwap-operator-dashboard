@@ -13,7 +13,7 @@ Every gateway route (`jobs`, `session`, `admin`, `authcb`, `webhook`, `report`, 
 
 ## 2. Signals and alert conditions
 
-Run the summary on exported logs (no paid service): `npm run ops:summary < exported.log` (add `--now ISO` to replay). It prints attempts, refusals (business denials, kept apart from dependency errors), dependency errors, timeouts, error rate and p50/p95 per route/action, then evaluates the alert rules in `server/opsSummary.js`. Exit code 2 means at least one alert. Low volume: a rate is never shown without its count, and consecutive-failure rules (not rates) cover quiet periods.
+Run the summary on exported logs (no paid service): `npm run ops:summary < exported.log` (add `--now ISO` to replay, and `--expect-probe` whenever a probe is scheduled so an export with no probe at all pages). Export Script lines from the Apps Script executions log as the raw JSON text; set the `DASHBOARD_ENV` Script Property so they carry the right `env`. It prints attempts, refusals (business denials, kept apart from dependency errors), dependency errors, timeouts, error rate and p50/p95 per route/action, then evaluates the alert rules in `server/opsSummary.js`. Exit code 2 means at least one alert. Low volume: a rate is never shown without its count, and consecutive-failure rules (not rates) cover quiet periods.
 
 | Rule | Trigger (trial) | Severity | First response |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ Run the summary on exported logs (no paid service): `npm run ops:summary < expor
 | `webhook-pending` | 3 or more webhook responses with `disposition=pending` in 30 min and no later success | page | Square retries on its own; confirm Script reachability and lock health, then read the invoice state in Square. |
 | `denial-burst` | 5 or more session/authorization/signature denials on one service in 5 min | ticket | Possible abuse or a rollout mismatch; section 4 (access). A single *accepted* revoked principal is an integrity incident. |
 | `latency:fast` / `latency:slow` | p95 over 8 s (15 s for billing and communication actions) in two consecutive 5-min windows, each with 20+ samples | ticket | Compare build, then lock wait, Script and provider timing. |
-| `heartbeat-missing` | No `health/probe` event for 10 min after probes were seen | page | The monitor or the shell is down; check the monitor separately first. |
+| `heartbeat-missing` | No `health/probe` event for 10 min after probes were seen, or none at all with `--expect-probe` | page | The monitor or the shell is down; check the monitor separately first. |
 
 **Probes.** `GET /api/health` is public and returns only `{ ok, build }`. With `Authorization: Bearer $HEALTH_PROBE_TOKEN` it adds readiness: configuration shape, Script target shape and an identity-database ping (3 s cap), as pass/fail only. It never calls the Script, Sheets, Calendar or Square (no effect can be created and no quota is spent), so their health is judged from recent request outcomes in the logs. A free scheduler (for example a GitHub Actions cron or any uptime checker the operator already has) can call it every 5 minutes; **whichever sends the alert must itself be checked by a synthetic heartbeat**. Routing, named primary and backup, acknowledgement deadline and coverage hours are operator decisions (checklist O-4).
 

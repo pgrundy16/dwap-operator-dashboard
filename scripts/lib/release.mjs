@@ -28,6 +28,7 @@ export const ENV_MATRIX = Object.freeze([
   { name: "SQUARE_WEBHOOK_TOKEN", where: "Vercel+Script", kind: "secret", owner: "operator", targets: ["preview", "production"], min: 32 },
   { name: "HEALTH_PROBE_TOKEN", where: "Vercel", kind: "secret", owner: "operator", targets: ["preview", "production"], min: 32 },
   { name: "TELEMETRY_KEY", where: "Vercel", kind: "secret", owner: "operator", targets: ["preview", "production"], min: 32, optional: true },
+  { name: "DASHBOARD_ENV", where: "Script", kind: "config", owner: "operator", targets: [], optional: true },
   { name: "DASHBOARD_SPREADSHEET_ID", where: "Script", kind: "config", owner: "operator", targets: [] },
   { name: "LEAD_CALENDAR_ID", where: "Script", kind: "config", owner: "operator", targets: [] },
   { name: "JOBS_CALENDAR_ID", where: "Script", kind: "config", owner: "operator", targets: [] },

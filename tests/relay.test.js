@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { harness } from "./helpers/square-harness.js";
 import { withAssertion, ACTOR } from "./helpers/relay.js";
+import { POLICY, STEP_UP_SECONDS, budgetFor } from "../server/identity/policy.js";
+import { VOCABULARY } from "../server/telemetry.js";
 
 const post = (h, payload) => JSON.parse(h.context.doPost({ postData: { contents: JSON.stringify(payload) } }).text);
 const valid = h => ({ token: h.properties.DASHBOARD_API_TOKEN, action: "updateBooking", requestId: "REQ-1", operatorNotes: "Synthetic note" });
@@ -136,4 +138,19 @@ test("webhook lock waits are short enough to finish inside the gateway's 8 s bou
   const webhook = { action: "squareWebhook", token: h.properties.SQUARE_WEBHOOK_TOKEN, eventId: "EVENT-1", resourceType: "invoice", resourceId: "inv:INVOICE-1" };
   post(h, webhook);
   assert.ok(h.state.lockWaits.every(ms => ms <= 5000), JSON.stringify(h.state.lockWaits));
+});
+
+// Finding F6: the Script keeps its own allowlist on purpose (independent enforcement), so pin it to the gateway policy.
+// A new M7-M9 action must be added to both, with the same roles, step-up rule and budget class, and to the Script telemetry actions.
+test("Script action rules, step-up window, slow-action budget and telemetry actions mirror the gateway policy", () => {
+  const h = harness();
+  const script = JSON.parse(JSON.stringify(h.context.ACTION_RULES_));
+  const gateway = Object.fromEntries(Object.entries(POLICY).map(([action, rule]) => [action, { roles: [...rule.roles], stepUp: rule.stepUp }]));
+  assert.deepEqual(script, gateway, "roles and step-up per action");
+  assert.equal(h.context.STEP_UP_SECONDS_, STEP_UP_SECONDS);
+  const slow = Object.keys(POLICY).filter(action => budgetFor(action).dispatchMs > budgetFor("listJobs").dispatchMs).sort();
+  assert.deepEqual(Object.keys(h.context.SLOW_ACTIONS_).sort(), slow, "slow budget class");
+  const telemetryActions = [...h.context.TELEMETRY_.actions];
+  for (const action of Object.keys(POLICY)) assert.ok(telemetryActions.includes(action), "Script telemetry knows " + action);
+  for (const action of telemetryActions) assert.ok(VOCABULARY.actions.includes(action), "gateway parser accepts Script action " + action);
 });
