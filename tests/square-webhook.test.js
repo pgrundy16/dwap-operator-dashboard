@@ -112,3 +112,18 @@ test("a generic or contradictory Script acknowledgement cannot retire a signed e
     assert.equal((await send()).code, 503);
   }
 });
+
+test("a slow Script is answered inside Square's window with a retryable 503, never acknowledged, and not retried in-process", async () => {
+  let calls = 0, deadline;
+  globalThis.fetch = async (_url, options) => {
+    calls += 1; deadline = options.signal;
+    throw Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+  };
+  const res = await send();
+  assert.equal(res.code, 503);
+  assert.equal(res.headers["Retry-After"], "30");
+  assert.equal(res.body.ok, false);
+  assert.equal(calls, 1, "Square owns delivery retries; the gateway never replays");
+  assert.ok(deadline instanceof AbortSignal, "the forward is bounded");
+  assert.equal(JSON.stringify(res.body).includes("aborted"), false);
+});

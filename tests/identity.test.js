@@ -262,3 +262,43 @@ test("policy matrix classifies every dashboard command and denies unknown action
   assert.equal(authorizeAdmin({ role: "admin", mfaAt: now - 600 }, "listOperators", now).allowed, true);
   assert.deepEqual([...ADMIN_ACTIONS].sort(), ["invite", "listOperators", "revokeSessions", "setRole", "suspend"]);
 });
+
+test("admin API: step-up required, scope-bound, audited, never self-targeting, and operators are refused", async () => {
+  const { default: adminHandler } = await import("../api/admin.js");
+  const h = await identityHarness();
+  try {
+    const adminId = await h.invite("alice@example.test", "admin");
+    const bobId = await h.invite("bob@example.test", "operator");
+    const alice = await h.login();
+    const bob = await h.login({ claims: { sub: "auth0|bob", email: "bob@example.test" }, network: "198.51.100.40" });
+    const call = (cookie, body, headers = {}) => h.send(adminHandler, { method: "POST", body, headers: h.headers({ cookie, ...headers }) });
+
+    assert.equal((await call(bob.session, { action: "listOperators" })).body.code, "ACTION_DENIED");
+    assert.equal((await call(bob.session, { action: "suspend", operatorId: adminId, to: "suspended" })).code, 403);
+    assert.equal((await call(alice.session, { action: "listOperators" }, { origin: "https://evil.example" })).code, 403);
+    assert.equal((await call(alice.session, { action: "listOperators", extra: 1 })).code, 400);
+    assert.equal((await call(alice.session, { action: "deleteEverything" })).code, 400);
+    assert.equal((await call(alice.session, { action: "suspend", operatorId: "not-a-uuid", to: "suspended" })).code, 400);
+    const list = await call(alice.session, { action: "listOperators" });
+    assert.equal(list.body.operators.length, 2);
+    assert.equal(JSON.stringify(list.body).includes("auth0|"), false, "provider subjects are never exposed");
+
+    assert.equal((await call(alice.session, { action: "setRole", operatorId: adminId, role: "operator" })).code, 403, "no self-service changes");
+    assert.equal((await call(alice.session, { action: "suspend", operatorId: adminId, to: "removed" })).code, 403);
+    const invited = await call(alice.session, { action: "invite", email: "carol@example.test", role: "operator" });
+    assert.equal(invited.code, 200);
+    assert.equal((await call(alice.session, { action: "invite", email: "carol@example.test", role: "operator" })).code, 409);
+    assert.equal((await call(alice.session, { action: "suspend", operatorId: bobId, to: "suspended" })).code, 200);
+    assert.equal((await h.get(bob.session)).body.authenticated, false, "suspension takes effect on the next request");
+
+    h.clock.ms += 6 * 60_000;
+    const stale = await call(alice.session, { action: "invite", email: "dave@example.test", role: "operator" });
+    assert.equal(stale.body.code, "STEP_UP_REQUIRED");
+    assert.equal((await call(alice.session, { action: "listOperators" })).code, 200, "reads need no fresh factor");
+
+    const { rows } = await h.db.query("SELECT action, result, code FROM audit_events WHERE action LIKE 'admin.%' ORDER BY id");
+    assert.ok(rows.some(r => r.action === "admin.suspend" && r.result === "ok"));
+    assert.ok(rows.some(r => r.result === "denied" && r.code === "STEP_UP_REQUIRED"));
+    assert.ok(rows.some(r => r.result === "denied" && r.code === "SELF_CHANGE"));
+  } finally { await h.close(); }
+});

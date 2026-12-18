@@ -118,6 +118,7 @@ a { color: var(--text); text-underline-offset: 3px; }
   background: var(--surface-2);
   animation: enter var(--fast) var(--ease-out) both;
 }
+.profile__who { margin: 0; padding: 10px 14px; font-size: 0.8125rem; color: var(--muted); border-bottom: 1px solid var(--line); }
 .profile__menu button { padding: 11px 14px; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .profile__menu button:hover { background: var(--gold-soft); }
 
@@ -767,3 +768,5 @@ button.conflict-flag { cursor: pointer; text-decoration: underline; text-underli
   ::view-transition-new(booking-name) { animation: none; background: var(--surface); mix-blend-mode: normal; }
   ::view-transition-group(booking-name) { animation-timing-function: var(--ease-out); z-index: 1; }
 }
+.app-fault { max-width: 32rem; margin: 12vh auto; padding: 1.5rem; }
+.app-fault__ref { font-family: var(--mono, ui-monospace, monospace); font-size: 0.8125rem; }

@@ -74,6 +74,19 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     };
   }
 
+  // Administrator overrides need a second-factor check from the last five minutes. Leaves the page, so the person repeats the action on return.
+  async function needsFreshFactor() {
+    if (demo || !session.operator || session.hasFreshFactor?.()) return false;
+    if (await confirm({
+      title: "Confirm it is you",
+      details: [],
+      will: ["Take you to sign in again with your second factor", "Bring you back here so you can repeat this action"],
+      willNot: ["Change any booking"],
+      confirmLabel: "Continue",
+    })) await session.stepUp();
+    return true;
+  }
+
   // What the operator approved is what is sent. If the form moved under the confirmation, ask again.
   const approvedFormHolds = (approved) => !isDraftDirty(approved, getDraft());
   const CHANGED = "The form changed while you were confirming. Review it and confirm again.";
@@ -285,6 +298,7 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
       willNot: ["Email or text the customer", "Charge a card automatically"],
       confirmLabel: "Create invoice",
     })) return;
+    if (action === "linkBilling" && await needsFreshFactor()) return;
     if (action === "linkBilling" && !await confirm({
       title: "Associate existing invoice",
       details: [["Request ID", selectedJob.requestId]],
@@ -354,6 +368,7 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     if (!selectedJob.terminalState?.pending && isDraftDirty(savedDraft, draft)) {
       s.setError("Save or discard your booking edits, then close this booking."); return null;
     }
+    if (action === "correctTerminalReason" && await needsFreshFactor()) return null;
     s.setBusy(true); s.setError("");
     try {
       const actions = { markLost, cancelBooking, correctTerminalReason };

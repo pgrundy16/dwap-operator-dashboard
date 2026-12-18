@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 
-const keys = ["DASHBOARD_SESSION_SECRET", "DASHBOARD_PASSPHRASE", "DASHBOARD_API_TOKEN", "SQUARE_WEBHOOK_SIGNATURE_KEY", "SQUARE_SANDBOX_ACCESS_TOKEN"];
+const keys = ["DASHBOARD_SESSION_SECRET", "DASHBOARD_PASSPHRASE", "DASHBOARD_RELAY_KEY", "OIDC_CLIENT_SECRET", "IDENTITY_DATABASE_URL", "DASHBOARD_API_TOKEN", "SQUARE_WEBHOOK_SIGNATURE_KEY", "SQUARE_SANDBOX_ACCESS_TOKEN"];
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (key.startsWith("VITE_")) throw Error("Unexpected public build variable");
 for (const key of keys) env[key] = "dwap_synthetic_private_marker_" + key;

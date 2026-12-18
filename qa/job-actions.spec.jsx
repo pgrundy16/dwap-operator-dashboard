@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 
 vi.mock("../src/lib/api.js", () => ({
-  getSession: vi.fn(), login: vi.fn(), logout: vi.fn(), fetchJobs: vi.fn(),
+  getSession: vi.fn(), startSignIn: vi.fn(), startStepUp: vi.fn(), logout: vi.fn(), fetchJobs: vi.fn(),
   updateBooking: vi.fn(), sendDeposit: vi.fn(), verifyDeposit: vi.fn(), createBilling: vi.fn(), linkBilling: vi.fn(),
   reconcileBilling: vi.fn(), recordCommunication: vi.fn(), markLost: vi.fn(), cancelBooking: vi.fn(),
   correctTerminalReason: vi.fn(), confirmBooking: vi.fn(), completeJob: vi.fn(),

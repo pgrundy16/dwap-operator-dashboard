@@ -24,6 +24,7 @@ import { QueueList } from "./components/QueueList";
 import { TodayStrip } from "./components/TodayStrip";
 import { restoreFocusAfterAction } from "./lib/focusReturn";
 import { useStableCallback } from "./lib/useStable";
+import { OperatorContext } from "./lib/operatorContext";
 import { selectBooking } from "./lib/actionRecovery";
 import { openBooking, withTransition } from "./lib/motion";
 import { formatCurrency } from "./lib/formatters";
@@ -325,6 +326,7 @@ export default function App() {
   }, [isSaving]);
 
   const owed = useMemo(() => summarise(jobs).outstanding, [jobs]);
+  const operatorValue = useMemo(() => session.operator ?? { role: isDemoMode ? "admin" : "operator", name: "" }, [session.operator]);
 
   if (isCheckingSession) {
     return <LoginGate isCheckingSession />;
@@ -398,6 +400,7 @@ export default function App() {
   ) : null;
 
   return (
+    <OperatorContext.Provider value={operatorValue}>
     <main data-view={view} className={`app-shell${focused ? " is-focused" : ""}${view !== "operations" ? " app-shell--page" : ""}${mobileView === "detail" ? " app-shell--detail" : ""}`}>
       <a className="skip-link" href="#page-start" onClick={(e) => { e.preventDefault(); document.getElementById("page-start")?.focus(); }}>Skip to content</a>
       <AppHeader
@@ -415,6 +418,7 @@ export default function App() {
         onRefresh={() => refresh()}
         isRefreshDisabled={isLoading || isSaving}
         onSignOut={isDemoMode ? null : handleLogout}
+        identity={isDemoMode ? null : session.operator}
         shortcutsOn={shortcutsOn}
         onToggleShortcuts={() => setShortcutsOn((on) => !on)}
         onOpenPalette={() => setPaletteOpen(true)}
@@ -504,5 +508,6 @@ export default function App() {
       </section>}
       <Dock variant="float" current={view} onSelect={setView} showLabels />
     </main>
+    </OperatorContext.Provider>
   );
 }

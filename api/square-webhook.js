@@ -78,9 +78,11 @@ export default async function handler(req, res) {
   const resourceId = object(event.data) ? event.data.id : null;
   if (typeof resourceId !== "string" || !ID.test(resourceId)) return res.status(400).json({ ok: false, error: "Invalid resource ID." });
   try {
+    // Square waits only a few seconds. Answer inside that window with a retryable status instead of holding the delivery open;
+    // the signed event is only acknowledged after the Script has re-read the provider and verified durable evidence.
     const result = await dispatchScript(settings.url, JSON.stringify({
       action: "squareWebhook", token: settings.token, eventId: event.event_id, resourceType, resourceId,
-    }));
+    }), { timeoutMs: 8000 });
     if (!object(result)) throw Error("Invalid response");
     const processed = result.processed === true && (result.duplicate === undefined || result.duplicate === true) && result.ignored === undefined;
     const ignored = result?.processed === false && result.ignored === "unlinkedRefund" && resourceType === "refund" && result.duplicate === undefined;
@@ -88,6 +90,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true });
   } catch {
     // Acknowledge only after the durable readback; Square can retry failures.
+    res.setHeader("Retry-After", "30");
     return res.status(503).json({ ok: false, error: "Reconciliation unavailable; retry delivery." });
   }
 }

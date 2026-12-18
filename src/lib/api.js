@@ -3,64 +3,85 @@ import { command, object } from "../../contracts/scalars.js";
 import { decodeList, decodeJob, matchesMutation } from "../../contracts/jobs.js";
 import { demoBackend } from "./demoBackend.js";
 
-/** @param {string} url @param {RequestInit} [options] */
+// Browser deadlines (docs/m6.5/RELIABILITY.md): session probe 5 s, reads 18 s, commands 20 s.
+const DEADLINES = { session: 5000, read: 18000, command: 20000 };
+
+/** @param {string} url @param {RequestInit & { deadline?: number }} [options] */
 async function request(url, options = {}) {
+  const { deadline = DEADLINES.read, ...init } = options;
   let response;
   try {
     response = await fetch(url, {
       credentials: "same-origin",
       cache: "no-store",
-      ...options,
+      signal: AbortSignal.timeout(deadline),
+      ...init,
       headers: {
-        ...(options.body ? { "Content-Type": "application/json" } : {}),
-        ...(options.headers || {}),
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        ...(init.headers || {}),
       },
     });
-  } catch {
-    // fetch rejects with a bare TypeError ("Failed to fetch") when the network is down or the server is unreachable.
-    throw Object.assign(new Error("Could not reach the server. Check your connection and try again."), { status: 0 });
+  } catch (error) {
+    // The request may or may not have reached the server, so a write that ends here is an unknown outcome. Never repeat it automatically.
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    throw Object.assign(new Error(timedOut ? "No answer yet. Check the job before repeating the action." : "Could not reach the server. Check your connection and try again."),
+      { status: 0, code: timedOut ? "DEADLINE_EXCEEDED" : "NETWORK_UNAVAILABLE", effect: init.method === "POST" ? "unknown" : "none" });
   }
 
   /** @type {unknown} */
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !object(data) || data.ok !== true || data.version !== undefined) {
-    throw Object.assign(new Error((object(data) && typeof data.error === "string" && data.error) || `Request failed (${response.status})`), { status: response.status });
+    const known = object(data) ? data : {};
+    const reference = typeof known.correlationId === "string" && known.effect === "unknown" ? ` (Reference ${known.correlationId.slice(0, 8)})` : "";
+    throw Object.assign(new Error(((typeof known.error === "string" && known.error) || `Request failed (${response.status})`) + reference), {
+      status: response.status,
+      ...(typeof known.code === "string" ? { code: known.code } : {}),
+      ...(typeof known.next === "string" ? { next: known.next } : {}),
+      ...(typeof known.effect === "string" ? { effect: known.effect } : {}),
+      ...(typeof known.correlationId === "string" ? { correlationId: known.correlationId } : {}),
+    });
   }
   return data;
 }
 
+/** @returns {Promise<{ authenticated: false, expiresAt: null } | { authenticated: true, expiresAt: number, operator: { name: string, role: "operator" | "admin" }, stepUpUntil: number }>} */
 export async function getSession() {
-  const data = await request("/api/session");
+  const data = await request("/api/session", { deadline: DEADLINES.session });
   if (data.authenticated === false && data.expiresAt === null) return { authenticated: false, expiresAt: null };
-  if (data.authenticated !== true || !futureExpiry(data.expiresAt)) throw Error("Invalid session response.");
-  return { authenticated: true, expiresAt: data.expiresAt };
+  const operator = object(data.operator) ? data.operator : null;
+  if (data.authenticated !== true || !futureExpiry(data.expiresAt) || !operator || typeof operator.name !== "string" ||
+      (operator.role !== "operator" && operator.role !== "admin") || typeof data.stepUpUntil !== "number") throw Error("Invalid session response.");
+  return { authenticated: true, expiresAt: data.expiresAt, operator: { name: operator.name, role: operator.role }, stepUpUntil: data.stepUpUntil };
 }
 
-// M6 cookies and the existing countdown use epoch seconds.
+// Session cookies and the countdown use epoch seconds.
 /** @param {unknown} value @returns {value is number} */
 function futureExpiry(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value > Date.now() / 1000 && value < 10000000000;
 }
 
-/** @param {string} passphrase */
-export async function login(passphrase) {
-  const data = await request("/api/session", {
-    method: "POST",
-    body: JSON.stringify({ passphrase }),
-  });
-  if (!futureExpiry(data.expiresAt) || data.authenticated === false) throw Error("Invalid session response.");
-  return { ok: true, expiresAt: data.expiresAt };
+/** @param {"start" | "stepUp"} action */
+async function beginProviderRedirect(action) {
+  const data = await request("/api/session", { method: "POST", body: JSON.stringify({ action }), deadline: DEADLINES.session });
+  const target = typeof data.redirect === "string" && URL.canParse(data.redirect) ? new URL(data.redirect) : null;
+  if (!target || target.protocol !== "https:" || target.username || target.password) throw Error("Invalid sign-in response.");
+  window.location.assign(target.href);
 }
 
+/** Hosted sign-in with the identity provider. The browser never sees a password, token or provider credential. */
+export const startSignIn = () => beginProviderRedirect("start");
+/** Fresh multi-factor confirmation for administrator overrides. */
+export const startStepUp = () => beginProviderRedirect("stepUp");
+
 export async function logout() {
-  await request("/api/session", { method: "DELETE" });
+  await request("/api/session", { method: "DELETE", deadline: DEADLINES.session });
 }
 
 // ?demo=1 never touches the network: reads and actions run against an in-memory copy of the synthetic records.
 const isDemo = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "1";
 
 export async function fetchJobs() {
-  const data = isDemo ? await demoBackend().list() : await request("/api/jobs");
+  const data = isDemo ? await demoBackend().list() : await request("/api/jobs", { deadline: DEADLINES.read });
   const result = decodeList(data, isDemo);
   if (!result) throw Error("The job service returned an invalid jobs list.");
   return result;
@@ -72,7 +93,7 @@ async function postAction(action, payload) {
   const body = { ...payload, action };
   if (!command(body)) throw Error("Invalid booking action or fields.");
   const raw = isDemo ? await demoBackend().act(action, payload) :
-    (await request("/api/jobs", { method: "POST", body: JSON.stringify(body) })).job;
+    (await request("/api/jobs", { method: "POST", body: JSON.stringify(body), deadline: DEADLINES.command })).job;
   const job = decodeJob(raw, isDemo);
   if (!job || !matchesMutation(body, job)) {
     throw Error("The server did not return a matching updated job.");
