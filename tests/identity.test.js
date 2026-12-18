@@ -260,7 +260,7 @@ test("policy matrix classifies every dashboard command and denies unknown action
   assert.equal(authorizeAdmin({ role: "operator", mfaAt: now }, "invite", now).allowed, false);
   assert.equal(authorizeAdmin({ role: "admin", mfaAt: now - 600 }, "invite", now).reason, "STEP_UP_REQUIRED");
   assert.equal(authorizeAdmin({ role: "admin", mfaAt: now - 600 }, "listOperators", now).allowed, true);
-  assert.deepEqual([...ADMIN_ACTIONS].sort(), ["invite", "listOperators", "revokeSessions", "setRole", "suspend"]);
+  assert.deepEqual([...ADMIN_ACTIONS].sort(), ["invite", "listOperators", "reinstate", "revokeSessions", "setRole", "suspend"]);
 });
 
 test("admin API: step-up required, scope-bound, audited, never self-targeting, and operators are refused", async () => {
@@ -290,6 +290,14 @@ test("admin API: step-up required, scope-bound, audited, never self-targeting, a
     assert.equal((await call(alice.session, { action: "invite", email: "carol@example.test", role: "operator" })).code, 409);
     assert.equal((await call(alice.session, { action: "suspend", operatorId: bobId, to: "suspended" })).code, 200);
     assert.equal((await h.get(bob.session)).body.authenticated, false, "suspension takes effect on the next request");
+    assert.equal((await h.login({ claims: { sub: "auth0|bob", email: "bob@example.test" }, network: "198.51.100.41" })).session, null, "suspended identity cannot sign in");
+    assert.equal((await call(alice.session, { action: "invite", email: "bob@example.test", role: "operator" })).code, 409, "re-inviting a suspended address is refused");
+    h.clock.ms += 61_000; // fresh rate window; admin changes are limited to 10 a minute
+    assert.equal((await call(alice.session, { action: "reinstate", operatorId: adminId })).code, 403, "no self-reinstatement");
+    assert.equal((await call(alice.session, { action: "reinstate", operatorId: bobId })).code, 200);
+    assert.equal((await call(alice.session, { action: "reinstate", operatorId: bobId })).code, 400, "only suspended accounts can be reinstated");
+    assert.ok((await h.login({ claims: { sub: "auth0|bob", email: "bob@example.test" }, network: "198.51.100.42" })).session, "recovered operator signs in again with MFA");
+    assert.equal((await call(alice.session, { action: "suspend", operatorId: bobId, to: "suspended" })).code, 200);
 
     h.clock.ms += 6 * 60_000;
     const stale = await call(alice.session, { action: "invite", email: "dave@example.test", role: "operator" });
@@ -300,5 +308,42 @@ test("admin API: step-up required, scope-bound, audited, never self-targeting, a
     assert.ok(rows.some(r => r.action === "admin.suspend" && r.result === "ok"));
     assert.ok(rows.some(r => r.result === "denied" && r.code === "STEP_UP_REQUIRED"));
     assert.ok(rows.some(r => r.result === "denied" && r.code === "SELF_CHANGE"));
+  } finally { await h.close(); }
+});
+
+test("a removed identity can be re-invited and bind a fresh provider subject", async () => {
+  const h = await identityHarness();
+  try {
+    await h.invite("alice@example.test", "admin");
+    await h.invite("bob@example.test");
+    assert.ok((await h.login()).session);
+    const first = await h.login({ claims: { sub: "auth0|bob", email: "bob@example.test" }, network: "198.51.100.70" });
+    assert.ok(first.session);
+    const bob = (await h.store.listOperators("dwap")).find(o => o.email === "bob@example.test");
+    await h.store.deactivate({ operatorId: bob.id, scopeId: "dwap", to: "removed", by: null, now: new Date(h.clock.ms) });
+    assert.equal((await h.login({ claims: { sub: "auth0|bob", email: "bob@example.test" }, network: "198.51.100.71" })).session, null, "removed subject no longer resolves");
+    await h.invite("bob@example.test");
+    assert.ok((await h.login({ claims: { sub: "auth0|bob-new", email: "bob@example.test" }, network: "198.51.100.72" })).session);
+  } finally { await h.close(); }
+});
+
+test("OIDC_SUBJECT_PREFIX limits invitation binding to the intended provider connection", async () => {
+  const h = await identityHarness();
+  try {
+    h.config.subjectPrefix = "auth0|";
+    await h.invite("alice@example.test", "admin");
+    assert.equal((await h.login({ claims: { sub: "google-oauth2|123", email: "alice@example.test" } })).session, null);
+    assert.ok((await h.login({ claims: { sub: "auth0|alice", email: "alice@example.test" }, network: "198.51.100.80" })).session);
+  } finally { await h.close(); }
+});
+
+test("sessions resolve only inside the configured scope", async () => {
+  const h = await identityHarness();
+  try {
+    await h.invite("alice@example.test", "admin");
+    const alice = await h.login();
+    assert.equal((await h.get(alice.session)).body.authenticated, true);
+    h.config.scopeId = "other";
+    assert.equal((await h.get(alice.session)).body.authenticated, false);
   } finally { await h.close(); }
 });

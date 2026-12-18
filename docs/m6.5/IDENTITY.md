@@ -123,7 +123,7 @@ Use synthetic records with colliding display IDs, two distinct scopes/workbooks,
 | Attribution | Gateway audit for every action (intent before dispatch, outcome after readback). New terminal intents record `operator:<id>`; old records stay `authenticated_dashboard_session` / `legacy_shared_session` and are never assigned to a person. **Limit (L3):** communication and billing entries in the Sheet carry no actor, only the gateway audit does. |
 | Onboarding, removal, last-admin protection, no self-service changes | Implemented and tested, including a concurrent demotion race. |
 | Durable abuse controls | Implemented. Postgres fixed-window counters, platform-verified network key only (`x-vercel-forwarded-for`), pseudonymized keys, denied when the store is down. Budgets per minute: login start 10/network and 60 total, reads 60, writes 20, billing 5 per actor and 30 total, admin 10, invites 10/hour. **Not yet calibrated (A9).** |
-| Recovery | Provider-hosted reset. Lost factor is admin-assisted: suspend, re-enroll at the provider, reinstate by new invitation. |
+| Recovery | Provider-hosted reset. Lost factor is admin-assisted: suspend, reset the factor at the provider, then **reinstate** (admin API or CLI; fresh MFA still required at the next sign-in). A removed person is a new invitation; removal clears the provider binding so the old subject can never resolve again. |
 | Demo isolation | Unchanged. `?demo=1` makes no session or jobs request (CSP check and existing tests). |
 
 ### Acceptance rows
@@ -135,7 +135,7 @@ Use synthetic records with colliding display IDs, two distinct scopes/workbooks,
 | A3 | Wrong issuer, audience, key, nonce, stale `auth_time`, no MFA, replayed and unbound callbacks, expired transaction refused. Origin allowlist, forwarded host ignored. | Cookie attributes through Vercel, real provider claims |
 | A4 | Idle, absolute, polling, logout with a copied cookie, suspension | Timed disable against the SLA |
 | A5 | Uninvited, unverified email, expired and reused invitation, suspended, removed-and-recreated | Real invite, enrollment, reset, lost factor, provider block |
-| A6 | Last-admin concurrent race, self-change refusal, role change revokes sessions | Bootstrap path verification |
+| A6 | Last-admin race, self-change refusal, role change revokes sessions. **The race is proven on real multi-connection Postgres 16** (`tests/identity-postgres.test.js`, 20 rounds of mutual demotion and suspension; the test fails when the scope-row lock is removed). Reinstate, re-invite of a removed address, scope-bound sessions. | Same test running against the CI service container; bootstrap path verification |
 | A7 | Tampered, retargeted, other-action, other-scope, stale, replayed, wrong-key, webhook/human token swap | Script properties and endpoint pinning |
 | A8 | Intent/outcome audit, audit failure blocks the write, ambiguous result recorded as `unknown` | Restricted audit role and retention |
 | A9 | Shared counters, spoofed header, window reset, store outage fails closed | Load measurement and calibration |
@@ -146,3 +146,16 @@ Use synthetic records with colliding display IDs, two distinct scopes/workbooks,
 ### Accepted limitations awaiting your sign-off
 
 **L1** provider-side block or reset does not end a live session (≤ 30 min idle, ≤ 8 h absolute). **L2** assertion replay cache is best-effort. **L3** Sheet-resident history lacks per-actor attribution outside terminal records. **L4** list reads are not audited. **L5** no admin screen. **L6** budgets are initial values.
+
+### Independent review remediation · December 18, 2026
+
+Opus review (verdict: ready to merge once findings 1–4 are fixed) is answered on the same branch. **Sign-offs recorded from the operator:** the Auth0 + private Postgres decision is approved; limitations L1–L6 are accepted; the repository is intended to be public.
+
+| Finding | Remediation |
+| --- | --- |
+| 1 High: concurrent mutual suspension or demotion could leave zero admins | `setRole` and `deactivate` first lock the scope row (`SELECT … FOR UPDATE`), serialising every admin-count decision. Reproduced on real Postgres, fails without the lock, passes with it. PGlite is single-connection and cannot show this race, so the real-Postgres test runs in CI against a service container and locally when `IDENTITY_TEST_DATABASE_URL` is set. |
+| 4 Medium: lost-factor recovery could not work | `reinstate` added (suspended to active, bumps `auth_version`, audited, never self-targeted, admin API and CLI). Removal now clears issuer and subject, so a removed identity cannot resolve and the address can be invited again. |
+| 6 Low-Med: any verified provider connection could bind an invitation | `OIDC_SUBJECT_PREFIX` (for example `auth0|`) restricts binding. Operator step: also disable every social or enterprise connection on the Auth0 application. |
+| 8 Low: unauthenticated cookie lookups reached the database unbounded | Per-network 240 lookups a minute before the principal query; over the limit the request is treated as unauthenticated. |
+| 9 Low: session scope was "first membership" | Both principal queries now filter on the configured scope. |
+| 7 Low: replay check not atomic | The one-use ID is claimed while holding the script lock (reads claim immediately). A refused lock leaves the assertion usable, because nothing was attempted. L2 remains: the Apps Script cache can still evict. |

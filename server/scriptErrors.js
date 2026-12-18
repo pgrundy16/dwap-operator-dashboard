@@ -1,6 +1,6 @@
 // @ts-check
 /** Maps a Script failure message to a curated, allowlisted message and HTTP status. Anything unrecognized is reported generically.
- * @param {string} message @returns {{ message: string | null, status: number, code: keyof typeof import("./errors.js").ERRORS }} */
+ * @param {string} message @returns {{ message: string | null, status: number, code: keyof typeof import("./errors.js").ERRORS, effect: "none" | "unknown" | "partial" | null }} */
 export function classifyScriptError(message) {
   const calendarError = /^(?:Calendar (?:conflict:|requires |time is |event |has |synchronization )|Calendar for Jobs |Lead calendar |Lead event |Jobs event is saved|Jobs calendar event |Scheduled event |No calendar event |Cannot reschedule |Calendar updated but |Calendar or Sheet update failed|Booking edit failed and data rollback failed|Booking lifecycle update failed and rollback failed|Booking intake status rollback failed|Booking intake Request ID is missing or duplicated|Booking intake row was not found|Booking intake Sheet is missing|Duplicate Request ID in booking intake Sheet|The booking Sheet did not preserve|Booking Sheet schedule save failed)/.test(message)
     && message.length <= 450 ? message : null;
@@ -23,11 +23,17 @@ export function classifyScriptError(message) {
     "Cannot replace a workbook formula. Reconcile manually.",
   ].includes(message) ? message : null;
   const safeError = reconciliationError || calendarError || lifecycleError || notFoundError || validationError || paymentError || billingError || billingDiagnostic || communicationError || terminalError;
-  const status = billingDiagnostic ? 502 : reconciliationError || calendarError || lifecycleError || paymentError || billingError || terminalError || communicationError ? 409 : notFoundError ? 404 : validationError ? 400 : 502;
-  if (message === "The workbook is busy. Try again in a moment.") return { message, status: 503, code: "LOCK_BUSY" };
-  const manual = /manual|rollback failed|uncertain|needs invoice recovery|pending/i.test(message);
+  const status0 = billingDiagnostic ? 502 : reconciliationError || calendarError || lifecycleError || paymentError || billingError || terminalError || communicationError ? 409 : notFoundError ? 404 : validationError ? 400 : 502;
+  if (message === "The workbook is busy. Try again in a moment.") return { message, status: 503, code: "LOCK_BUSY", effect: "none" };
+  // A message that says a save, status or provider outcome was not confirmed means the write may have happened: never "none".
+  const unverified = !!safeError && (/could not be verified|save is uncertain|save could not be verified|status save is uncertain|reload and retry\.$/i.test(message) && !/^Calendar (?:conflict|requires)/.test(message));
+  const savedButIncomplete = /^Jobs event is saved, but/.test(message);
+  const manual = /manual|rollback failed|uncertain|needs invoice recovery|pending/i.test(message) || (unverified && !billingError) || savedButIncomplete;
   /** @type {keyof typeof import("./errors.js").ERRORS} */
-  const code = !safeError ? "UPSTREAM_REJECTED" : billingDiagnostic ? "UPSTREAM_REJECTED" : notFoundError ? "RECORD_MISSING" : validationError ? "INVALID_INPUT"
-    : manual ? "RECONCILIATION_REQUIRED" : "CONFLICT";
-  return { message: safeError || null, status, code };
+  const code = !safeError ? "UPSTREAM_REJECTED" : billingDiagnostic ? "UPSTREAM_REJECTED" : notFoundError ? "RECORD_MISSING" : manual ? "RECONCILIATION_REQUIRED" : validationError ? "INVALID_INPUT"
+    : "CONFLICT";
+  /** @type {"none" | "unknown" | "partial" | null} */
+  const effect = !safeError ? null : savedButIncomplete ? "partial" : unverified ? "unknown" : code === "RECONCILIATION_REQUIRED" ? "partial" : code === "UPSTREAM_REJECTED" ? null : "none";
+  const status = code === "RECONCILIATION_REQUIRED" && status0 === 400 ? 409 : status0;
+  return { message: safeError || null, status, code, effect };
 }

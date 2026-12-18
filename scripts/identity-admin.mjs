@@ -1,14 +1,14 @@
 // Operator-run bootstrap and recovery tool for the private identity database. It never prints secrets and has no network listener.
 //   IDENTITY_DATABASE_URL=... node scripts/identity-admin.mjs <command>
 //   migrate | scope <id> <label> | invite <email> <operator|admin> [scope] | list [scope] | audit [count]
-//   suspend <operatorId> [scope] | revoke-sessions <operatorId>
+//   suspend <operatorId> [scope] | reinstate <operatorId> [scope] | revoke-sessions <operatorId>
 import { connectPostgres } from "../server/identity/db.js";
 import { createStore } from "../server/identity/store.js";
 
 const [command, ...args] = process.argv.slice(2);
 const url = process.env.IDENTITY_DATABASE_URL;
 if (!url || !command) {
-  console.error("Set IDENTITY_DATABASE_URL and pass a command: migrate | scope | invite | list | audit | suspend | revoke-sessions");
+  console.error("Set IDENTITY_DATABASE_URL and pass a command: migrate | scope | invite | list | audit | suspend | reinstate | revoke-sessions");
   process.exit(2);
 }
 const db = connectPostgres(url);
@@ -33,6 +33,9 @@ try {
   } else if (command === "suspend") {
     await store.deactivate({ operatorId: args[0] ?? "", scopeId: args[1] ?? scopeId, to: "suspended", by: null, now });
     await note("suspend"); console.log("Suspended; sessions revoked. Also block the user in the identity provider.");
+  } else if (command === "reinstate") {
+    await store.reinstate({ operatorId: args[0] ?? "", scopeId: args[1] ?? scopeId, by: null, now });
+    await note("reinstate"); console.log("Reinstated. Reset the factor in the identity provider first; sign-in still requires fresh MFA.");
   } else if (command === "revoke-sessions") {
     console.log("Revoked", await store.revokeOperatorSessions(args[0] ?? "", "cli_revoked", now), "session(s).");
     await note("revoke-sessions");

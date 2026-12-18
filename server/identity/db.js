@@ -2,7 +2,7 @@
 import pg from "pg";
 
 /** @typedef {{ query: (sql: string, params?: unknown[]) => Promise<{ rows: any[], rowCount?: number | null }> }} Queryable */
-/** @typedef {Queryable & { tx: <T>(fn: (q: Queryable) => Promise<T>) => Promise<T> }} Db */
+/** @typedef {Queryable & { end?: () => Promise<void>, tx: <T>(fn: (q: Queryable) => Promise<T>) => Promise<T> }} Db */
 
 /** Production connection to the private identity database. TLS verification stays on. @param {string} url @returns {Db} */
 export function connectPostgres(url) {
@@ -11,6 +11,7 @@ export function connectPostgres(url) {
     statement_timeout: 8000, idle_in_transaction_session_timeout: 8000,
   });
   return {
+    end: () => pool.end(),
     query: (sql, params) => pool.query(sql, params),
     async tx(fn) {
       const client = await pool.connect();

@@ -12,7 +12,7 @@ export const config = { api: { bodyParser: false } };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const FIELDS = /** @type {Record<string, string[]>} */ ({
-  listOperators: [], invite: ["email", "role"], setRole: ["operatorId", "role"], suspend: ["operatorId", "to"], revokeSessions: ["operatorId"],
+  listOperators: [], invite: ["email", "role"], setRole: ["operatorId", "role"], suspend: ["operatorId", "to"], reinstate: ["operatorId"], revokeSessions: ["operatorId"],
 });
 
 /** Team administration inside the administrator's own scope. Every change needs a fresh factor and is audited; none can target the caller.
@@ -63,6 +63,8 @@ export default async function handler(req, res) {
         await rt.store.setRole({ operatorId: String(operatorId), scopeId: principal.scopeId, role: /** @type {"operator" | "admin"} */ (body.role), by: principal.operatorId, now });
       } else if (action === "suspend") {
         await rt.store.deactivate({ operatorId: String(operatorId), scopeId: principal.scopeId, to: /** @type {"suspended" | "removed"} */ (body.to), by: principal.operatorId, now });
+      } else if (action === "reinstate") {
+        await rt.store.reinstate({ operatorId: String(operatorId), scopeId: principal.scopeId, by: principal.operatorId, now });
       } else {
         const members = await rt.store.listOperators(principal.scopeId);
         if (!members.some(member => member.id === operatorId)) throw new StoreError("NOT_FOUND");

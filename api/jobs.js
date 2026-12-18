@@ -5,7 +5,7 @@ import { noStore } from "../server/auth.js";
 import { sendError } from "../server/errors.js";
 import { signAssertion } from "../server/identity/assertion.js";
 import { limited, principalFor, randomUUID, sameOrigin } from "../server/identity/guard.js";
-import { authorize } from "../server/identity/policy.js";
+import { authorize, budgetFor } from "../server/identity/policy.js";
 import { getRuntime } from "../server/identity/runtime.js";
 import { classifyScriptError } from "../server/scriptErrors.js";
 
@@ -84,19 +84,19 @@ export default async function handler(req, res) {
 
   const operationId = randomUUID();
   const dispatchBody = { ...actionPayload, action, token: target.token };
-  const assertion = signAssertion({ key: rt.config.relayKey, nowSeconds, actorId: principal.operatorId, role: String(principal.role), scopeId: principal.scopeId, mfaAt: principal.mfaAt, command: { ...actionPayload, action }, operationId });
+  const assertion = signAssertion({ key: rt.config.relayKey, nowSeconds, actorId: principal.operatorId, role: String(principal.role), scopeId: principal.scopeId, mfaAt: principal.mfaAt, command: { ...actionPayload, action }, operationId, deadlineSeconds: budgetFor(action).deadlineSeconds });
   /** @param {"ok" | "error" | "unknown"} result @param {string} code */
   const finish = (result, code) => req.method === "POST" ? record(result, code).catch(() => undefined) : undefined;
 
   try {
-    const data = await dispatchScript(target.url, JSON.stringify({ ...dispatchBody, assertion }));
+    const data = await dispatchScript(target.url, JSON.stringify({ ...dispatchBody, assertion }), { timeoutMs: budgetFor(action).dispatchMs });
     if (!isPlainObject(data) || data.ok !== true) {
       const message = isPlainObject(data) && typeof data.error === "string" ? data.error : "";
       const classified = classifyScriptError(message);
       await finish("error", classified.code);
       return sendError(res, classified.code, {
         correlationId: correlation, ...(classified.message ? { message: classified.message } : {}),
-        effect: classified.code === "LOCK_BUSY" ? "none" : classified.code === "RECONCILIATION_REQUIRED" ? "partial" : classified.code === "UPSTREAM_REJECTED" && req.method === "POST" ? "unknown" : "none",
+        effect: classified.effect ?? (req.method === "POST" ? "unknown" : "none"),
       });
     }
     if (data.version !== undefined) throw Error("Unsupported response version");

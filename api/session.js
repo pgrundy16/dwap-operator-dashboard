@@ -42,7 +42,7 @@ export default async function handler(req, res) {
       const token = cookie(req, SESSION_COOKIE);
       if (token) {
         const hash = sha256Hex(token);
-        const principal = await rt.store.getPrincipal(hash, new Date(rt.now()));
+        const principal = await rt.store.getPrincipal(hash, new Date(rt.now()), rt.config.scopeId);
         await rt.store.revokeSession(hash, "logout", new Date(rt.now()));
         await rt.store.audit({ at: new Date(rt.now()), correlationId: correlation, actorId: principal?.operatorId ?? "anonymous", action: "session.logout", scopeId: principal?.scopeId, result: "ok" });
       }

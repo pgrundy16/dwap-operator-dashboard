@@ -68,9 +68,12 @@ export async function limited(rt, req, res, bucket, subject, limit, windowSecond
 export async function principalFor(rt, req, options) {
   const token = cookie(req, SESSION_COOKIE);
   if (!token) return null;
+  // Anything presenting a cookie reaches the identity store, so bound that per network before the lookup (flood protection).
+  const hit = await rt.store.rateHit(`lookup:${pseudonym(rt.config.pseudonymKey, networkAddress(req))}`, 60, 240, rt.now());
+  if (!hit.allowed) return null;
   const hash = sha256Hex(token);
   const now = new Date(rt.now());
-  const principal = await rt.store.getPrincipal(hash, now);
+  const principal = await rt.store.getPrincipal(hash, now, rt.config.scopeId);
   if (principal && options.touch) await rt.store.touchSession(hash, now, rt.config.idleSeconds);
   return principal;
 }

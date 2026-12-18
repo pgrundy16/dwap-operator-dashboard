@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     const issuerKey = rt.config.issuer;
 
     if (tx.kind === "stepup") {
-      const principal = tx.session_hash ? await rt.store.getPrincipal(tx.session_hash, now) : null;
+      const principal = tx.session_hash ? await rt.store.getPrincipal(tx.session_hash, now, rt.config.scopeId) : null;
       if (!principal || principal.subject !== identity.subject) return await fail("STEPUP_BINDING", principal?.operatorId);
       const token = newToken();
       if (!await rt.store.rotateSession(tx.session_hash ?? "", sha256Hex(token), new Date(identity.mfaAt * 1000), now, rt.config.idleSeconds)) return await fail("STEPUP_ROTATION", principal.operatorId);
@@ -51,11 +51,12 @@ export default async function handler(req, res) {
       return redirectTo(res, "/?auth=stepup");
     }
 
-    let operator = await rt.store.operatorBySubject(issuerKey, identity.subject);
-    if (!operator && identity.email && identity.emailVerified) {
+    let operator = await rt.store.operatorBySubject(issuerKey, identity.subject, rt.config.scopeId);
+    const prefix = rt.config.subjectPrefix;
+    if (!operator && identity.email && identity.emailVerified && (!prefix || identity.subject.startsWith(prefix))) {
       // First sign-in: one outstanding, unexpired invitation for this verified address binds this subject for good.
       const bound = await rt.store.bindInvitation(identity.email, issuerKey, identity.subject, now);
-      if (bound) operator = await rt.store.operatorBySubject(issuerKey, identity.subject);
+      if (bound) operator = await rt.store.operatorBySubject(issuerKey, identity.subject, rt.config.scopeId);
     }
     if (!operator || operator.state !== "active" || !operator.scope_id || !operator.role) return await fail("NOT_AUTHORIZED", operator?.id);
 

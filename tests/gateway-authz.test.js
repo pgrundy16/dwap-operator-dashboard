@@ -139,15 +139,20 @@ test("Script error text is mapped to a closed catalogue; unclassified text and p
       ["Job not found for request.", 404, "RECORD_MISSING", "Job not found for request."],
       ["Cannot confirm booking from status DONE.", 409, "CONFLICT", "Cannot confirm booking from status DONE."],
       ["Terminal transition is pending; retry it before other changes.", 409, "RECONCILIATION_REQUIRED", null],
+      ["Saved booking values could not be verified.", 409, "RECONCILIATION_REQUIRED", "Saved booking values could not be verified.", "unknown"],
+      ["Square deposit save could not be verified; reload and recheck.", 409, "RECONCILIATION_REQUIRED", null, "unknown"],
+      ["Jobs event is saved, but the lead calendar event could not be removed. Retry confirmation to finish the transfer.", 409, "RECONCILIATION_REQUIRED", null, "partial"],
+      ["Square billing provider request failed; reload and retry.", 409, "CONFLICT", null, "unknown"],
       ["Exception: row 7 customer jane@example.com SECRET-MARKER", 502, "UPSTREAM_REJECTED", "The job service rejected the request."],
       ["Unauthorized.", 502, "UPSTREAM_REJECTED", "The job service rejected the request."],
     ];
-    for (const [message, status, code, text] of cases) {
+    for (const [message, status, code, text, effect] of cases) {
       await withFetch(async () => Response.json({ ok: false, error: message }), async () => {
         h.clock.ms += 61_000;
         const res = await call("POST", { action: "confirmBooking", requestId: "REQ-1" });
         assert.equal(res.code, status, message); assert.equal(res.body.code, code);
         if (text) assert.equal(res.body.error, text);
+        if (effect) assert.equal(res.body.effect, effect, message);
         assert.equal(JSON.stringify(res.body).includes("SECRET-MARKER"), false);
         assert.equal(JSON.stringify(res.body).includes("jane@"), false);
       });

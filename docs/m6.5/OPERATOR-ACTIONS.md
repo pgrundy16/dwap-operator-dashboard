@@ -19,7 +19,7 @@ The code is provider-neutral OpenID Connect, so choosing Supabase later changes 
 ## 2. One-time setup after approval
 
 1. **Identity database.** Create a dedicated project (not the intake project, no public Data API). Connection string with TLS goes to `IDENTITY_DATABASE_URL` in Vercel Production. Run `IDENTITY_DATABASE_URL=… node scripts/identity-admin.mjs migrate`, then `scope dwap "DWAP operating workbook"`. For defence in depth, create a restricted application role with INSERT and SELECT only on `audit_events`.
-2. **Auth0 tenant.** Regular Web Application, authorization-code flow. Callback `https://<dashboard-origin>/api/auth/callback`, no wildcard. Database connection with **sign-ups disabled**, **MFA policy "Always"** (authenticator app plus recovery code), brute-force and breached-password protection on, custom email provider for resets. Confirm the ID token includes `amr` containing `mfa` and `auth_time` after login; if your plan omits `amr`, add it with a post-login Action. Put issuer, client ID and secret in `OIDC_*`.
+2. **Auth0 tenant.** Regular Web Application, authorization-code flow. Callback `https://<dashboard-origin>/api/auth/callback`, no wildcard. Database connection with **sign-ups disabled**, **MFA policy "Always"** (authenticator app plus recovery code), brute-force and breached-password protection on, custom email provider for resets. Confirm the ID token includes `amr` containing `mfa` and `auth_time` after login; if your plan omits `amr`, add it with a post-login Action. Put issuer, client ID and secret in `OIDC_*`. **Disable every other connection on the application** (social, enterprise, passwordless) and set `OIDC_SUBJECT_PREFIX=auth0|` so only the database connection can claim an invitation.
 3. **Secrets.** Generate `DASHBOARD_RELAY_KEY` and `DASHBOARD_SESSION_SECRET` independently (32+ random bytes each). Put the relay key and `DASHBOARD_SCOPE_ID` in the Script Properties as well. Set `DASHBOARD_ORIGINS` to the exact production origin.
 4. **Deploy the Script first.** The Script now refuses every dashboard action that lacks a valid assertion, so deploy the generated 15-file set (`npm run check:gas`) to the isolated test Script, then the gateway. The old shared-passphrase gateway cannot talk to the new Script, and the reverse.
 5. **Bootstrap two admins.** `node scripts/identity-admin.mjs invite you@… admin` twice (two people so one lost device cannot lock everyone out). Create the matching Auth0 users yourself (no emails are sent by this app), enroll the factor, sign in within 7 days. Each invitation binds to the verified provider subject on first sign-in and cannot be reused.
@@ -27,7 +27,7 @@ The code is provider-neutral OpenID Connect, so choosing Supabase later changes 
 
 ## 3. Day-to-day team operations
 
-Admins use the team API (`POST /api/admin`, five actions, fresh factor required for changes) or the CLI. A UI for it is not built. **Removing someone: suspend or remove in the app (immediate), then block the user in Auth0.** Blocking only in Auth0 leaves an existing session alive until it idles out (30 minutes) or reaches 8 hours. See accepted limitation L1.
+Admins use the team API (`POST /api/admin`, six actions: list, invite, setRole, suspend, reinstate, revokeSessions; fresh factor required for changes) or the CLI. **Lost factor:** suspend the person, reset their factor in Auth0, then reinstate; the next sign-in needs fresh MFA. Removing someone is final: invite them again if they return. With both admins locked out, `scripts/identity-admin.mjs reinstate <id>` is the break-glass path (needs `IDENTITY_DATABASE_URL`). A UI for it is not built. **Removing someone: suspend or remove in the app (immediate), then block the user in Auth0.** Blocking only in Auth0 leaves an existing session alive until it idles out (30 minutes) or reaches 8 hours. See accepted limitation L1.
 
 ## 4. Account-level actions (not done, not visible from code)
 
@@ -48,3 +48,7 @@ Do these before real customer data, and record each privately.
 ## 5. Evidence still needed from you
 
 Run A1–A12 ([IDENTITY.md](IDENTITY.md#acceptance-suite)) on an isolated pair, especially: A3 (real cookie attributes and callback through Vercel, confirms `x-vercel-forwarded-for` is present), A4 (time a disable or removal against your approved delay), A5 (forgotten password, lost factor, provider block), A9 (calibrate the per-minute budgets), and the Auth0 ID-token claim check in step 2.2. Sign-off on the accepted limitations in the status section of IDENTITY.md is also yours.
+
+## 6. Recorded sign-offs
+
+Operator, December 18, 2026: provider decision (Auth0 hosted sign-in plus isolated private Postgres) approved; accepted limitations L1–L6 accepted; the repository is intended to be public. Still yours: provider tenant, database and secrets setup, the account-level actions in section 4, and the real-environment evidence rows. Run the real-Postgres race test in CI (service container is configured in the workflow).

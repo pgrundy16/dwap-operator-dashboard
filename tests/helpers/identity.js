@@ -57,7 +57,7 @@ export async function identityHarness({ requireMfa = true, live = false } = {}) 
   };
   const oidc = createOidc({ issuer: ISSUER + "/", clientId: CLIENT_ID, clientSecret: "synthetic-client-secret-value", redirectUri: ORIGIN + "/api/auth/callback",
     fetchImpl, keys: createLocalJWKSet({ keys: [jwk] }), now: () => clock.ms, requireMfa });
-  const config = { issuer: ISSUER, origins: [ORIGIN], secure: true, scopeId: "dwap", pseudonymKey: "synthetic-pseudonym-key-at-least-32-chars", relayKey: RELAY_KEY, idleSeconds: 1800, absoluteSeconds: 28800, txSeconds: 600 };
+  const config = { issuer: ISSUER, origins: [ORIGIN], secure: true, scopeId: "dwap", subjectPrefix: "", pseudonymKey: "synthetic-pseudonym-key-at-least-32-chars", relayKey: RELAY_KEY, idleSeconds: 1800, absoluteSeconds: 28800, txSeconds: 600 };
   const rt = { store, oidc, now: () => clock.ms, config };
   setRuntime(rt);
 

@@ -73,7 +73,7 @@ function billingState_(job, config, amounts) {
 }
 
 function handleBilling_(payload) {
-  var lock = LockService.getScriptLock(); lock.waitLock(lockWaitMs_(20000));
+  var lock = acquireLock_(20000);
   try {
     var job = billingJob_(payload.requestId), reconcileOnly = payload.action === "reconcileBilling";
     if (!reconcileOnly) assertNoPendingTerminal_(job);
@@ -337,7 +337,7 @@ function handleSquareWebhook_(payload) {
   if (!expected || expected.length < 32 || expected === getConfig_().apiToken || typeof payload.token !== "string" || !constantTimeEquals_(payload.token, expected)) throw new Error("Unauthorized.");
   var allowed = ["action", "token", "eventId", "resourceType", "resourceId"];
   if (Object.keys(payload).some(function(key) { return allowed.indexOf(key) === -1; }) || !squareId_(payload.eventId) || !squareId_(payload.resourceId) || ["invoice", "payment", "refund"].indexOf(payload.resourceType) === -1) throw new Error("Invalid Square webhook.");
-  var lock = LockService.getScriptLock(); lock.waitLock(lockWaitMs_(20000));
+  var lock = acquireLock_(5000);
   try {
     var config = squareConfig_(), invoiceId = "", orderId = "", paymentId = "", refundId = "";
     if (payload.resourceType === "invoice") invoiceId = payload.resourceId;

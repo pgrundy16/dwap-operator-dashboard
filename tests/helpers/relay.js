@@ -25,10 +25,10 @@ export function relayServices() {
 }
 
 /** Adds a gateway-style assertion to a Script payload. @param {Record<string, unknown>} payload */
-export function withAssertion(payload, { nowMs = Date.now(), role = "admin", mfaAgeSeconds = 0, actor = ACTOR, key = RELAY_KEY, scope = SCOPE } = {}) {
+export function withAssertion(payload, { nowMs = Date.now(), role = "admin", mfaAgeSeconds = 0, actor = ACTOR, key = RELAY_KEY, scope = SCOPE, deadlineSeconds } = {}) {
   const command = Object.fromEntries(Object.entries(payload).filter(([key]) => key !== "token" && key !== "assertion"));
   const nowSeconds = Math.floor(nowMs / 1000);
-  return { ...payload, assertion: signAssertion({ key, nowSeconds, actorId: actor, role, scopeId: scope, mfaAt: nowSeconds - mfaAgeSeconds, command }) };
+  return { ...payload, assertion: signAssertion({ key, nowSeconds, actorId: actor, role, scopeId: scope, mfaAt: nowSeconds - mfaAgeSeconds, command, ...(deadlineSeconds === undefined ? {} : { deadlineSeconds }) }) };
 }
 
 /** Re-times an assertion the gateway produced under the real clock so a Script harness running a fixed clock accepts it. @param {string} body */

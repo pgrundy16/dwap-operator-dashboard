@@ -1,6 +1,5 @@
 function updateCommunication_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(lockWaitMs_(30000));
+  var lock = acquireLock_(30000);
   try {
     var job = getExistingJobRecord_(payload);
     assertNoPendingTerminal_(job);

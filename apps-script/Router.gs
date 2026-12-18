@@ -32,6 +32,7 @@ function handleRequest_(request) {
     delete request.payload.assertion;
 
     var action = request.payload.action;
+    if (action === CONFIG.actions.listJobs) claimAssertion_();
     validateDashboardPayload_(action, request.payload || {});
     if (action !== CONFIG.actions.listJobs) {
       var command = Object.assign({}, request.payload);
@@ -93,7 +94,7 @@ function handleRequest_(request) {
     throw new Error("Unsupported action: " + action);
   } catch (error) {
     // Waiting for the lock proves nothing was attempted, so the operator can safely try again.
-    if (/lock/i.test(error.message) && /time ?out|obtain/i.test(error.message)) {
+    if (error && error.lockBusy_ === true) {
       return jsonResponse_({ ok: false, error: "The workbook is busy. Try again in a moment." });
     }
     return jsonResponse_({

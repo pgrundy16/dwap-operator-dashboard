@@ -99,3 +99,41 @@ test("lock waits never outlive the gateway's request deadline, and a busy workbo
   assert.equal(JSON.stringify(h.sheets), before);
   h.state.released += 1;
 });
+
+test("only the lock helper's own marker means busy: lock-like text after a side effect is never reported as safe to retry", () => {
+  const h = harness();
+  h.context.updateBooking_ = () => { h.state.sideEffect = true; throw new Error("Lock timeout while syncing the calendar"); };
+  const result = post(h, withAssertion({ token: h.properties.DASHBOARD_API_TOKEN, action: "updateBooking", requestId: "REQ-1", operatorNotes: "x" }, { nowMs: nowMs(h) }));
+  assert.equal(result.ok, false);
+  assert.notEqual(result.error, "The workbook is busy. Try again in a moment.");
+  assert.equal(h.state.sideEffect, true);
+});
+
+test("the Script refuses to start work when too little of the gateway deadline remains, and sizes the minimum by action class", () => {
+  const h = harness();
+  const edit = { token: h.properties.DASHBOARD_API_TOKEN, action: "updateBooking", requestId: "REQ-1", operatorNotes: "Synthetic note" };
+  const before = JSON.stringify(h.sheets);
+  assert.equal(post(h, withAssertion(edit, { nowMs: nowMs(h), deadlineSeconds: 3 })).error, "The workbook is busy. Try again in a moment.");
+  assert.equal(JSON.stringify(h.sheets), before);
+  assert.equal(h.state.lockWaits?.length ?? 0, 0, "refused before queueing for the lock");
+  assert.equal(post(h, withAssertion({ ...edit, operatorNotes: "Another" }, { nowMs: nowMs(h), deadlineSeconds: 5 })).ok, true, "standard edits need 4 s");
+  const deposit = { token: h.properties.DASHBOARD_API_TOKEN, action: "verifyDeposit", requestId: "REQ-1", paymentId: "PAY-1" };
+  assert.equal(post(h, withAssertion(deposit, { nowMs: nowMs(h), deadlineSeconds: 6 })).error, "The workbook is busy. Try again in a moment.", "provider actions need 8 s");
+});
+
+test("the one-use assertion is claimed only after the lock is held, and a refused lock leaves it usable", () => {
+  const h = harness();
+  const edit = withAssertion({ token: h.properties.DASHBOARD_API_TOKEN, action: "updateBooking", requestId: "REQ-1", operatorNotes: "Synthetic note" }, { nowMs: nowMs(h) });
+  h.state.acquired += 1; // competing holder
+  assert.equal(post(h, edit).error, "The workbook is busy. Try again in a moment.");
+  h.state.released += 1;
+  assert.equal(post(h, edit).ok, true, "busy proves nothing was attempted, so the same signed command still runs once");
+  assert.equal(post(h, edit).error, "Unauthorized.");
+});
+
+test("webhook lock waits are short enough to finish inside the gateway's 8 s bound", () => {
+  const h = harness();
+  const webhook = { action: "squareWebhook", token: h.properties.SQUARE_WEBHOOK_TOKEN, eventId: "EVENT-1", resourceType: "invoice", resourceId: "inv:INVOICE-1" };
+  post(h, webhook);
+  assert.ok(h.state.lockWaits.every(ms => ms <= 5000), JSON.stringify(h.state.lockWaits));
+});

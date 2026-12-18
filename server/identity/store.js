@@ -38,11 +38,11 @@ export function createStore(db) {
       return /** @type {{ kind: "login" | "stepup", state: string, nonce: string, verifier: string, session_hash: string | null }} */ (row);
     },
 
-    /** @param {string} issuer @param {string} subject */
-    async operatorBySubject(issuer, subject) {
+    /** @param {string} issuer @param {string} subject @param {string} scopeId */
+    async operatorBySubject(issuer, subject, scopeId) {
       const { rows } = await db.query(`SELECT o.id, o.state, o.email, o.display_name, o.auth_version, m.scope_id, m.role
-        FROM operators o LEFT JOIN memberships m ON m.operator_id = o.id AND m.revoked_at IS NULL
-        WHERE o.issuer = $1 AND o.subject = $2 ORDER BY m.scope_id LIMIT 1`, [issuer, subject]);
+        FROM operators o LEFT JOIN memberships m ON m.operator_id = o.id AND m.revoked_at IS NULL AND m.scope_id = $3
+        WHERE o.issuer = $1 AND o.subject = $2 LIMIT 1`, [issuer, subject, scopeId]);
       return rows[0] ?? null;
     },
     /** Binds a verified provider identity to one outstanding invitation. Atomic and single-use. @param {string} email @param {string} issuer @param {string} subject @param {Date} now */
@@ -59,13 +59,13 @@ export function createStore(db) {
       await db.query(`INSERT INTO sessions (hash, operator_id, auth_version, created_at, last_activity_at, idle_expires_at, absolute_expires_at, mfa_at)
         VALUES ($1,$2,$3,$4,$4,$5,$6,$7)`, [s.hash, s.operatorId, s.authVersion, s.now, idle, absolute, s.mfaAt]);
     },
-    /** Resolves a live principal or null. Checks revocation, both deadlines, operator state and auth version. @param {string} hash @param {Date} now @returns {Promise<Principal | null>} */
-    async getPrincipal(hash, now) {
+    /** Resolves a live principal or null. Checks revocation, both deadlines, operator state and auth version. @param {string} hash @param {Date} now @param {string} scopeId @returns {Promise<Principal | null>} */
+    async getPrincipal(hash, now, scopeId) {
       const { rows } = await db.query(`SELECT s.hash, s.operator_id, s.auth_version, s.created_at, s.idle_expires_at, s.absolute_expires_at, s.mfa_at, s.revoked_at,
           o.state, o.auth_version AS operator_version, o.email, o.display_name, o.subject, m.scope_id, m.role
         FROM sessions s JOIN operators o ON o.id = s.operator_id
-        LEFT JOIN memberships m ON m.operator_id = o.id AND m.revoked_at IS NULL
-        WHERE s.hash = $1 ORDER BY m.scope_id LIMIT 1`, [hash]);
+        LEFT JOIN memberships m ON m.operator_id = o.id AND m.revoked_at IS NULL AND m.scope_id = $2
+        WHERE s.hash = $1 LIMIT 1`, [hash, scopeId]);
       const r = rows[0];
       if (!r || r.revoked_at || r.state !== "active" || r.auth_version !== r.operator_version || !r.scope_id || !r.role ||
           new Date(r.idle_expires_at) <= now || new Date(r.absolute_expires_at) <= now) return null;
@@ -146,6 +146,7 @@ export function createStore(db) {
     async setRole(c) {
       return db.tx(async q => {
         if (c.by === c.operatorId) throw new StoreError("SELF_CHANGE");
+        await q.query("SELECT 1 FROM scopes WHERE id = $1 FOR UPDATE", [c.scopeId]); // serialises every admin-count decision for the scope
         const admins = await q.query(`SELECT m.operator_id FROM memberships m JOIN operators o ON o.id = m.operator_id
           WHERE m.scope_id = $1 AND m.role = 'admin' AND m.revoked_at IS NULL AND o.state = 'active' FOR UPDATE OF m`, [c.scopeId]);
         const target = await q.query("SELECT role FROM memberships WHERE operator_id = $1 AND scope_id = $2 AND revoked_at IS NULL FOR UPDATE", [c.operatorId, c.scopeId]);
@@ -161,6 +162,7 @@ export function createStore(db) {
     async deactivate(c) {
       return db.tx(async q => {
         if (c.by === c.operatorId) throw new StoreError("SELF_CHANGE");
+        await q.query("SELECT 1 FROM scopes WHERE id = $1 FOR UPDATE", [c.scopeId]); // serialises every admin-count decision for the scope
         const admins = await q.query(`SELECT m.operator_id FROM memberships m JOIN operators o ON o.id = m.operator_id
           WHERE m.scope_id = $1 AND m.role = 'admin' AND m.revoked_at IS NULL AND o.state = 'active' FOR UPDATE OF m`, [c.scopeId]);
         const target = await q.query(`SELECT o.state, m.role FROM operators o JOIN memberships m ON m.operator_id = o.id AND m.scope_id = $2 AND m.revoked_at IS NULL
@@ -168,9 +170,23 @@ export function createStore(db) {
         if (!target.rows.length) throw new StoreError("NOT_FOUND");
         const { state, role } = target.rows[0];
         if (state === "active" && role === "admin" && admins.rows.length <= 1) throw new StoreError("LAST_ADMIN");
-        await q.query("UPDATE operators SET state = $2, auth_version = auth_version + 1, updated_at = $3 WHERE id = $1", [c.operatorId, c.to, c.now]);
+        // Removal also drops the provider binding, so a removed identity can never resolve again and the address can be invited afresh.
+        await q.query(`UPDATE operators SET state = $2, auth_version = auth_version + 1, updated_at = $3,
+          issuer = CASE WHEN $2 = 'removed' THEN NULL ELSE issuer END, subject = CASE WHEN $2 = 'removed' THEN NULL ELSE subject END WHERE id = $1`, [c.operatorId, c.to, c.now]);
         if (c.to === "removed") await q.query("UPDATE memberships SET revoked_at = $3 WHERE operator_id = $1 AND scope_id = $2 AND revoked_at IS NULL", [c.operatorId, c.scopeId, c.now]);
         await this.revokeOperatorSessions(c.operatorId, c.to, c.now, q);
+      });
+    },
+    /** Suspended to active again (lost-factor recovery after the provider side is reset). The next sign-in still needs a fresh MFA. @param {{ operatorId: string, scopeId: string, by: string | null, now: Date }} c */
+    async reinstate(c) {
+      return db.tx(async q => {
+        if (c.by === c.operatorId) throw new StoreError("SELF_CHANGE");
+        await q.query("SELECT 1 FROM scopes WHERE id = $1 FOR UPDATE", [c.scopeId]);
+        const target = await q.query(`SELECT o.state FROM operators o JOIN memberships m ON m.operator_id = o.id AND m.scope_id = $2 AND m.revoked_at IS NULL
+          WHERE o.id = $1 FOR UPDATE OF o`, [c.operatorId, c.scopeId]);
+        if (!target.rows.length) throw new StoreError("NOT_FOUND");
+        if (target.rows[0].state !== "suspended") throw new StoreError("INVALID");
+        await q.query("UPDATE operators SET state = 'active', auth_version = auth_version + 1, updated_at = $2 WHERE id = $1", [c.operatorId, c.now]);
       });
     },
   };

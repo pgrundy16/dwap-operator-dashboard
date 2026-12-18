@@ -17,7 +17,7 @@ export class ErrorBoundary extends Component {
     return (
       <main className="app-fault" role="alert">
         <h1>Something went wrong</h1>
-        <p>The dashboard stopped showing this view. Nothing was saved or sent by this error. Reload to continue, and check the booking you were editing before repeating an action.</p>
+        <p>The dashboard stopped showing this view. This error did not send anything, but an action you started just before it may have completed. Reload, and check the booking before repeating that action.</p>
         <p className="app-fault__ref">Reference {this.state.reference}</p>
         <button type="button" className="button button--secondary" onClick={() => window.location.reload()}>Reload</button>
       </main>

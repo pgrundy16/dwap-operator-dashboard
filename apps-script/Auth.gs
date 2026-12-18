@@ -89,10 +89,38 @@ function verifyAssertion_(payload) {
   var business = {};
   Object.keys(payload).forEach(function (key) { if (key !== "token" && key !== "assertion") business[key] = payload[key]; });
   if (claims.dig !== sha256Hex_(canonicalJson_(business))) throw failure;
+  return { id: claims.sub, role: claims.role, operationId: claims.op, action: claims.act, deadline: claims.dl, jti: claims.jti, claimed: false };
+}
+
+// One-use assertion. Claimed while holding the script lock (or immediately for the lock-free read) so check-and-record cannot interleave.
+function claimAssertion_() {
+  if (!currentActor_ || currentActor_.claimed) return;
   var cache = CacheService.getScriptCache();
-  if (cache.get("jti:" + claims.jti)) throw failure;
-  cache.put("jti:" + claims.jti, "1", 120);
-  return { id: claims.sub, role: claims.role, operationId: claims.op, deadline: claims.dl };
+  if (cache.get("jti:" + currentActor_.jti)) throw new Error("Unauthorized.");
+  cache.put("jti:" + currentActor_.jti, "1", 120);
+  currentActor_.claimed = true;
+}
+
+// Actions that call Square or send messages need more time than a spreadsheet edit. Mirrors budgetFor() in server/identity/policy.js.
+var SLOW_ACTIONS_ = { sendDeposit: true, verifyDeposit: true, createBilling: true, linkBilling: true, reconcileBilling: true, communication: true };
+function minLockBudgetMs_() {
+  return currentActor_ && SLOW_ACTIONS_[currentActor_.action] ? 8000 : 4000;
+}
+
+function lockBusyError_() {
+  var error = new Error("The workbook is busy. Try again in a moment.");
+  error.lockBusy_ = true; // only this marker, never message text, proves that nothing ran
+  return error;
+}
+
+// The only way to take the script lock. Refuses before waiting when too little of the gateway deadline remains, treats a lock timeout as
+// "nothing attempted", and records the one-use assertion only once the lock is held.
+function acquireLock_(defaultMs) {
+  var lock = LockService.getScriptLock();
+  if (currentActor_ && typeof currentActor_.deadline === "number" && currentActor_.deadline * 1000 - new Date().getTime() < minLockBudgetMs_()) throw lockBusyError_();
+  try { lock.waitLock(lockWaitMs_(defaultMs)); } catch (error) { throw lockBusyError_(); }
+  try { claimAssertion_(); } catch (error) { lock.releaseLock(); throw error; }
+  return lock;
 }
 
 // The gateway abandons a request about 15 s after it starts. Never queue for the lock past that point: a wait that outlives the caller

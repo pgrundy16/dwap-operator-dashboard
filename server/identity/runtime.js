@@ -3,7 +3,7 @@ import { createStore } from "./store.js";
 import { createOidc } from "./oidc.js";
 import { connectPostgres } from "./db.js";
 
-/** @typedef {{ issuer: string, origins: string[], secure: boolean, scopeId: string, pseudonymKey: string, relayKey: string, budgets?: { read: number, write: number, billing: number, billingEnv: number }, idleSeconds: number, absoluteSeconds: number, txSeconds: number }} IdentityConfig */
+/** @typedef {{ issuer: string, origins: string[], secure: boolean, scopeId: string, subjectPrefix: string, pseudonymKey: string, relayKey: string, budgets?: { read: number, write: number, billing: number, billingEnv: number }, idleSeconds: number, absoluteSeconds: number, txSeconds: number }} IdentityConfig */
 /** @typedef {{ store: import("./store.js").IdentityStore, oidc: import("./oidc.js").Oidc, now: () => number, config: IdentityConfig }} Runtime */
 
 /** @type {Runtime | null} */
@@ -31,7 +31,7 @@ export function getRuntime() {
   if (relayKey === env.DASHBOARD_API_TOKEN || relayKey === env.SQUARE_WEBHOOK_TOKEN) throw Error("Relay key must be independent.");
   const config = {
     issuer: new URL(longSecret(env.OIDC_ISSUER, 12)).origin, origins, secure: env.NODE_ENV === "production" || origins.every(origin => origin.startsWith("https:")),
-    scopeId: env.DASHBOARD_SCOPE_ID || "dwap", pseudonymKey: longSecret(env.DASHBOARD_SESSION_SECRET), relayKey,
+    scopeId: env.DASHBOARD_SCOPE_ID || "dwap", subjectPrefix: (env.OIDC_SUBJECT_PREFIX || "").trim(), pseudonymKey: longSecret(env.DASHBOARD_SESSION_SECRET), relayKey,
     idleSeconds: 30 * 60, absoluteSeconds: 8 * 3600, txSeconds: 10 * 60,
   };
   current = {

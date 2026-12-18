@@ -22,9 +22,15 @@ export const POLICY = Object.freeze({
 });
 
 /** Admin-surface actions served by api/admin.js. */
-export const ADMIN_ACTIONS = Object.freeze(["listOperators", "invite", "setRole", "suspend", "revokeSessions"]);
+export const ADMIN_ACTIONS = Object.freeze(["listOperators", "invite", "setRole", "suspend", "reinstate", "revokeSessions"]);
 
 export const STEP_UP_SECONDS = 300;
+
+/** Actions that call Square or send messages get a longer budget than a spreadsheet edit. Mirrors SLOW_ACTIONS_ in apps-script/Auth.gs. */
+const SLOW = new Set(["sendDeposit", "verifyDeposit", "createBilling", "linkBilling", "reconcileBilling", "communication"]);
+/** One number set per action class: the dispatch timeout, the deadline signed into the assertion, and (in the Script) the minimum left to start work.
+ * Vercel maxDuration for api/jobs is 30 s. @param {string} action */
+export function budgetFor(action) { return SLOW.has(action) ? { dispatchMs: 24000, deadlineSeconds: 22 } : { dispatchMs: 15000, deadlineSeconds: 12 }; }
 
 /**
  * @param {{ role: Role | null, mfaAt: number | null }} principal  mfaAt is epoch seconds of the last verified factor

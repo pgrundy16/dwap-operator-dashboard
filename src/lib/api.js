@@ -3,8 +3,8 @@ import { command, object } from "../../contracts/scalars.js";
 import { decodeList, decodeJob, matchesMutation } from "../../contracts/jobs.js";
 import { demoBackend } from "./demoBackend.js";
 
-// Browser deadlines (docs/m6.5/RELIABILITY.md): session probe 5 s, reads 18 s, commands 20 s.
-const DEADLINES = { session: 5000, read: 18000, command: 20000 };
+// Browser deadlines (docs/m6.5/RELIABILITY.md): session probe 5 s, reads 18 s, commands 26 s (the gateway gives Square/communication actions up to 24 s).
+const DEADLINES = { session: 5000, read: 18000, command: 26000 };
 
 /** @param {string} url @param {RequestInit & { deadline?: number }} [options] */
 async function request(url, options = {}) {

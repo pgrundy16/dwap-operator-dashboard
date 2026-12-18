@@ -9,8 +9,7 @@ function assertNoPendingTerminal_(job) {
 }
 
 function updateBooking_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(lockWaitMs_(20000));
+  var lock = acquireLock_(20000);
   try {
     var job = getExistingJobRecord_(payload);
     assertNoPendingTerminal_(job);
@@ -143,8 +142,7 @@ function updateBooking_(payload) {
 }
 
 function updateJobForDeposit_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(lockWaitMs_(20000));
+  var lock = acquireLock_(20000);
   try {
   var job = getExistingJobRecord_(payload);
   assertNoPendingTerminal_(job);
@@ -174,8 +172,7 @@ function updateJobForDeposit_(payload) {
 }
 
 function confirmBooking_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(lockWaitMs_(20000));
+  var lock = acquireLock_(20000);
   try {
     var job = getExistingJobRecord_(payload);
     assertNoPendingTerminal_(job);
@@ -252,8 +249,7 @@ function confirmBooking_(payload) {
 }
 
 function completeJob_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(lockWaitMs_(20000));
+  var lock = acquireLock_(20000);
   try {
   var job = getExistingJobRecord_(payload);
   assertNoPendingTerminal_(job);
@@ -302,8 +298,7 @@ function terminalFinancialReview_(job, target) {
 }
 
 function updateTerminalState_(payload) {
-  var lock = LockService.getScriptLock();
-  lock.waitLock(lockWaitMs_(20000));
+  var lock = acquireLock_(20000);
   try {
     var job = getExistingJobRecord_(payload);
     if (!payload.requestId || payload.requestId !== job.requestId) throw new Error("Terminal change requires an exact Request ID.");
