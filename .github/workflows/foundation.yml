@@ -1,5 +1,6 @@
 name: Foundation
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main, codex/m6.5-hardening]
@@ -49,7 +50,7 @@ jobs:
         shell: bash
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then BASE=$(git merge-base "$BASE" "$HEAD_SHA"); fi
-          if [[ "$GITHUB_EVENT_NAME" == schedule || "$BASE" == 0000000000000000000000000000000000000000 ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == schedule || -z "$BASE" || "$BASE" == 0000000000000000000000000000000000000000 ]]; then
             BASE=$(git hash-object -t tree -w /dev/null)
           fi
           test -n "$BASE"
@@ -86,6 +87,8 @@ jobs:
             test-fixtures/booking-site/package-lock.json
       - run: npm install -g npm@11.11.0
       - run: npm ci && npm ci --prefix test-fixtures/booking-site && npm run check:build
+      # The release tooling must keep working on every change, not only on release day. No secrets, no network.
+      - run: npm run build:gas && node scripts/release.mjs gas-plan && node scripts/release.mjs manifest --out "$RUNNER_TEMP/manifest.json" && node scripts/release.mjs verify "$RUNNER_TEMP/manifest.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: dashboard

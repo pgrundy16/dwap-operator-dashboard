@@ -7,6 +7,9 @@ import { formatCurrency, formatDate, formatDateTime, formatJobTime, isPastToront
 import { emailHref, phoneHref } from "../src/lib/contactLinks.js";
 import { calculateJobMetrics } from "../src/lib/jobMetrics.js";
 import { rebase } from "./helpers/relay.js";
+
+/** The gateway adds a correlation ID to every dispatch; it is verified here and removed before comparing the business payload. */
+const strip = ({ correlationId, ...rest }) => { assert.match(correlationId, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/); return rest; };
 import { harness } from "./helpers/square-harness.js";
 
 const oldEnv = {
@@ -71,7 +74,7 @@ test("invoice billing actions enforce session, origin and Request-ID-only payloa
     const before = sent.length;
     const res = response(); await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body: payload }, res);
     assert.equal(res.code, 200); assert.equal(sent.length, before + 1);
-    assert.deepEqual(sent.at(-1), { ...payload, token: process.env.DASHBOARD_API_TOKEN });
+    assert.deepEqual(strip(sent.at(-1)), { ...payload, token: process.env.DASHBOARD_API_TOKEN });
   }
   const internal = response();
   await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body: { action: "squareWebhook", requestId: "REQ-1" } }, internal);
@@ -101,7 +104,7 @@ test("communication approvals reject forged outcomes and require a session and s
   assert.equal(sent.length, 0);
   const res = response(); await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body }, res);
   assert.equal(res.code, 200);
-  assert.deepEqual(sent[0], { ...body, token: process.env.DASHBOARD_API_TOKEN });
+  assert.deepEqual(strip(sent[0]), { ...body, token: process.env.DASHBOARD_API_TOKEN });
 });
 
 test("terminal actions require session, origin, Request ID and bounded reasons", async () => {
@@ -127,7 +130,7 @@ test("terminal actions require session, origin, Request ID and bounded reasons",
   assert.equal(sent.length, 0);
   const res = response(); await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body }, res);
   assert.equal(res.code, 200);
-  assert.deepEqual(sent[0], { ...body, token: process.env.DASHBOARD_API_TOKEN });
+  assert.deepEqual(strip(sent[0]), { ...body, token: process.env.DASHBOARD_API_TOKEN });
 });
 
 test("Square verification requires session and origin, allowlists facts and proxies only Request ID/payment ID", async () => {
@@ -157,7 +160,7 @@ test("Square verification requires session and origin, allowlists facts and prox
   const res = response();
   await jobsHandler({ method: "POST", headers: { ...sameOriginHeaders, cookie }, body }, res);
   assert.equal(res.code, 200);
-  assert.deepEqual(sent, [{ ...body, token: process.env.DASHBOARD_API_TOKEN }]);
+  assert.deepEqual(sent.map(strip), [{ ...body, token: process.env.DASHBOARD_API_TOKEN }]);
   assert.equal(JSON.stringify(res.body).includes(process.env.DASHBOARD_API_TOKEN), false);
   globalThis.fetch = async () => ({ ok: true, json: async () => ({ ok: false, error: "Square deposit save could not be verified; reload and recheck." }) });
   const uncertain = response();

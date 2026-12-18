@@ -21,7 +21,7 @@ The code is provider-neutral OpenID Connect, so choosing Supabase later changes 
 1. **Identity database.** Create a dedicated project (not the intake project, no public Data API). Connection string with TLS goes to `IDENTITY_DATABASE_URL` in Vercel Production. Run `IDENTITY_DATABASE_URL=… node scripts/identity-admin.mjs migrate`, then `scope dwap "DWAP operating workbook"`. For defence in depth, create a restricted application role with INSERT and SELECT only on `audit_events`.
 2. **Auth0 tenant.** Regular Web Application, authorization-code flow. Callback `https://<dashboard-origin>/api/auth/callback`, no wildcard. Database connection with **sign-ups disabled**, **MFA policy "Always"** (authenticator app plus recovery code), brute-force and breached-password protection on, custom email provider for resets. Confirm the ID token includes `amr` containing `mfa` and `auth_time` after login; if your plan omits `amr`, add it with a post-login Action. Put issuer, client ID and secret in `OIDC_*`. **Disable every other connection on the application** (social, enterprise, passwordless) and set `OIDC_SUBJECT_PREFIX=auth0|` so only the database connection can claim an invitation.
 3. **Secrets.** Generate `DASHBOARD_RELAY_KEY` and `DASHBOARD_SESSION_SECRET` independently (32+ random bytes each). Put the relay key and `DASHBOARD_SCOPE_ID` in the Script Properties as well. Set `DASHBOARD_ORIGINS` to the exact production origin.
-4. **Deploy the Script first.** The Script now refuses every dashboard action that lacks a valid assertion, so deploy the generated 15-file set (`npm run check:gas`) to the isolated test Script, then the gateway. The old shared-passphrase gateway cannot talk to the new Script, and the reverse.
+4. **Deploy the Script first.** The Script now refuses every dashboard action that lacks a valid assertion, so deploy the generated 16-file set (`npm run check:gas`) to the isolated test Script, then the gateway. The old shared-passphrase gateway cannot talk to the new Script, and the reverse.
 5. **Bootstrap two admins.** `node scripts/identity-admin.mjs invite you@… admin` twice (two people so one lost device cannot lock everyone out). Create the matching Auth0 users yourself (no emails are sent by this app), enroll the factor, sign in within 7 days. Each invitation binds to the verified provider subject on first sign-in and cannot be reused.
 6. Remove `DASHBOARD_PASSPHRASE` from Vercel. The app no longer reads it.
 
@@ -52,3 +52,50 @@ Run A1–A12 ([IDENTITY.md](IDENTITY.md#acceptance-suite)) on an isolated pair, 
 ## 6. Recorded sign-offs
 
 Operator, December 18, 2026: provider decision (Auth0 hosted sign-in plus isolated private Postgres) approved; accepted limitations L1–L6 accepted; the repository is intended to be public. Still yours: provider tenant, database and secrets setup, the account-level actions in section 4, and the real-environment evidence rows. Run the real-Postgres race test in CI (service container is configured in the workflow).
+
+## 7. M6.5.10 consolidated external configuration and operator actions
+
+**December 18, 2026.** One list for everything outside the repository that observability and release operations need. Nothing below has been done. Record evidence by reference only. **Status legend:** *Local* = verified in this repository by tests or dry runs; *Deployed* = needs your environment; no row is Deployed-verified today.
+
+### 7.1 What is locally verified (and what that does not prove)
+
+| Area | Local evidence (this repository) | Not proven until you do the action below |
+| --- | --- | --- |
+| Redacted structured logging, correlation, effect-honest events | `tests/observability.test.js` (sentinel redaction through every sink, ID continuity gateway → Script, no replay on timeout, sink outage isolation) | That Vercel and Apps Script actually collect, search and expire the lines (O-1, O-5) |
+| Alert rules and latency/error summary | Threshold tests incl. sparse traffic; `npm run ops:summary` | That an alert reaches a human in time (O-3, O-4) |
+| Health probe, browser fault collector | Handler tests; collector abuse tests | Real routing, rate limits behind Vercel's network, probe scheduling (O-2) |
+| Release manifest, env validation, Script parity, changelog gate | `tests/release-ops.test.js`, `npm run release:dry-run`, CI runs the tooling on every change | A real release candidate and a real Script export (R5, R6) |
+| Release workflow with approval gate, no deploy path | YAML structure and policy tests only. **The workflow has never run on GitHub.** | That the gate really blocks (R2, R3) |
+| Rollback and recovery procedure | Written in [RUNBOOK §5](RUNBOOK.md#5-rollback-and-recovery); compatibility rules tested elsewhere | A rehearsal on an isolated pair (R7, O-6) |
+
+### 7.2 Release operations checklist (R)
+
+| # | Action | Evidence to record |
+| --- | --- | --- |
+| R1 | **Protect `main` and `codex/m6.5-hardening`** (GitHub → Settings → Branches/Rulesets): require PRs, the `Foundation / required` check on the merge candidate, resolved conversations and one review; block force pushes and deletion; no routine bypass. If you are the only reviewer, record that gap and a signed manual hold. | Screenshot or ruleset export reference, date |
+| R2 | **Blocked-merge demonstration:** open a disposable PR with a deliberately failing test; confirm it cannot merge; close it. | PR reference, date |
+| R3 | **Create the `production-release` environment** (Settings → Environments) with required reviewers and deployment-branch restriction; confirm the release workflow's `tag` job waits for approval. | Environment settings reference, date |
+| R4 | **Vercel:** confirm the dashboard project root and the booking-fixture project are separate, Git auto-promotion to Production is off (promotion by explicit action only), Preview Protection is on, production secrets are absent from Preview, and name who may promote, change variables and roll back. | Settings review reference, named roles |
+| R5 | **Run the candidate:** Actions → *Release candidate* → version `0.2.0-rc.1`, dry run ticked. Download the `release-manifest` artifact. Later, with dry run unticked, approve the `tag` job. | Run URL, manifest digest |
+| R6 | **Script release and parity:** create an isolated test Script project, copy all 16 files from `outputs/gas/` (`npm run build:gas`), set Script Properties, deploy a version, export the project, then `node scripts/release.mjs gas-plan --deployed <export dir>` must report no missing, extra or changed file. Optional: trial `clasp` on the isolated project only ([DEPLOYMENT.md](DEPLOYMENT.md#implementation-status-december-18-2026)). Obtain the Script version 13 correspondence. | Script version number, parity output |
+| R7 | **Rollback and restore rehearsal** on the isolated pair following [RUNBOOK §5](RUNBOOK.md#5-rollback-and-recovery), then a restore to a disposable copy; record time taken and data loss against the limits you approve (O-6). | Timeline, measured recovery time |
+| R8 | **Configuration per environment:** fill Vercel variables and Script Properties per the value-free matrix (`.env.example`, `scripts/lib/release.mjs`), including the new `HEALTH_PROBE_TOKEN` (and optional `TELEMETRY_KEY`). Check each environment before promotion with `node scripts/release.mjs env <preview\|production> --file <local env file>` and compare the two files with `node scripts/release.mjs compare <preview> <production>` (names only; delete the files afterwards). | Both commands' output, date |
+| R9 | **Account actions that stay in §4** (rotation by class, retire old Script deployments and previews, Google/Vercel/Square account reviews) remain open and must precede real customer data. | §4 evidence |
+| R10 | **Mixed-version and failure drills (D01–D06, M01–M05)** on the isolated pair, with the Script deployed before the gateway as a matched pair; remove fault controls; reconcile fixtures; sign off with a date. | Evidence per ACCEPTANCE.md |
+
+### 7.3 Observability operations checklist (O)
+
+| # | Action | Evidence to record |
+| --- | --- | --- |
+| O-1 | **Confirm logs are collected:** make one authenticated request in the isolated environment, copy its `X-Correlation-Id`, and find that ID in both Vercel runtime logs and the Apps Script executions log. | The two search results (no screenshots of customer data) |
+| O-2 | **Schedule the readiness probe:** pick any free scheduler (a GitHub Actions cron or an uptime checker you already use) to call `GET /api/health` (shell) and the bearer form every 5 minutes. | Probe config reference |
+| O-3 | **Choose the alert destination and test it:** a private channel or email that you read; send one synthetic alert (run `ops:summary` against a replayed log that trips a rule, or ask the scheduler to alert on a failing probe); measure delivery time. | Delivery timestamp |
+| O-4 | **Approve the trial thresholds** in [RUNBOOK §2](RUNBOOK.md#2-signals-and-alert-conditions) or replace them; name primary and backup responders, acknowledgement deadline and coverage hours. | Decision record |
+| O-5 | **Decide retention and access** ([RUNBOOK §3](RUNBOOK.md#3-access-and-retention-proposal-operator-approves)): check Vercel's current native log retention for your plan against the 7-day target and decide between accepting a shorter window and a daily export; confirm Production logs are readable only by assigned responders, with no log drain enabled. | Decision record, plan limits seen |
+| O-6 | **Approve recovery targets** (maximum recovery time and tolerated data loss) for the workbook and the identity database; enable and test backups on the identity database. | Decision record, one restore test |
+| O-7 | **Privacy review of the telemetry schema** with the privacy lead (SECURITY.md P1): the schema contains no identifiers, only keyed one-way references; confirm that is acceptable before any log leaves Vercel or Google. | Sign-off |
+| O-8 | Run the **incident drill** from [RUNBOOK §4](RUNBOOK.md#4-incident-response) once on the isolated pair (fence, inspect, resume or escalate). | Drill notes |
+
+### 7.4 Costs and approvals needed
+
+No paid monitoring service is assumed or provisioned. Possible costs you decide on: a plan with longer Vercel log retention (O-5), a managed Postgres backup tier (O-6), an optional external uptime checker. **Approval needed before production:** deployment itself, the `production-release` reviewers (R3), and every item above marked R4, R8 and O-3 to O-7.

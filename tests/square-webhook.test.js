@@ -36,7 +36,7 @@ test("webhook authenticates exact raw bytes and forwards only lookup IDs via ind
   const res = await send(JSON.stringify(event, null, 2));
   assert.equal(res.code, 200);
   assert.equal(res.headers["Cache-Control"], "no-store, private");
-  assert.deepEqual(forwarded, [{ action: "squareWebhook", token: settings.SQUARE_WEBHOOK_TOKEN, eventId: "EVENT-1", resourceType: "invoice", resourceId: "inv:INVOICE-1" }]);
+  assert.deepEqual(forwarded.map(({ correlationId, ...rest }) => { assert.match(correlationId, /^[0-9a-f-]{36}$/); return rest; }), [{ action: "squareWebhook", token: settings.SQUARE_WEBHOOK_TOKEN, eventId: "EVENT-1", resourceType: "invoice", resourceId: "inv:INVOICE-1" }]);
   assert.equal(JSON.stringify(res.body).includes(settings.SQUARE_WEBHOOK_TOKEN), false);
 });
 

@@ -1,8 +1,9 @@
 // @ts-check
 import { noStore } from "../../server/auth.js";
 import { newToken, safeEqual, sha256Hex } from "../../server/identity/crypto.js";
-import { clearTxCookie, cookie, limited, networkAddress, randomUUID, setSessionCookie, TX_COOKIE } from "../../server/identity/guard.js";
+import { clearTxCookie, cookie, limited, networkAddress, setSessionCookie, TX_COOKIE } from "../../server/identity/guard.js";
 import { getRuntime } from "../../server/identity/runtime.js";
+import { startTrace } from "../../server/telemetry.js";
 
 /** @param {import("../../server/http.js").Response} res @param {string} location */
 function redirectTo(res, location) {
@@ -14,15 +15,17 @@ function redirectTo(res, location) {
  * @param {import("../../server/http.js").Request & { url?: string }} req @param {import("../../server/http.js").Response} res */
 export default async function handler(req, res) {
   noStore(res);
-  const correlation = randomUUID();
+  const trace = startTrace(res, "authcb", "session.callback");
+  const correlation = trace.id;
   /** @type {import("../../server/identity/runtime.js").Runtime} */
   let rt;
-  try { rt = getRuntime(); } catch { return redirectTo(res, "/?auth=unavailable"); }
+  try { rt = getRuntime(); } catch { trace.event("config", "failed", "SERVICE_CONFIGURATION", { provider: "postgres" }); return redirectTo(res, "/?auth=unavailable"); }
   if (req.method !== "GET") { res.setHeader("Allow", "GET"); return res.status(405).json({ ok: false }); }
 
   /** @param {string} code @param {string} [actorId] */
   const fail = async (code, actorId = "anonymous") => {
     try { await rt.store.audit({ at: new Date(rt.now()), correlationId: correlation, actorId, action: "session.login", result: "denied", code }); } catch { /* audit outage must not widen access */ }
+    trace.event("callback", "denied", /** @type {any} */ (code), { provider: "oidc" });
     clearTxCookie(res, rt.config);
     return redirectTo(res, "/?auth=failed");
   };
@@ -48,6 +51,7 @@ export default async function handler(req, res) {
       if (!await rt.store.rotateSession(tx.session_hash ?? "", sha256Hex(token), new Date(identity.mfaAt * 1000), now, rt.config.idleSeconds)) return await fail("STEPUP_ROTATION", principal.operatorId);
       await rt.store.audit({ at: now, correlationId: correlation, actorId: principal.operatorId, action: "session.stepup", scopeId: principal.scopeId, result: "ok" });
       setSessionCookie(res, rt.config, token, [`${TX_COOKIE}=; HttpOnly; SameSite=Lax; Path=/api/auth; Max-Age=0${rt.config.secure ? "; Secure" : ""}`]);
+      trace.event("stepup", "ok", "OK", { provider: "oidc" });
       return redirectTo(res, "/?auth=stepup");
     }
 
@@ -64,8 +68,10 @@ export default async function handler(req, res) {
     await rt.store.createSession({ hash: sha256Hex(token), operatorId: operator.id, authVersion: operator.auth_version, mfaAt: new Date(identity.mfaAt * 1000), now, idleSeconds: rt.config.idleSeconds, absoluteSeconds: rt.config.absoluteSeconds });
     await rt.store.audit({ at: now, correlationId: correlation, actorId: operator.id, action: "session.login", scopeId: operator.scope_id, result: "ok" });
     setSessionCookie(res, rt.config, token, [`${TX_COOKIE}=; HttpOnly; SameSite=Lax; Path=/api/auth; Max-Age=0${rt.config.secure ? "; Secure" : ""}`]);
+    trace.event("login", "ok", "OK", { provider: "oidc" });
     return redirectTo(res, "/");
   } catch {
+    trace.event("callback", "failed", "AUTH_UNAVAILABLE", { provider: "postgres" });
     return redirectTo(res, "/?auth=unavailable");
   }
 }

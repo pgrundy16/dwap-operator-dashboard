@@ -21,7 +21,7 @@ The original scope maps to the [canonical packages](PROGRESS.md) below. All desi
 | 4.3 Multi-operator authorization | .7 [Identity](IDENTITY.md) |
 | 5.1–5.6 Security and privacy | .8 [Security](SECURITY.md) and closed [M6 findings](M6-SECURITY.md) |
 | 4.1 Errors and recovery | .9 [Reliability](RELIABILITY.md) |
-| 4.5 Monitoring and 4.6 release operations | .10 [Observability](OBSERVABILITY.md) and [Deployment](DEPLOYMENT.md) |
+| 4.5 Monitoring and 4.6 release operations | .10 [Observability](OBSERVABILITY.md), [Deployment](DEPLOYMENT.md), [Runbook](RUNBOOK.md) and [operator checklist](OPERATOR-ACTIONS.md#7-m6510-consolidated-external-configuration-and-operator-actions) |
 | 6.2–6.4 Integration, browser and resilience verification | .11 [Acceptance](ACCEPTANCE.md) |
 
 ## Branch and implementation rules

@@ -26,7 +26,8 @@ test("every dispatch carries an assertion bound to the actor, scope, action and 
       const res = await call("POST", { action: "updateBooking", requestId: "REQ-1", operatorNotes: "x" });
       assert.equal(res.code, 200);
     });
-    const { assertion, token, ...command } = sent[0];
+    const { assertion, token, correlationId, ...command } = sent[0];
+    assert.match(correlationId, /^[0-9a-f-]{36}$/, "correlation travels beside, not inside, the signed command");
     assert.equal(token, process.env.DASHBOARD_API_TOKEN);
     const [body, signature] = assertion.split(".");
     assert.equal(signature, createHmac("sha256", RELAY_KEY).update(body).digest("base64url"));
