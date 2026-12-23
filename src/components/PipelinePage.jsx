@@ -20,7 +20,7 @@ const PipeCard = memo(function PipeCard({ job, isActive, onSelect }) {
   const waiting = waitingDays(job);
   const hasQuote = job.quoteTotal !== null && job.quoteTotal !== undefined;
   return (
-    <button type="button" data-id={job.requestId} className={`pipe-card pipe-card--${job.status.toLowerCase()}${isActive ? " pipe-card--active" : ""}`} aria-current={isActive || undefined} onClick={() => onSelect(job.requestId)}>
+    <button type="button" data-id={job.requestId} className={`pipe-card pipe-card--${job.status.toLowerCase()}${isActive ? " pipe-card--active ink" : ""}`} aria-current={isActive || undefined} onClick={() => onSelect(job.requestId)}>
       <span className="pipe-card__top"><span className="pipe-card__name">{job.customerName}</span>{CLOSED.includes(job.status) ? <StatusPill status={job.status} /> : null}</span>
       <span className="pipe-card__service">{job.serviceType}</span>
       <span className="pipe-card__when">{formatJobTime(job.preferredDate, job.preferredTime)}</span>
@@ -90,7 +90,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
   return (
     <section ref={sectionRef} className={`page pipe${open && detail ? " pipe--open" : ""}`} aria-label="Pipeline">
       <h2 className="visually-hidden">Pipeline</h2>
-      <div className="pipe__bar">
+      <div className="pipe__bar board ink">
       <p className="page-caption">{total} {total === 1 ? "booking" : "bookings"} by stage.</p>
       <div className="pipe__tools">
         <label className="search"><Icon name="search" size={16} /><span className="visually-hidden">Search the pipeline</span>

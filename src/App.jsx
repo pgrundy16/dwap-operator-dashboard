@@ -275,9 +275,6 @@ export default function App() {
 
   const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }), []);
   const setView = useCallback((next) => {
-    // Overdrive: moving between workspaces slides in the direction of the dock order (a view transition, off under reduced motion).
-    const order = ["week", "dispatch", "operations", "pipeline", "finances"];
-    document.documentElement.dataset.nav = order.indexOf(next) >= order.indexOf(viewRef.current) ? "forward" : "back";
     withTransition(() => {
       if (viewRef.current === next && next === "operations") goHome();
       else window.scrollTo({ top: 0 });
@@ -425,10 +422,10 @@ export default function App() {
       />
       <span id="page-start" tabIndex={-1} />
       {!complete || view === "pipeline" || view === "finances" ? null : <NextUp jobs={jobs} onOpen={openInOperations} skipToday={view === "operations"} />}
-      <div className={`scan${isLoading || isSaving ? " scan--on" : ""}`} aria-hidden="true" />
+      <div className={`scan ink${isLoading || isSaving ? " scan--on" : ""}`} aria-hidden="true" />
 
       <CommandPalette open={paletteOpen} jobs={available ? jobs : []} commands={paletteCommands} onClose={() => setPaletteOpen(false)} onSelectJob={selectJob} onTab={(tab) => { setActiveTab(tab); if (selectedJob) selectJob(selectedJob.requestId); }} />
-      <div className="dashboard-notices">
+      <div className="dashboard-notices ink">
         {malformedCount ? <p role="alert">Partial list. Changes are disabled. Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
         {identityIssueCount ? <p role="alert">Skipped {identityIssueCount} Sheet row{identityIssueCount === 1 ? "" : "s"} with missing, conflicting or invalid data. Review the original workbook rows, then refresh to enable changes.</p> : null}
         {actionError ? <p role="alert">Could not save job: {actionError}</p> : null}
@@ -436,7 +433,7 @@ export default function App() {
           : feedback.state === "success" && saveState === "idle" ? <p className="notice--verified" role="status">Saved and verified for {feedback.name}.</p> : null}
       </div>
 
-      {complete && <section className="overview" aria-label="Today" data-mobile={mobileView} hidden={view !== "operations"}>
+      {complete && <section className="overview ink" aria-label="Today" data-mobile={mobileView} hidden={view !== "operations"}>
         <div className="stats-grid">
           <StatCard label="Jobs today" value={<AnimatedNumber value={todayStats.jobsToday} />} helper="Confirmed or done today" pressed={quickFilter === "today"} onToggle={() => toggleQuick("today")} />
           <StatCard label="New requests" value={<AnimatedNumber value={stats.pending} />} helper="Needs quote and deposit" accent={stats.pending ? "gold" : ""} pressed={quickFilter === "new"} onToggle={() => toggleQuick("new")} />
@@ -444,14 +441,6 @@ export default function App() {
           <StatCard label="To collect today" value={<AnimatedNumber value={todayStats.collectToday} format={formatCurrency} />} helper="Balance on today's jobs" pressed={quickFilter === "today"} onToggle={() => toggleQuick("today")} />
         </div>
         <TodayStrip jobs={todayJobs} selectedRequestId={selectedJob?.requestId} onSelect={selectFromStrip} conflicts={conflicts} />
-        <details className="workflow">
-          <summary>How this works</summary>
-          <ul>
-            <li>Record the quote and deposit you prepared outside the dashboard, then confirm once you have checked acceptance, payment and schedule.</li>
-            <li>Confirming records the status and creates a Jobs calendar event. Completing marks the job done.</li>
-            <li>Customer messages are approved here and sent by you from email or Quo; record the result afterwards.</li>
-          </ul>
-        </details>
       </section>}
 
       <PageBoundary resetKey={view}>
@@ -502,6 +491,14 @@ export default function App() {
               ? <p className="queue-clear" role="status"><Icon name="check" size={14} /> Nothing is waiting on a quote or a deposit.</p> : null}
             {!isLoading && !dataError ? <QueueList jobs={visibleJobs} selectedRequestId={selectedJob?.requestId} onSelect={selectJob} conflicts={conflicts} /> : null}
           </div>
+          {complete ? <details className="workflow">
+          <summary>How this works</summary>
+          <ul>
+            <li>Record the quote and deposit you prepared outside the dashboard, then confirm once you have checked acceptance, payment and schedule.</li>
+            <li>Confirming records the status and creates a Jobs calendar event. Completing marks the job done.</li>
+            <li>Customer messages are approved here and sent by you from email or Quo; record the result afterwards.</li>
+          </ul>
+        </details> : null}
         </aside>
 
         {available ? detailEl : null}

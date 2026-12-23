@@ -71,6 +71,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
   return (
     <section className="page week" aria-label="Week">
       <h2 className="visually-hidden">Week</h2>
+      <div className="board ink">
       <div className="page-head">
         <div className="week__nav">
           <button type="button" className="icon-button" aria-label="Previous week" onClick={() => setAnchor(addDays(anchor, -7))}><Icon name="chevronLeft" /></button>
@@ -84,8 +85,9 @@ function WeekPageContent({ jobs, onOpenJob }) {
         <p><strong>{weekJobs.length}</strong> {weekJobs.length === 1 ? "job" : "jobs"} this week</p>
         <p><strong>{weekJobs.filter(isCommitted).length}</strong> committed</p>
         <p><strong>{formatCurrency(weekValue)}</strong> booked value</p>
-        <Legend />
       </div>
+      </div>
+      <Legend />
 
       <div className="week__grid" style={{ "--hours": axis.span / 60, "--px": `${px}px` }}>
         <div className="week__axis" aria-hidden="true">
@@ -102,7 +104,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
               <button type="button" className="week__head" id={`week-header-${d}`} onClick={(event) => openDay(d, event.currentTarget.id)} data-day={d}>
                 <span className="week__dow">{fmtDay(d, { weekday: "short" })}</span>{" "}
                 <span className="week__date">{fmtDay(d, { day: "numeric" })}</span>{" "}
-                <span className="week__meta">{list.length ? `${list.length} ${list.length === 1 ? "job" : "jobs"} · ${formatCurrency(stats.value + stats.pending)}` : "Open day"}</span>
+                <span className="week__meta">{list.length ? `${list.length} ${list.length === 1 ? "job" : "jobs"} · ${stats.value + stats.pending > 0 ? formatCurrency(stats.value + stats.pending) : "not quoted"}` : "Open day"}</span>
               </button>
               <div className="week__body" style={{ height: `${(axis.span / 60) * px}px` }}>
                 {hoursTicks(axis).map((m) => <i key={m} className="week__line" style={{ top: `${((m - axis.start) / 60) * px}px` }} />)}
@@ -114,10 +116,10 @@ function WeekPageContent({ jobs, onOpenJob }) {
                   const payment = paymentStatus(job);
                   const height = Math.max(((end - start) / 60) * px - 3, 34);
                   return (
-                    <button type="button" key={job.requestId} id={`week-block-${job.requestId}`} onClick={(event) => openDay(d, event.currentTarget.id)}
+                    <button type="button" key={job.requestId} id={`week-block-${job.requestId}`} title={`${job.customerName}, ${clockShort(start)} to ${clockShort(end)}`} onClick={(event) => openDay(d, event.currentTarget.id)}
                       className={`wblock wblock--${job.status.toLowerCase()}${isCommitted(job) ? " is-committed" : " is-open"}${height < 84 ? " is-compact" : ""}${lanes > 1 ? " is-narrow" : ""}`}
                       style={{ top: `${((start - axis.start) / 60) * px}px`, height: `${height}px`, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)`, right: "auto" }}>
-                      <span className="wblock__time">{clockShort(start)} – {clockShort(end)}</span>
+                      <span className="wblock__time">{clockShort(start)}{lanes > 1 ? null : <> – {clockShort(end)}</>}</span>
                       <span className="wblock__name">{job.customerName}</span>
                       <span className="wblock__service">{job.serviceType}</span>
                       <Commit job={job} />
@@ -176,6 +178,7 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
   }, [onBack]);
   return (
     <section className="page day" aria-label={`Schedule for ${long}`}>
+      <div className="board ink">
       <div className="page-head">
         <div>
           <button type="button" className="back-link" onClick={onBack}><Icon name="arrowLeft" size={16} /> Week</button>
@@ -192,6 +195,7 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
         <div className="tile"><span>Booked value</span><strong>{formatCurrency(stats.value)}</strong><em>{formatCurrency(stats.pending)} tentative</em></div>
         <div className="tile"><span>Driving (demo)</span><strong>{minutesLabel(stats.drive)}</strong><em>including depot legs</em></div>
         <div className="tile"><span>Downtime (demo)</span><strong>{minutesLabel(stats.idle)}</strong><em>between jobs</em></div>
+      </div>
       </div>
       <Legend />
       {list.length > 0 && <p className="timeline-hint">Scroll sideways to see later hours.</p>}

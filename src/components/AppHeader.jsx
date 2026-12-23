@@ -26,7 +26,7 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
   }, [isMenuOpen]);
 
   return (
-    <header className="app-header">
+    <header className="app-header ink">
       <div className="app-header__brand">
         <BrandMark className="app-header__mark" />
         <div>
@@ -38,6 +38,13 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
       {dock}
 
       <div className="app-header__side">
+        <div className="figures">
+          {monthRevenue != null ? <p className="month" title="Quoted totals of jobs completed this month. This is not a record of collected payment.">
+            <span className="figure"><span>{monthName} revenue</span> <strong><AnimatedNumber value={monthRevenue} format={formatCurrency} /></strong></span>
+            <span className="figure"><span>Completed</span> <strong><AnimatedNumber value={monthCompleted} /></strong></span>
+          </p> : null}
+          {onOpenFinances && owed > 0 ? <button type="button" className="figure owed-chip" onClick={onOpenFinances} data-tip="Open Finances"><span>Owed</span> <strong>{formatCurrency(owed)}</strong></button> : null}
+        </div>
         <div className="app-header__tools">
           <p className={`sync${hasError ? " sync--error" : isBusy ? " sync--busy" : ""}`} role="status">
             <Icon name={hasError ? "warning" : "connected"} />
@@ -45,7 +52,6 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
             <span className="sync__text">{status}</span>
           </p>
           {demo}
-          {onOpenFinances && owed > 0 ? <button type="button" className="owed-chip" onClick={onOpenFinances} data-tip="Open Finances"><span>Owed</span> <strong>{formatCurrency(owed)}</strong></button> : null}
           {onOpenPalette ? <button type="button" className="icon-button" onClick={onOpenPalette} aria-label="Jump to a booking or action" aria-haspopup="dialog" data-tip="Jump (Ctrl or Cmd + K)"><Icon name="search" /></button> : null}
           <button type="button" className="icon-button" onClick={onRefresh} disabled={isRefreshDisabled} aria-label="Refresh jobs" data-tip="Refresh jobs" data-key={shortcutsOn ? "R" : undefined}>
             <Icon name="refresh" />
@@ -61,10 +67,6 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
             </div>
           </div>
         </div>
-        {monthRevenue != null && <p className="month" title="Quoted totals of jobs completed this month. This is not a record of collected payment.">
-          <span>{monthName} revenue</span> <strong><AnimatedNumber value={monthRevenue} format={formatCurrency} /></strong>
-          <span>Completed</span> <strong><AnimatedNumber value={monthCompleted} /></strong>
-        </p>}
       </div>
     </header>
   );

@@ -73,14 +73,15 @@ function DispatchPageContent({ jobs, onOpenJob }) {
     event.currentTarget.parentElement.querySelectorAll(".daypick__day")[next]?.focus();
   }
   const orderedJobs = shown ? shown.rows : [];
-  const stopsFlat = orderedJobs.flatMap(({ job }) => dayStops([job]));
-  const stops = stopsFlat.map((s, i) => ({ ...s, n: i + 1, tag: i === 0 || s.kind === "pickup" ? undefined : undefined }));
+  // Pins carry the job's number from the list beside the map: a circle where it is picked up, a square where it goes.
+  const stops = orderedJobs.flatMap(({ job }, i) => dayStops([job]).map((s) => ({ ...s, n: i + 1 })));
   const pathPts = [DEPOT, ...stops, DEPOT];
   const moved = best ? best.rows.filter((r) => r.moved).length : 0;
   const span = shown ? shown.home - shown.leave : 0;
   return (
     <section className="page dispatch" aria-label="Dispatch">
       <h2 className="visually-hidden">Dispatch</h2>
+      <div className="board ink">
       <div className="daypick" role="group" aria-label="Choose a day">
         {strip.map((d, index) => {
           const count = (byDate.get(d) || []).length;
@@ -97,14 +98,18 @@ function DispatchPageContent({ jobs, onOpenJob }) {
         <label className="daypick__jump">Any date<input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
       </div>
 
-      {!shown ? <PageNote kind="empty">No bookings on {fmtDay(date, { weekday: "long", month: "long", day: "numeric" })}. Pick a day with jobs to see its route.</PageNote> : (
-        <>
+      {shown ? (
           <div className="tiles">
             <div className="tile"><span>Jobs</span><strong>{list.length}</strong><em>{list.filter(isCommitted).length} committed</em></div>
             <div className="tile"><span>Estimated driving</span><strong>{minutesLabel(shown.drive)}</strong><em>{shown.km} km with depot legs</em></div>
             <div className="tile"><span>Downtime</span><strong>{minutesLabel(shown.idle)}</strong><em>{mode === "booked" ? "gaps between jobs" : "none after reordering"}</em></div>
             <div className="tile"><span>Day length</span><strong>{minutesLabel(span)}</strong><em>{clockShort(shown.leave)} to {clockShort(shown.home)}</em></div>
           </div>
+      ) : null}
+      </div>
+
+      {!shown ? <PageNote kind="empty">No bookings on {fmtDay(date, { weekday: "long", month: "long", day: "numeric" })}. Pick a day with jobs to see its route.</PageNote> : (
+        <>
           <div className="segmented" role="group" aria-label="Route order">
             <button type="button" aria-pressed={mode === "booked"} onClick={() => setMode("booked")}>Booked times</button>
             <button type="button" aria-pressed={mode === "best"} onClick={() => setMode("best")}>Suggested order (demo)</button>

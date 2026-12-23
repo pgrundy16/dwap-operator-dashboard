@@ -20,7 +20,7 @@ const PATHS = {
   edit: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
   clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
   minus: <path d="M6 12h12" />,
-  alert: <><path d="M12 5v9M12 18.5v.1" /></>,
+  alert: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5M12 16.3v.1" /></>,
   arrowLeft: <path d="M19 12H5M11 6l-6 6 6 6" />,
   search: <><circle cx="10.5" cy="10.5" r="6" /><path d="m15 15 5 5" /></>,
 };

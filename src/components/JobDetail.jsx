@@ -186,7 +186,7 @@ export function JobDetail({
     event.currentTarget.querySelector(`#tab-${next}`)?.focus();
   }
 
-  const panel = (key) => ({ role: "tabpanel", id: `panel-${key}`, "aria-labelledby": `tab-${key}`, hidden: currentTab !== key, className: "tab-panel" });
+  const panel = (key) => ({ role: "tabpanel", id: `panel-${key}`, "aria-labelledby": `tab-${key}`, hidden: currentTab !== key, className: `tab-panel tab-panel--${key}` });
 
   return (
     <section className="detail-panel" data-save={saveState} aria-label="Selected booking">
@@ -199,18 +199,18 @@ export function JobDetail({
             <StatusPill status={job.status} />
           </div>
         </div>
-        <JourneyLine job={job} />
         <div className="detail-panel__next">
-          {nextAction ? actionButton(nextAction, "button--primary") : <p>{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
-          {nextAction ? <p className="detail-panel__next-hint">{NEXT_STEP_HINT[nextAction]}</p> : null}
+          {nextAction ? actionButton(nextAction, "button--primary") : <p className="detail-panel__settled">{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
           {onToggleFocus ? (
             <button type="button" className="button button--ghost button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-key={shortcutsOn ? "F" : undefined}>
               <Icon name={isFocused ? "unfocus" : "focus"} size={16} />
               {isFocused ? "Exit focus mode" : "Focus mode"}
             </button>
           ) : null}
+          {nextAction ? <p className="detail-panel__next-hint">{NEXT_STEP_HINT[nextAction]}</p> : null}
         </div>
       </div>
+      <JourneyLine job={job} />
 
       {pendingTerminal ? (
         <div className="detail-panel__alert">
@@ -229,6 +229,13 @@ export function JobDetail({
           <span>Service</span>
           <strong className="detail-panel__service">{job.serviceType}</strong>
         </div>
+        <div className="job-fact job-fact--route">
+          <span>Route</span>
+          <p className="detail-panel__route">
+            {job.pickupAddress}
+            {job.dropoffAddress ? ` → ${job.dropoffAddress}` : ""}
+          </p>
+        </div>
         <div className="job-fact">
           <span>Payment</span>
           <strong className={`payment payment--${payment.tone}`}>{payment.label}</strong>
@@ -238,10 +245,6 @@ export function JobDetail({
           </dl>
         </div>
       </div>
-      <p className="detail-panel__route">
-        {job.pickupAddress}
-        {job.dropoffAddress ? ` → ${job.dropoffAddress}` : ""}
-      </p>
 
       <div className="tabs" role="tablist" aria-label="Booking sections" onKeyDown={handleTabKeys}>
         {JOB_TABS.map(([key, name], index) => (

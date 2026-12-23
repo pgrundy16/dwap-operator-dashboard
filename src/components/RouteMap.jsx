@@ -63,7 +63,7 @@ export function RouteMap({ stops = [], path, label, aspect = 1.9, showLabels = t
         </> : null}
         <g className="map__depot" transform={`translate(${500} ${330})`}>
           <circle r={Math.max(9 * scale, 8 * u)} /><circle r={Math.max(3 * scale, 3 * u)} />
-          {showLabels ? <text x={Math.max(14 * scale, 14 * u)} y={4.5 * u} style={{ fontSize: 12.5 * u }}>DEPOT</text> : null}
+          {showLabels ? <text textAnchor="middle" y={Math.max(9 * scale, 8 * u) + 16 * u} style={{ fontSize: 12.5 * u }}>Depot</text> : null}
         </g>
         {stops.map((s, i) => (
           <g key={s.id || i} className={`map__pin map__pin--${s.kind}`} transform={`translate(${s.x} ${s.y})`}>

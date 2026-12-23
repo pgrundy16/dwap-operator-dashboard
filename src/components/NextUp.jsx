@@ -18,7 +18,7 @@ export function NextUp({ jobs, onOpen, skipToday = false }) {
   const when = next.preferredDate === today ? clockShort(start) : `${fmtDay(next.preferredDate, { weekday: "short" })} ${clockShort(start)}`;
   const inMin = next.preferredDate === today ? start - nowMin : null;
   return (
-    <p className="nextup" role="status">
+    <p className="nextup ink" role="status">
       <span className="nextup__tag">Next</span>
       <button type="button" className="nextup__job" onClick={() => onOpen(next.requestId)}>
         <strong>{when}</strong> {next.customerName}<span className="nextup__service"> · {next.serviceType}</span>

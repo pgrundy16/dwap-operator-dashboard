@@ -7,7 +7,7 @@ import { activity, byService, capacity, margin, receivables, summarise, weeklyRe
 import { addDays, dayTimeline, fmtDay, jobsByDate, torontoToday } from "../lib/schedule";
 
 const money = formatCurrency;
-const compact = (v) => (v >= 1000 ? `$${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `$${Math.round(v)}`);
+const compact = (v) => (v >= 1000 ? `$${(v / 1000).toFixed(v >= 10000 || v % 1000 === 0 ? 0 : 1)}k` : `$${Math.round(v)}`);
 
 function Kpi({ label, value, format = money, note, tone }) {
   return (
@@ -19,9 +19,9 @@ function Kpi({ label, value, format = money, note, tone }) {
   );
 }
 
-function Card({ title, sub, children, wide, tall, flag }) {
+function Card({ title, sub, children, flag }) {
   return (
-    <section className={`fcard${wide ? " fcard--wide" : ""}${tall ? " fcard--tall" : ""}`}>
+    <section className="fcard">
       <div className="fcard__head"><h3>{title}</h3>{flag ? <span className="demo-flag">{flag}</span> : sub ? <p>{sub}</p> : null}</div>
       {children}
     </section>
@@ -39,7 +39,10 @@ function WeeklyChart({ data }) {
   }, []);
   const W = cw; const H = 250; const B = 28; const T = 12;
   const max = Math.max(...data.map((d) => d.collected + d.outstanding + d.tentative), 1000);
-  const top = Math.ceil(max / 1000) * 1000;
+  // Round steps, so the scale reads $1k, $2k, $3k rather than quarters of the tallest bar.
+  const step = [250, 500, 1000, 2000, 2500, 5000, 10000, 25000, 50000].find((size) => max / size <= 5) || Math.ceil(max / 250000) * 50000;
+  const top = Math.ceil(max / step) * step;
+  const ticks = Array.from({ length: top / step + 1 }, (_, i) => i * step);
   const [gutter, setGutter] = useState(56);
   useEffect(() => {
     const labels = ref.current?.querySelectorAll(".chart__scale");
@@ -57,7 +60,7 @@ function WeeklyChart({ data }) {
   return (
     <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Revenue by week: collected, still owed, and tentative">
       <defs><pattern id="hatchS" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" className="chart__hatch" /></pattern></defs>
-      {[0, 0.25, 0.5, 0.75, 1].map((f) => <g key={f}><line className="chart__grid" x1={L} x2={W} y1={y(top * f)} y2={y(top * f)} /><text className="chart__tick chart__scale" x={L - 8} y={y(top * f) + 4} textAnchor="end">{compact(top * f)}</text></g>)}
+      {ticks.map((v) => <g key={v}><line className="chart__grid" x1={L} x2={W} y1={y(v)} y2={y(v)} /><text className="chart__tick chart__scale" x={L - 8} y={y(v) + 4} textAnchor="end">{compact(v)}</text></g>)}
       {data.map((d, i) => {
         const x = L + i * bw + bw * 0.18; const w = bw * 0.64;
         const hC = (d.collected / top) * (H - T - B); const hO = (d.outstanding / top) * (H - T - B); const hT = (d.tentative / top) * (H - T - B);
@@ -122,12 +125,15 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
   return (
     <section className="page fin" aria-label="Finances">
       <h2 className="visually-hidden">Finances</h2>
+      <div className="board ink">
       <p className="page-caption">As of {todayLabel}, in CAD.</p>
       <div className="kpis">
         <Kpi label="Booked value" value={s.bookedValue} note="Confirmed and done" tone="green" />
         <Kpi label="Collected" value={s.collected} note="Confirmed and done only. Cancellations excluded." tone="green" />
         <Kpi label="Owed" value={s.outstanding} note="Unpaid, on booked work" tone={s.outstanding ? "gold" : undefined} />
       </div>
+      {/* The three figures as one picture: what is booked splits into what is in and what is still owed. */}
+      {s.bookedValue > 0 ? <div className="split" aria-hidden="true"><i className="split__in" style={{ flexGrow: Math.max(s.collected, 0) }} /><i className="split__owed" style={{ flexGrow: Math.max(s.outstanding, 0) }} /></div> : null}
       <details className="finance-extra">
         <summary>Quotes and pipeline</summary>
         <div className="kpis">
@@ -136,9 +142,11 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
         <Kpi label="Average job" value={s.avgJob} note="Across quoted jobs" />
         </div>
       </details>
+      </div>
 
       <div className="fgrid">
-        <Card title="Revenue by week" wide flag={isDemo ? "Hatched bars are samples" : undefined}>
+        <div className="fgrid__main">
+        <Card title="Revenue by week" flag={isDemo ? "Hatched bars are samples" : undefined}>
           <WeeklyChart data={weekly} />
           <details className="finance-extra">
             <summary>Weekly amounts in CAD</summary>
@@ -162,35 +170,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
             {isDemo ? <li><i className="legend__swatch legend__swatch--sample" />Sample history</li> : null}
           </ul>
         </Card>
-
-        <Card title="Where the money is" sub="Quoted value by stage">
-          <ul className="stagebars">
-            {[["NEW", "New request"], ["DEPOSIT_SENT", "Quote recorded"], ["CONFIRMED", "Confirmed"], ["DONE", "Done"]].map(([k, name]) => (
-              <li key={k} className={`stagebars__row stagebars__row--${k.toLowerCase()}`}><span>{name}</span><strong>{s.stages[k].value || !s.stages[k].count ? money(s.stages[k].value) : "Not quoted"}</strong><em>{s.stages[k].count} {s.stages[k].count === 1 ? "job" : "jobs"}</em></li>
-            ))}
-          </ul>
-          <p className="fcard__foot">{s.lost} lost, {s.cancelled} cancelled, not counted</p>
-        </Card>
-
-        <Card title="Request to completed" sub="How requests progress to completion">
-          <ol className="funnel">
-            {s.funnel.map(([name, count], i) => (
-              <li key={name}><span>{name}</span><i style={{ width: `${(count / funnelMax) * 100}%` }} /><strong>{count}</strong>{i ? <em>{s.funnel[i - 1][1] ? Math.round((count / s.funnel[i - 1][1]) * 100) : 0}%</em> : null}</li>
-            ))}
-          </ol>
-        </Card>
-
-        <Card title="Cash still to come" sub="Balances on booked jobs, by week">
-          <HBars rows={forward.map((w) => ({ name: `Week of ${w.label}`, value: w.outstanding, tone: "blue" }))} />
-          <p className="fcard__foot">Collect on the day or invoice through Square.</p>
-        </Card>
-
-        {isDemo && <Card title="Crew load, next 14 days" flag="Demo capacity">
-          <Capacity rows={cap} today={today} />
-          <p className="fcard__foot">Crew-hours booked against three sample crews of eight hours. Darker means committed.</p>
-        </Card>}
-
-        <Card title="What customers still owe" sub="Booked work, by age" wide>
+        <Card title="What customers still owe" sub="Booked work, by age">
           <div className="aging">
             {ar.buckets.map((b) => <div key={b.label} className={`aging__bucket${b.value ? "" : " is-zero"}`}><span>{b.label}</span><strong>{money(b.value)}</strong><em>{b.count} {b.count === 1 ? "job" : "jobs"}</em></div>)}
           </div>
@@ -202,12 +182,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
             </ul>
           ) : <PageNote kind="empty">Nothing owed on booked work.</PageNote>}
         </Card>
-
-        <Card title="Revenue by service" sub="Quoted value">
-          <HBars rows={svc} />
-        </Card>
-
-        <Card title="Payment activity" sub="By customer. Payment dates are unavailable." wide tall>
+        <Card title="Payment activity" sub="By customer. Payment dates are unavailable.">
           {feed.length ? (
             <ul className="activity">
               {feed.map((a) => (
@@ -220,23 +195,49 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
             </ul>
           ) : <PageNote kind="empty">No payments recorded yet.</PageNote>}
         </Card>
-
-        {isDemo && <>
+        </div>
+        <div className="fgrid__side">
+        <Card title="Where the money is" sub="Quoted value by stage">
+          <ul className="stagebars">
+            {[["NEW", "New request"], ["DEPOSIT_SENT", "Quote recorded"], ["CONFIRMED", "Confirmed"], ["DONE", "Done"]].map(([k, name]) => (
+              <li key={k} className={`stagebars__row stagebars__row--${k.toLowerCase()}`}><span>{name}</span><strong>{s.stages[k].value || !s.stages[k].count ? money(s.stages[k].value) : "Not quoted"}</strong><em>{s.stages[k].count} {s.stages[k].count === 1 ? "job" : "jobs"}</em></li>
+            ))}
+          </ul>
+          <p className="fcard__foot">{s.lost} lost, {s.cancelled} cancelled, not counted</p>
+        </Card>
+        <Card title="Request to completed" sub="How requests progress to completion">
+          <ol className="funnel">
+            {s.funnel.map(([name, count], i) => (
+              <li key={name}><span>{name}</span><i style={{ width: `${(count / funnelMax) * 100}%` }} /><strong>{count}</strong>{i ? <em>{s.funnel[i - 1][1] ? Math.round((count / s.funnel[i - 1][1]) * 100) : 0}%</em> : null}</li>
+            ))}
+          </ol>
+        </Card>
+        <Card title="Cash still to come" sub="Balances on booked jobs, by week">
+          <HBars rows={forward.map((w) => ({ name: `Week of ${w.label}`, value: w.outstanding, tone: "blue" }))} />
+          <p className="fcard__foot">Collect on the day or invoice through Square.</p>
+        </Card>
+        <Card title="Revenue by service" sub="Quoted value">
+          <HBars rows={svc} />
+        </Card>
+        </div>
+        {isDemo ? <div className="fgrid__samples">
+        <Card title="Crew load, next 14 days" flag="Demo capacity">
+          <Capacity rows={cap} today={today} />
+          <p className="fcard__foot">Crew-hours booked against three sample crews of eight hours. Darker means committed.</p>
+        </Card>
         <Card title="Square payout" flag="Sample">
-          <p className="bigfig">{money(s.collected * 0.971)}</p>
+          <p className="bigfig">{money(Math.round(s.collected * 0.971))}</p>
           <p className="fcard__foot">Illustration only. Assumes a 2.9% fee on all collections. No payout is scheduled here.</p>
         </Card>
-
         <Card title="HST to set aside" flag={`Sample · ${Math.round(HST * 100)}%`}>
-          <p className="bigfig">{money(s.hst)}</p>
+          <p className="bigfig">{money(Math.round(s.hst))}</p>
           <p className="fcard__foot">Estimate only. Confirm your filing rules and whether quotes include tax.</p>
         </Card>
-
         <Card title="Estimated margin" flag="Demo rates">
           <p className="bigfig">{Math.round(mg.pct * 100)}%</p>
-          <dl className="fcard__dl"><div><dt>Booked</dt><dd>{money(mg.revenue)}</dd></div><div><dt>Crew labour</dt><dd>-{money(mg.labour)}</dd></div><div><dt>Fuel</dt><dd>-{money(mg.fuel)}</dd></div><div className="is-total"><dt>Left over</dt><dd>{money(mg.profit)}</dd></div></dl>
+          <dl className="fcard__dl"><div><dt>Booked</dt><dd>{money(mg.revenue)}</dd></div><div><dt>Crew labour</dt><dd>−{money(Math.round(mg.labour))}</dd></div><div><dt>Fuel</dt><dd>−{money(Math.round(mg.fuel))}</dd></div><div className="is-total"><dt>Left over</dt><dd>{money(Math.round(mg.revenue) - Math.round(mg.labour) - Math.round(mg.fuel))}</dd></div></dl>
         </Card>
-        </>}
+        </div> : null}
       </div>
     </section>
   );

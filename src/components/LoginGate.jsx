@@ -3,6 +3,18 @@ import { BrandMark } from "./BrandMark";
 import { BRAND } from "../lib/brand";
 import "./LoginGate.css";
 
+// The day board that opens every page, drawn empty: hour lines, a few blocks and the "now" line. No names, no data.
+function BoardDrawing() {
+  const blocks = [[60, 0, 150], [250, 0, 210], [140, 1, 120], [330, 1, 90], [20, 2, 180], [300, 2, 240], [200, 3, 130], [90, 4, 160], [380, 4, 120]];
+  return (
+    <svg className="auth__board" viewBox="0 0 560 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+      {Array.from({ length: 8 }, (_, i) => <path key={i} className="auth__hour" d={`M${i * 80} 0V300`} />)}
+      {blocks.map(([x, row, w]) => <rect key={`${x}-${row}`} className="auth__block" x={x} y={14 + row * 58} width={w} height={40} rx={4} />)}
+      <path className="auth__now" d="M292 0V300" />
+    </svg>
+  );
+}
+
 // Sign-in is hosted by the identity provider (individual account, password and a second factor). This screen only starts it.
 export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false }) {
   const [isPending, setIsPending] = useState(false);
@@ -24,7 +36,8 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
   return (
     <main className="auth">
       <div className="auth__card">
-        <section className="auth__brand" aria-label="About this dashboard">
+        <section className="auth__brand ink" aria-label="About this dashboard">
+          <BoardDrawing />
           <BrandMark className="auth__brand-mark" />
           <p className="auth__purpose">
             Your operator dashboard for reviewing requests, recording quotes and deposits,

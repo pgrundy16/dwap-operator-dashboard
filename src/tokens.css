@@ -2,86 +2,123 @@
 @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/ibm-plex-sans-latin-700-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-/* Design tokens: the one file to change to re-theme or white-label the workspace. Everything else in styles.css
-   reads these values and holds no raw colours. (The sign-in screen has its own --auth-* tokens in LoginGate.css.) */
+@font-face { font-family: "IBM Plex Sans Condensed"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-sans-condensed-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "IBM Plex Sans Condensed"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+/* Design tokens: the one file to change to re-theme or white-label. The other sheets read these values and hold no raw
+   colours.
+
+   Two surfaces make the whole interface:
+   - the desk (:root): bright and quiet, where bookings are read and edited;
+   - the board (.ink): the dark band across the top of each page, carrying the schedule and the figures. The dock, a
+     selected booking and the sign-in panel are the same material.
+   A component does not know which surface it is on: .ink re-points the same names, so everything inside follows. */
 :root {
-  color-scheme: dark;
-  --bg: #0b0c0d;
-  --surface: #121416;
-  --surface-2: #181b1e;
-  --line: #2a2f34;
-  --line-strong: #444c54;
-  --field-border: #68747f;
-  --text: #edeff1;
-  --muted: #98a1a9;
+  color-scheme: light;
+  --board: #0f2a31;
+  --board-raised: #1a3a42;
+
+  --bg: #e9eeee;
+  --surface: #ffffff;
+  --surface-2: #f3f6f6;
+  --line: #d6dede;
+  --line-strong: #aebcbd;
+  --field-border: #74868a;
+  --text: #12262b;
+  --soft: #2f454b;
+  --muted: #4f6267;
+  --faint: #66787c;
+
+  /* Gold is a fill that means "act here". --gold-text is the same signal where it has to be read as words. */
   --gold: #f5bf1f;
-  --gold-soft: rgba(245, 191, 31, 0.1);
-  --green: #62d293;
-  --blue: #74a9ff;
-  --red: #ff8b82;
-  --red-text: #ffd2ce;
-  --faint: #8c959c;
-  --soft: #c4c9ce;
-  --gold-hover: #ffd042;
-  --gold-ink: #14110a;
-  --ink: #000;
-  --gold-ring: rgba(245, 191, 31, 0.28);
-  --green-soft: rgba(98, 210, 147, 0.1);
-  --blue-soft: rgba(116, 169, 255, 0.1);
-  --red-soft: rgba(255, 139, 130, 0.1);
-  --green-glow: rgba(98, 210, 147, 0.7);
-  --green-clear: rgba(98, 210, 147, 0);
-  --grid-line: rgba(130, 170, 200, 0.055);
-  --grid-line-strong: rgba(130, 170, 200, 0.08);
-  --scrim: rgba(5, 6, 7, 0.72);
-  --glass: rgba(32, 36, 40, 0.72);
-  --shadow: rgba(0, 0, 0, 0.35);
-  --rim: rgba(255, 255, 255, 0.07);
-  --hover-wash: rgba(255, 255, 255, 0.04);
+  --gold-hover: #ffd047;
+  --gold-ink: #1b1602;
+  --gold-text: #6f4d00;
+  --gold-soft: #fcf0c8;
+  --green: #17683f;
+  --green-soft: #dcefe4;
+  --blue: #1d549f;
+  --blue-soft: #dfe9f8;
+  --red: #a5261c;
+  --red-soft: #fae3e0;
+  --red-text: #7f1a12;
+
+  --focus: #0f5c6e;
+  --hover-wash: rgba(15, 42, 49, 0.05);
+  --scrim: rgba(8, 24, 29, 0.55);
+  --shadow: rgba(8, 24, 29, 0.22);
+
   --sans: "IBM Plex Sans", system-ui, sans-serif;
+  /* Names, headings and figures: the narrow cut used on timetables, so long names and money fit without shrinking. */
+  --condensed: "IBM Plex Sans Condensed", "IBM Plex Sans", "Arial Narrow", system-ui, sans-serif;
+  /* Identifiers and recorded timestamps only. */
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
-  /* Spacing scale (4px base): tight inside a group, generous between groups. */
+
+  /* Spacing (4px base). */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-5: 1.5rem;
-  --space-6: 2rem;
-  /* Type roles. Body is 15px at the default browser size; 12px (--text-xs) is the floor for metadata and labels. */
+  --space-6: 2.25rem;
+  --gutter: clamp(14px, 2.2vw, 32px);
+
+  /* Type. The root is 93.75% (15px by default) and follows the browser setting; 0.8rem is the floor. */
   --text-xs: 0.8rem;
-  --text-sm: 0.9rem;
+  --text-sm: 0.8667rem;
   --text-md: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.35rem;
-  /* Display sizes scale a little with the viewport; the floor is the phone size, the ceiling the desktop size. */
-  --text-2xl: clamp(1.4rem, 1.2rem + 0.8vw, 1.65rem);
-  --text-3xl: clamp(1.7rem, 1.4rem + 1.1vw, 2rem);
-  /* Tracking roles: caps labels share two steps instead of five ad-hoc values. */
-  --track-caps: 0.08em;
-  --track-caps-wide: 0.12em;
-  --track-display: -0.012em;
-  /* The dock is the one rounded exception to the square system (see DESIGN.md, rounded). */
-  --radius-dock: 22px;
-  --radius-dock-tile: 14px;
-  --radius-dock-float: 32px;
-  --radius-dock-float-tile: 15px;
-  /* Control heights: touch (phones, primary), standard, compact (dense secondary). */
+  --text-lg: 1.2rem;
+  --text-xl: 1.4667rem;
+  --text-2xl: 1.8667rem;
+  --text-3xl: 2.5333rem;
+  --track-caps: 0.02em;
+  --track-caps-wide: 0.04em;
+  --track-display: -0.01em;
+
+  /* One radius for things you press or pick up, a larger one for the dock and dialogs. Page regions have none. */
+  --radius: 5px;
+  --radius-lg: 12px;
+
   --target-touch: 44px;
-  --target: 40px;
+  --target: 38px;
   --target-compact: 32px;
-  --space-tight: 6px; /* the in-between step used inside chips and rows */
-  --underline-active: inset 0 -2px 0 var(--gold);
-  --fast: 140ms;
-  --medium: 220ms;
-  --dock-clear: 0px; /* space the bottom dock takes; only phones have one */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --fast: 120ms;
+  --medium: 200ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dock-clear: 0px; /* room the bottom dock takes; zero while the dock is in the header */
+
   font-family: var(--sans);
   font-size: 93.75%;
 }
 
-/* Phones get a floating bottom dock, so content and the pinned action bar leave room for it. */
-@media (max-width: 1099px) { :root { --dock-clear: calc(104px + env(safe-area-inset-bottom)); } }
+.ink {
+  color-scheme: dark;
+  --bg: #0b2127;
+  --surface: #0f2a31;
+  --surface-2: #1a3a42;
+  --line: #2b4c54;
+  --line-strong: #4b6c74;
+  --field-border: #7c979d;
+  --text: #f3f7f7;
+  --soft: #d3dfe0;
+  --muted: #a9bfc3;
+  --faint: #93abb0;
+  --gold-text: #f7c93f;
+  --gold-soft: #3a3b22;
+  --green: #86dcae;
+  --green-soft: #1b4a44;
+  --blue: #a5c9ff;
+  --blue-soft: #1f4561;
+  --red: #ffaba2;
+  --red-soft: #4b2f33;
+  --red-text: #ffd5d0;
+  --focus: #f7c93f;
+  --hover-wash: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+
+@media (max-width: 1099px) { :root { --dock-clear: calc(84px + env(safe-area-inset-bottom)); } }
+/* A phone on its side: the dock drops its labels, so it needs less room. */
+@media (max-width: 1099px) and (max-height: 500px) { :root { --dock-clear: calc(62px + env(safe-area-inset-bottom)); } }

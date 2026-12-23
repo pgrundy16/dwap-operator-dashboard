@@ -1,6 +1,6 @@
 import { Icon } from "./icons";
 
-// The floating workspace dock. Each tile is a workspace; the current one is gold.
+// The workspace dock. Each tile is a workspace; the current one is raised, with a gold icon.
 export const WORKSPACES = [
   { id: "week", icon: "week", name: "Week" },
   { id: "dispatch", icon: "dispatch", name: "Dispatch" },
@@ -14,13 +14,13 @@ const KEYS = { week: "G W", dispatch: "G D", operations: "G O", pipeline: "G P",
 
 export function Dock({ current = "operations", onSelect, variant = "header", showLabels = false, shortcutsOn = false }) {
   return (
-    <nav className={`dock dock--${variant}`} aria-label={variant === "float" ? "Workspaces (bottom bar)" : "Workspaces"}>
+    <nav className={`dock dock--${variant} ink`} aria-label={variant === "float" ? "Workspaces (bottom bar)" : "Workspaces"}>
       {WORKSPACES.map(({ id, icon, name }) => {
         const isCurrent = id === current;
         return (
           <button type="button" key={id} className="dock__item" aria-label={name} aria-current={isCurrent ? "page" : undefined}
             data-tip={name} data-key={shortcutsOn ? KEYS[id] : undefined} onClick={() => onSelect(id)}>
-            <Icon name={icon} size={26} />
+            <Icon name={icon} size={variant === "header" ? 20 : 24} />
             {showLabels || variant === "header" ? <span className="dock__label">{name}</span> : null}
           </button>
         );
