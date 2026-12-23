@@ -34,7 +34,7 @@ One immutable Request ID threads intake, calendar, billing and messaging. Every 
 - Undecided: white-label configuration model (the sign-in and tab name already carry no company or city), routing/crew scheduling (post-M11), multi-operator identity provider.
 
 ## Brand Commitments
-White-label by intent: no company or city name on sign-in or the browser tab; the mark is replaceable. The default fictional brand is Harbourline Moving & Delivery. Operator-directed design language already in code: transportation control systems feel, thin borders, monospace for timestamps and identifiers, gold for actionable controls, restrained motion, IBM Plex Sans and Mono. This is a recorded commitment, not new direction.
+White-label by intent: no company or city name on sign-in or the browser tab; the mark is replaceable. The default fictional brand is Harbourline Moving & Delivery. Operator-directed design language already in code: transportation control systems feel, thin borders, monospace for timestamps and identifiers, gold for actionable controls, restrained motion, IBM Plex Sans and Mono. This is a recorded commitment, not new direction. The Impeccable redesign branch (2026-12-23) proposes a different look (light "route sheet", petrol shell, Barlow; gold stays for actions, monospace for identifiers only, see DESIGN.md). It replaces this commitment only if the operator picks it.
 
 ## Evidence on Hand
 - Synthetic records: `src/lib/demoJobs.js`, `test-fixtures/`.
