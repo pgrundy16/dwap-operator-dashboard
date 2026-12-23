@@ -5,6 +5,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ConfirmProvider } from "./components/ConfirmSheet";
 import "./styles.css";
 import "./pages.css";
+import "./theme.css";
 import { installFaultReporting } from "./lib/faultReport.js";
 
 installFaultReporting();
