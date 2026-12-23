@@ -26,6 +26,11 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
       <div className="auth__card">
         <section className="auth__brand" aria-label="About this dashboard">
           <BrandMark className="auth__brand-mark" />
+          <svg className="auth__route" viewBox="0 0 320 120" fill="none" aria-hidden="true" focusable="false">
+            <path className="auth__road" d="M22 94H96a16 16 0 0 0 16-16V42a16 16 0 0 1 16-16h64a16 16 0 0 1 16 16v20a16 16 0 0 0 16 16h62" />
+            <circle className="auth__from" cx="22" cy="94" r="9" />
+            <rect className="auth__to" x="282" y="70" width="16" height="16" rx="3" />
+          </svg>
           <p className="auth__purpose">
             Your operator dashboard for reviewing requests, recording quotes and deposits,
             scheduling jobs, and keeping customers informed.

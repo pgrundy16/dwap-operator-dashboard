@@ -464,7 +464,7 @@ export default function App() {
       </PageBoundary>
 
       {view === "operations" && <section className="dashboard-grid" data-mobile={showDetail ? mobileView : "list"}>
-        <aside className="list-panel">
+        <div className="list-panel">
           <div className="panel-heading">
             <div>
               <h2>Bookings</h2>
@@ -502,7 +502,7 @@ export default function App() {
               ? <p className="queue-clear" role="status"><Icon name="check" size={14} /> Nothing is waiting on a quote or a deposit.</p> : null}
             {!isLoading && !dataError ? <QueueList jobs={visibleJobs} selectedRequestId={selectedJob?.requestId} onSelect={selectJob} conflicts={conflicts} /> : null}
           </div>
-        </aside>
+        </div>
 
         {available ? detailEl : null}
       </section>}

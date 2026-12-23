@@ -23,7 +23,7 @@ export function NextUp({ jobs, onOpen, skipToday = false }) {
       <button type="button" className="nextup__job" onClick={() => onOpen(next.requestId)}>
         <strong>{when}</strong> {next.customerName}<span className="nextup__service"> · {next.serviceType}</span>
       </button>
-      <span className="nextup__meta">{inMin !== null && inMin > 0 ? `in ${minutesLabel(inMin)} · ` : inMin !== null ? "now · " : ""}about {minutesLabel(drive)} drive (est.) <Icon name="route" size={14} /></span>
+      <span className="nextup__meta">{inMin !== null && inMin > 0 ? `in ${minutesLabel(inMin)} · ` : inMin !== null ? "in progress" : ""}{inMin !== null && inMin <= 0 ? "" : <>about {minutesLabel(drive)} drive (est.) <Icon name="route" size={14} /></>}</span>
     </p>
   );
 }

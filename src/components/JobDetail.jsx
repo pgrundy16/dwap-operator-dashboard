@@ -239,8 +239,10 @@ export function JobDetail({
         </div>
       </div>
       <p className="detail-panel__route">
-        {job.pickupAddress}
-        {job.dropoffAddress ? ` → ${job.dropoffAddress}` : ""}
+        {/* Screen readers get the sentence; the drawn route is the same two addresses for sighted operators. */}
+        <span className="visually-hidden">{`${job.pickupAddress}${job.dropoffAddress ? ` → ${job.dropoffAddress}` : ""}`}</span>
+        <span className="route-end" aria-hidden="true">{job.pickupAddress}</span>
+        {job.dropoffAddress ? <><span className="route-road" aria-hidden="true" /><span className="route-end route-end--drop" aria-hidden="true">{job.dropoffAddress}</span></> : null}
       </p>
 
       <div className="tabs" role="tablist" aria-label="Booking sections" onKeyDown={handleTabKeys}>

@@ -33,7 +33,7 @@ async function request(url, options = {}) {
   if (!response.ok || !object(data) || data.ok !== true || data.version !== undefined) {
     const known = object(data) ? data : {};
     const reference = typeof known.correlationId === "string" && known.effect === "unknown" ? ` (Reference ${known.correlationId.slice(0, 8)})` : "";
-    throw Object.assign(new Error(((typeof known.error === "string" && known.error) || `Request failed (${response.status})`) + reference), {
+    throw Object.assign(new Error(((typeof known.error === "string" && known.error) || (response.ok ? `The server sent a reply this app could not read (${response.status}). Try again.` : `Request failed (${response.status})`)) + reference), {
       status: response.status,
       ...(typeof known.code === "string" ? { code: known.code } : {}),
       ...(typeof known.next === "string" ? { next: known.next } : {}),
