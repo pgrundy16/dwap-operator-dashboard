@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { withTransition } from "./motion.js";
 
 const KEY = "dashboard-theme"; // also read by public/theme.js before the first paint
 const BAR = { light: "#0f2a31", dark: "#16191c" }; // --board in each look, for the browser's own toolbar
@@ -12,10 +13,10 @@ export function useTheme() {
   const [theme, setTheme] = useState(current);
   const toggle = useCallback(() => {
     const next = current() === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
+    // One cross-fade of the whole screen instead of every surface flipping at its own pace.
+    withTransition(() => { document.documentElement.dataset.theme = next; setTheme(next); });
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR[next]);
     try { window.localStorage.setItem(KEY, next); } catch { /* the choice still holds until the page closes */ }
-    setTheme(next);
   }, []);
   return [theme, toggle];
 }

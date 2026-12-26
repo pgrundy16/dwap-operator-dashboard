@@ -296,7 +296,8 @@ button.conflict-flag { min-height: var(--target-compact); text-decoration: under
 .journey li:last-child .journey__tip { left: auto; right: 0; }
 .journey__tip > span { display: grid; overflow-wrap: anywhere; }
 .journey__tip b { color: var(--line-strong); font-size: var(--text-xs); font-weight: 400; }
-.journey__step:hover .journey__tip { visibility: visible; opacity: 1; }
+/* Waits for the pointer to settle, so crossing the line on the way to a tab opens nothing. */
+.journey__step:hover .journey__tip { visibility: visible; opacity: 1; transition-delay: 350ms; }
 .journey__details { color: var(--muted); font-size: var(--text-sm); }
 .journey__details summary { width: max-content; }
 .journey__details dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-3) var(--space-5); padding: var(--space-2) 0 var(--space-2); }
@@ -620,6 +621,9 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   :is(.confirm-sheet, .palette)[open] { animation: settle var(--medium) var(--ease-out); }
   .job-card--skeleton i { animation: fade 900ms ease-in-out infinite alternate; }
 }
+@keyframes drawer-out { to { translate: 40px 0; opacity: 0; } }
+/* The Pipeline drawer leaves the way it came, a little faster. */
+::view-transition-old(pipe-drawer):only-child { animation: drawer-out var(--fast) ease-in both; }
 ::view-transition-group(*) { animation-duration: var(--medium); animation-timing-function: var(--ease-out); }
 ::view-transition-old(*), ::view-transition-new(*) { animation-duration: var(--fast); }
 @media (max-width: 720px) and (prefers-reduced-motion: no-preference) {

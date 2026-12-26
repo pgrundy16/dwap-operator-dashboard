@@ -4,6 +4,7 @@ import { StatusPill } from "./StatusPill";
 import { Icon } from "./icons";
 import { formatCurrency, formatJobTime } from "../lib/formatters";
 import { paymentStatus } from "../lib/paymentStatus";
+import { withTransition } from "../lib/motion";
 import { waitingDays } from "../lib/jobMetrics";
 
 const LANES = [
@@ -59,6 +60,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
   const closeRef = useRef(null);
   const openedFrom = useRef(null);
   const pick = async (id) => { if (await onSelect(id)) { openedFrom.current = id; setOpen(true); } };
+  const closeDrawer = () => withTransition(() => setOpen(false));
   const wasOpen = useRef(false);
   useEffect(() => {
     // Opening moves focus into the drawer; closing returns it to the card that opened it.
@@ -68,7 +70,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
   }, [open]);
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (event) => { if (event.key === "Escape" && !document.querySelector("dialog[open]")) setOpen(false); };
+    const onKey = (event) => { if (event.key === "Escape" && !document.querySelector("dialog[open]")) withTransition(() => setOpen(false)); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
@@ -116,7 +118,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
       {open && detail && job ? (
         <aside className="pipe-drawer" aria-label="Open booking">
           <div className="pipe-drawer__bar">
-            <button type="button" ref={closeRef} className="button button--ghost" onClick={() => setOpen(false)}><Icon name="close" size={16} /> Close</button>
+            <button type="button" ref={closeRef} className="button button--ghost" onClick={closeDrawer}><Icon name="close" size={16} /> Close</button>
             <button type="button" className="button button--ghost" onClick={() => onOpenJob(job.requestId)}>Open in Operations</button>
           </div>
           {detail}

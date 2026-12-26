@@ -243,6 +243,7 @@
 .pipe--open { view-transition-name: none; }
 .pipe-drawer__bar { position: sticky; top: 0; z-index: 12; display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); background: var(--surface); }
 .pipe-drawer .tabs { top: calc(var(--target) + 2 * var(--space-2)); }
+.pipe-drawer { view-transition-name: pipe-drawer; }
 .pipe-drawer .detail-panel { view-transition-name: none; }
 .pipe-drawer .back-to-queue { display: none; }
 .pipe-drawer .action-bar { bottom: 0; }
