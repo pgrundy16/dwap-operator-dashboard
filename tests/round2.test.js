@@ -7,7 +7,7 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 test("round 2 typography uses shared tracking tokens, not ad-hoc caps tracking", () => {
   const css = read("../src/styles.css");
   assert.doesNotMatch(css, /letter-spacing: 0\.(08|12)em/);
-  assert.match(read("../src/tokens.css"), /--track-caps-wide/);
+  assert.match(read("../src/tokens.css"), /--track-display/);
 });
 
 test("round 2 motion shares one easing token and honours reduced motion", () => {

@@ -65,7 +65,7 @@ test("each collected amount reconciles to included activity without invented pay
   const html = await render("FinancesPage", { jobs: demoJobs, isDemo: true });
   assert.match(html, /Cancelled, excluded from Collected/);
   assert.match(html, /Payment dates are unavailable/);
-  assert.match(html, /<table>.*<th scope="col">Tentative.*\(sample\)/);
+  assert.match(html, /<table>.*<th scope="col">Not booked yet.*\(sample\)/);
   assert.doesNotMatch(html, /Newest first|class="spark/);
 });
 

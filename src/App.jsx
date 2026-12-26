@@ -6,6 +6,7 @@ import { JobDetail, JOB_TABS } from "./components/JobDetail";
 import { AppHeader } from "./components/AppHeader";
 import { AnimatedNumber } from "./components/AnimatedNumber";
 import { Icon } from "./components/icons";
+import { HelpDialog } from "./components/HelpDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { Dock } from "./components/Dock";
 const PipelinePage = lazy(() => import("./components/PipelinePage").then((m) => ({ default: m.PipelinePage })));
@@ -74,6 +75,9 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [shortcutsOn, setShortcutsOn] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
   // Workspaces: the dock switches the whole page. ?view= lets a link open one directly.
   const [view, setViewRaw] = useState(() => { const v = new URLSearchParams(window.location.search).get("view"); return ["week", "dispatch", "operations", "pipeline", "finances"].includes(v) ? v : "operations"; });
   const viewRef = useRef(view);
@@ -96,6 +100,7 @@ export default function App() {
     setOutcome("");
     setSearch("");
     setPaletteOpen(false);
+    setHelpOpen(false);
     setMobileView("list");
     setIsFocused(false);
     setQuickFilter("");
@@ -247,7 +252,8 @@ export default function App() {
       }
       if (!shortcutsOn || event.target.closest?.("input, textarea, select, [contenteditable]")) return;
       const key = event.key.toLowerCase();
-      if (key === "r" && !isLoading && !isSaving) refresh();
+      if (key === "?") openHelp();
+      else if (key === "r" && !isLoading && !isSaving) refresh();
       else if (viewRef.current !== "operations") return;
       else if (key === "f" && visibleJobs.includes(selectedJob)) toggleFocus();
       else if (key === "/" && !isFocused) searchRef.current?.focus();
@@ -261,7 +267,7 @@ export default function App() {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, selectedJob, visibleJobs, toggleFocus, selectJob, refresh]);
+  }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, selectedJob, visibleJobs, toggleFocus, selectJob, refresh, openHelp]);
 
   // Ctrl/Cmd+K toggles the jump palette once the dashboard is unlocked.
   useJumpShortcut(isUnlocked, useCallback(() => setPaletteOpen((value) => !value), []));
@@ -271,7 +277,8 @@ export default function App() {
     ...(!isSaving && !isLoading ? [{ id: "refresh", label: "Refresh jobs", hint: "R", run: () => refresh() }] : []),
     ...(view === "operations" && visibleJobs.includes(selectedJob) ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
     ...(view === "operations" && !isFocused && mobileView === "list" ? [{ id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) }] : []),
-  ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading, view, visibleJobs, mobileView, refresh]);
+    { id: "help", label: "How this works and shortcuts", hint: "?", run: () => window.requestAnimationFrame(openHelp) },
+  ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading, view, visibleJobs, mobileView, refresh, openHelp]);
 
   const boardRef = useRef(null);
   const boardHeight = useRef(0);
@@ -423,6 +430,7 @@ export default function App() {
         shortcutsOn={shortcutsOn}
         onToggleShortcuts={() => setShortcutsOn((on) => !on)}
         onOpenPalette={() => setPaletteOpen(true)}
+        onOpenHelp={openHelp}
       />
       <span id="page-start" tabIndex={-1} />
       {isLoading && ["operations", "week", "dispatch"].includes(view) ? <p className="nextup ink" aria-hidden="true"><i className="ghost ghost--line" /></p> : null}
@@ -430,6 +438,7 @@ export default function App() {
       <div className={`scan ink${isLoading || isSaving ? " scan--on" : ""}`} aria-hidden="true" />
 
       <CommandPalette open={paletteOpen} jobs={available ? jobs : []} commands={paletteCommands} onClose={() => setPaletteOpen(false)} onSelectJob={selectJob} onTab={(tab) => { setActiveTab(tab); if (selectedJob) selectJob(selectedJob.requestId); }} />
+      <HelpDialog open={helpOpen} onClose={closeHelp} shortcutsOn={shortcutsOn} />
       <div className="dashboard-notices ink">
         {malformedCount ? <p role="alert">Partial list. Changes are disabled. Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
         {identityIssueCount ? <p role="alert">Skipped {identityIssueCount} Sheet row{identityIssueCount === 1 ? "" : "s"} with missing, conflicting or invalid data. Review the original workbook rows, then refresh to enable changes.</p> : null}
@@ -501,14 +510,7 @@ export default function App() {
               ? <p className="queue-clear" role="status"><Icon name="check" size={14} /> Nothing is waiting on a quote or a deposit.</p> : null}
             {!isLoading && !dataError ? <QueueList jobs={visibleJobs} selectedRequestId={selectedJob?.requestId} onSelect={selectJob} conflicts={conflicts} /> : null}
           </div>
-          {complete ? <details className="workflow">
-          <summary>How this works</summary>
-          <ul>
-            <li>Record the quote and deposit you prepared outside the dashboard, then confirm once you have checked acceptance, payment and schedule.</li>
-            <li>Confirming records the status and creates a Jobs calendar event. Completing marks the job done.</li>
-            <li>Customer messages are approved here and sent by you from email or Quo; record the result afterwards.</li>
-          </ul>
-        </details> : null}
+          {complete ? <button type="button" className="button button--ghost queue-help" onClick={openHelp}>How this works</button> : null}
         </section>
 
         {available ? detailEl : null}

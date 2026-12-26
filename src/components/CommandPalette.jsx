@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { JOB_TABS } from "./JobDetail";
 import { StatusPill } from "./StatusPill";
+
+const GROUPS = { job: "Bookings", command: "Actions", tab: "Tabs in the open booking" };
 
 // Ctrl/Cmd+K: jump to a booking or a tab by typing. Navigation only; nothing here writes a record.
 export function CommandPalette({ open, jobs, commands = [], onClose, onSelectJob, onTab }) {
@@ -15,8 +17,9 @@ export function CommandPalette({ open, jobs, commands = [], onClose, onSelectJob
     const tabs = JOB_TABS.map(([id, label]) => ({ kind: "tab", id, label: `Open ${label} tab`, hay: `${label} tab` }));
     const matches = [...jobs].sort((a, b) => Number(["LOST", "CANCELLED", "DONE"].includes(a.status)) - Number(["LOST", "CANCELLED", "DONE"].includes(b.status))).map((job) => ({ kind: "job", id: job.requestId, job, hay: `${job.customerName} ${job.requestId} ${job.serviceType}`.toLowerCase() }));
     const actions = commands.map((command) => ({ kind: "command", id: command.id, label: command.label, hint: command.hint, run: command.run, hay: command.label.toLowerCase() }));
-    const pool = needle ? [...matches, ...tabs, ...actions] : [...matches.slice(0, 5), ...tabs, ...actions];
-    return (needle ? pool.filter((item) => item.hay.toLowerCase().includes(needle)) : pool).slice(0, 10);
+    // Each kind keeps its own room, so a long list of bookings never pushes the tabs or actions out.
+    const find = (items, most) => items.filter((item) => !needle || item.hay.toLowerCase().includes(needle)).slice(0, most);
+    return [...find(matches, needle ? 8 : 5), ...find(actions, 6), ...find(tabs, 6)];
   }, [jobs, commands, query]);
 
   useEffect(() => {
@@ -63,14 +66,15 @@ export function CommandPalette({ open, jobs, commands = [], onClose, onSelectJob
         aria-activedescendant={results[cursor] ? `palette-${cursor}` : undefined} aria-label="Search bookings, tabs and actions"
         placeholder="Search bookings, tabs or actions" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKeyDown} autoComplete="off" />
       <ul id="palette-list" className="palette__list" role="listbox" aria-label="Results">
-        {results.map((item, index) => (
-          <li key={`${item.kind}-${item.id}`} id={`palette-${index}`} role="option" aria-selected={index === cursor}
+        {results.map((item, index) => <Fragment key={`${item.kind}-${item.id}`}>
+          {results[index - 1]?.kind !== item.kind ? <li className="palette__group" role="presentation">{GROUPS[item.kind]}</li> : null}
+          <li id={`palette-${index}`} role="option" aria-selected={index === cursor}
             className="palette__item" onMouseMove={() => setCursor(index)} onClick={() => choose(item)}>
             {item.kind === "job"
               ? <><span className="palette__name">{item.job.customerName}</span><span className="palette__meta">{item.job.serviceType}</span><StatusPill status={item.job.status} /></>
               : <><span className="palette__name">{item.label}</span>{item.hint ? <kbd>{item.hint}</kbd> : null}</>}
           </li>
-        ))}
+        </Fragment>)}
         {results.length === 0 ? <li className="palette__empty" role="presentation">Nothing matches “{query}”.</li> : null}
       </ul>
       <p className="palette__hint"><kbd>↑</kbd> <kbd>↓</kbd> to move, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close</p>

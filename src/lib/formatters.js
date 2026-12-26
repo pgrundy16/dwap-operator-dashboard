@@ -90,4 +90,5 @@ export function formatHours(hours) {
 }
 
 // The first lines of every confirmation: whose booking this is, then the exact record it will change.
+/** @param {{ customerName?: string, jobId?: string, requestId: string }} job */
 export const bookingLines = (job) => [["Booking", [job.customerName, job.jobId].filter(Boolean).join(", ")], ["Request ID", job.requestId]];
