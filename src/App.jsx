@@ -389,7 +389,7 @@ export default function App() {
             tab={activeTab}
             onTabChange={setActiveTab}
             isFocused={focused}
-            onToggleFocus={toggleFocus}
+            onToggleFocus={view === "operations" ? toggleFocus : undefined}
             saveState={saveState}
             shortcutsOn={shortcutsOn}
             actionError={actionError}
@@ -453,7 +453,7 @@ export default function App() {
       </PageBoundary>
 
       {view === "operations" && <section className="dashboard-grid" data-mobile={showDetail ? mobileView : "list"}>
-        <aside className="list-panel">
+        <section className="list-panel" aria-label="Bookings list">
           <div className="panel-heading">
             <div>
               <h2>Bookings</h2>
@@ -499,7 +499,7 @@ export default function App() {
             <li>Customer messages are approved here and sent by you from email or Quo; record the result afterwards.</li>
           </ul>
         </details> : null}
-        </aside>
+        </section>
 
         {available ? detailEl : null}
       </section>}

@@ -97,7 +97,8 @@
   --track-display: -0.01em;
   --leading: 1.5;
 
-  /* One radius for things you press or pick up, a larger one for the dock and dialogs. Page regions have none. */
+  /* Small for labels and swatches, one radius for things you press or pick up, large for the dock and dialogs. Page regions have none. */
+  --radius-sm: 3px;
   --radius: 5px;
   --radius-lg: 12px;
 

@@ -117,13 +117,13 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
         ))}
       </div>
       {open && detail && job ? (
-        <aside className="pipe-drawer" aria-label="Open booking">
+        <section className="pipe-drawer" aria-label="Open booking">
           <div className="pipe-drawer__bar">
             <button type="button" ref={closeRef} className="button button--ghost" onClick={closeDrawer}><Icon name="close" size={16} /> Close</button>
             <button type="button" className="button button--ghost" onClick={() => onOpenJob(job.requestId)}>Open in Operations</button>
           </div>
           {detail}
-        </aside>
+        </section>
       ) : null}
     </section>
   );

@@ -23,7 +23,7 @@ export function TodayStrip({ jobs, selectedRequestId, onSelect, conflicts }) {
         <button type="button" className="today-strip__toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Hide" : "Show"}</button>
       </div>
       <div className="today-strip__axis" aria-hidden="true">
-        {ticks.map((tick) => <span key={tick.label} style={{ left: `${tick.left}%` }}>{tick.label}</span>)}
+        {ticks.filter((tick) => now === null || Math.abs(tick.left - now) > 7).map((tick) => <span key={tick.label} data-last={tick.left >= 99 || undefined} style={{ left: `${tick.left}%` }}>{tick.label}</span>)}
       </div>
       <ol className="today-strip__track" style={{ "--lanes": lanes }}>
         {now === null ? null : <li className="today-strip__now" aria-hidden="true" style={{ "--now": `${now}%` }}><span>Now</span></li>}
