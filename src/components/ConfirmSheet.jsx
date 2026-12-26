@@ -1,8 +1,10 @@
+import { Icon } from "./icons";
 import { rememberOpener } from "../lib/focusReturn";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 // One confirmation surface for every action that changes records or money.
 // `ask({ title, question, details, will, willNot, confirmLabel })` resolves true or false.
+// A detail is [label, value] or [label, value, tone]; tone "alert" or "warn" marks what needs a second look, with an icon.
 const ConfirmContext = createContext(null);
 
 function plainText({ title, question, details = [], will = [], willNot = [] }) {
@@ -68,7 +70,7 @@ export function ConfirmProvider({ children }) {
             {options.question ? <p id="confirm-sheet-question" className="confirm-sheet__question">{options.question}</p> : null}
             {options.details?.length ? (
               <dl className="confirm-sheet__details">
-                {options.details.map(([label, detail]) => <div key={label}><dt>{label}</dt><dd>{detail}</dd></div>)}
+                {options.details.map(([label, detail, tone]) => <div key={label} data-tone={tone || undefined}><dt>{label}</dt><dd>{tone ? <Icon name="alert" size={16} /> : null}{detail}</dd></div>)}
               </dl>
             ) : null}
             <div className="confirm-sheet__effects">

@@ -486,6 +486,11 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 .confirm-sheet__details div { display: flex; justify-content: space-between; gap: var(--space-4); padding-block: 7px; border-bottom: 1px solid var(--line); }
 .confirm-sheet__details dt { color: var(--muted); }
 .confirm-sheet__details dd { font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
+.confirm-sheet__details [data-tone] dd { display: flex; align-items: flex-start; gap: 6px; font-weight: 600; }
+.confirm-sheet__details [data-tone] svg { flex: none; margin-top: 0.2em; }
+.confirm-sheet__details [data-tone="alert"] { margin-inline: calc(-1 * var(--space-3)); padding-inline: var(--space-3); border-radius: var(--radius); background: var(--red-soft); }
+.confirm-sheet__details [data-tone="alert"] dt, .confirm-sheet__details [data-tone="alert"] dd { color: var(--red-text); }
+.confirm-sheet__details [data-tone="warn"] dd { color: var(--gold-text); }
 .confirm-sheet__effects { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: var(--space-4); }
 .confirm-sheet__effects h3 { margin-bottom: var(--space-1); font-size: var(--text-md); font-weight: 600; }
 .confirm-sheet__effects ul { display: grid; gap: var(--space-1); padding-left: 1.1rem; color: var(--soft); }

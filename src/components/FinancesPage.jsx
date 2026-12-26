@@ -200,7 +200,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
         <Card title="Where the money is" sub="Quoted value by stage">
           <ul className="stagebars">
             {[["NEW", "New request"], ["DEPOSIT_SENT", "Quote recorded"], ["CONFIRMED", "Confirmed"], ["DONE", "Done"]].map(([k, name]) => (
-              <li key={k} className={`stagebars__row stagebars__row--${k.toLowerCase()}`}><span>{name}</span><strong>{s.stages[k].value || !s.stages[k].count ? money(s.stages[k].value) : "Not quoted"}</strong><em>{s.stages[k].count} {s.stages[k].count === 1 ? "job" : "jobs"}</em></li>
+              <li key={k} className={`stagebars__row stagebars__row--${k.toLowerCase()}`} data-stage={k}><i aria-hidden="true" /><span>{name}</span><strong>{s.stages[k].value || !s.stages[k].count ? money(s.stages[k].value) : "Not quoted"}</strong><em>{s.stages[k].count} {s.stages[k].count === 1 ? "job" : "jobs"}</em></li>
             ))}
           </ul>
           <p className="fcard__foot">{s.lost} lost, {s.cancelled} cancelled, not counted</p>
@@ -208,7 +208,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
         <Card title="Request to completed" sub="How requests progress to completion">
           <ol className="funnel">
             {s.funnel.map(([name, count], i) => (
-              <li key={name}><span>{name}</span><i style={{ width: `${(count / funnelMax) * 100}%` }} /><strong>{count}</strong>{i ? <em>{s.funnel[i - 1][1] ? Math.round((count / s.funnel[i - 1][1]) * 100) : 0}%</em> : null}</li>
+              <li key={name} data-stage={["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"][i]}><span>{name}</span><i style={{ width: `${(count / funnelMax) * 100}%` }} /><strong>{count}</strong>{i ? <em>{s.funnel[i - 1][1] ? Math.round((count / s.funnel[i - 1][1]) * 100) : 0}%</em> : null}</li>
             ))}
           </ol>
         </Card>
@@ -223,7 +223,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
         {isDemo ? <div className="fgrid__samples">
         <Card title="Crew load, next 14 days" flag="Demo capacity">
           <Capacity rows={cap} today={today} />
-          <p className="fcard__foot">Crew-hours booked against three sample crews of eight hours. Darker means committed.</p>
+          <p className="fcard__foot">Crew-hours booked against three sample crews of eight hours. Green is confirmed work, grey may still change.</p>
         </Card>
         <Card title="Square payout" flag="Sample">
           <p className="bigfig">{money(Math.round(s.collected * 0.971))}</p>

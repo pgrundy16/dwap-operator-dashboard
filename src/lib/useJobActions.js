@@ -7,7 +7,8 @@ import {
 import { messageFor } from "../components/CommunicationPanel";
 import { formatCurrency, formatJobTime } from "./formatters";
 import { confirmedMessage, doneMessage } from "./outcomes";
-import { findConflicts } from "./jobMetrics";
+import { findConflicts, isDepositUnpaid } from "./jobMetrics";
+import { paymentStatus } from "./paymentStatus";
 import {
   hasCommunicationOutcome, hasConfirmedCalendarEvent, hasPersistedActionReceipt, hasRecoveredInvoice,
   matchesExpectedFields, recoverSavedJob,
@@ -394,10 +395,11 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     if (selectedJob.status !== "DEPOSIT_SENT") return;
     const clashes = findConflicts({ ...selectedJob, preferredDate: draft.preferredDate, preferredTime: draft.preferredTime, estimatedTimeHours: draft.estimatedTimeHours }, jobs).filter((item) => item.level === "hard");
     const scheduleCheck = clashes.length ? `Overlaps ${clashes.map((item) => `${item.job.customerName} (${item.label})`).join(", ")}` : "No overlap with a confirmed booking";
+    const payment = paymentStatus(selectedJob);
     if (!await confirm({
       title: "Confirm booking",
       question: "Have you manually verified customer acceptance, payment and schedule?",
-      details: [["Request ID", selectedJob.requestId], ["When", formatJobTime(draft.preferredDate, draft.preferredTime)], ["Schedule check", scheduleCheck]],
+      details: [["Request ID", selectedJob.requestId], ["When", formatJobTime(draft.preferredDate, draft.preferredTime)], ["Schedule check", scheduleCheck, clashes.length ? "alert" : undefined], ["Deposit", formatCurrency(decimal(draft.depositAmount || 0))], ["Payment on record", payment.label, isDepositUnpaid(selectedJob) || payment.tone === "alert" ? "warn" : undefined]],
       will: ["Set the status to Confirmed", demo ? "Simulate the calendar change in memory" : "Create the Jobs calendar event and remove the lead event"],
       willNot: ["Verify payment with Square for you", "Message the customer"],
       confirmLabel: "Confirm booking",
