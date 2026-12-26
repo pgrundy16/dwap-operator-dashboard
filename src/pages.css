@@ -260,8 +260,10 @@
 .kpi--gold .kpi__value { color: var(--gold-text); }
 .kpis { gap: var(--space-4) clamp(2rem, 6vw, 6rem); }
 /* Booked, drawn as what is in and what is still owed. */
-.split { display: flex; gap: 3px; height: 10px; margin-top: var(--space-2); }
-.split i { flex: 0 1 0; }
+.split { display: flex; gap: 3px; height: 2.4rem; margin-top: var(--space-3); }
+.split i { flex: 0 1 0; display: flex; align-items: center; min-width: 0; overflow: hidden; container-type: inline-size; color: var(--board); font-family: var(--condensed); font-size: var(--text-lg); font-style: normal; }
+.split b { padding-inline: var(--space-3); font-weight: 600; white-space: nowrap; }
+@container (max-width: 8rem) { .split b { display: none; } }
 .split__in { background: var(--green-fill); }
 .split__owed { background: var(--blue-fill); }
 .finance-extra > summary { width: fit-content; color: var(--soft); }

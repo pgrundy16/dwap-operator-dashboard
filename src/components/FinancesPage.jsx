@@ -120,6 +120,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
   const km = useMemo(() => { let total = 0; const by = jobsByDate(jobs); days.forEach((d) => { const l = by.get(d); if (l) total += dayTimeline(l).driveTotal * 0.55; }); return total; }, [jobs, days]);
   const mg = useMemo(() => margin(jobs, km), [jobs, km]);
   const forward = weekly.filter((w) => w.start >= weekly.find((x) => x.current).start);
+  const share = (value) => `${Math.round((Math.max(value, 0) / Math.max(s.collected + s.outstanding, 1)) * 100)}%`;
   const funnelMax = Math.max(...s.funnel.map((f) => f[1]), 1);
   const todayLabel = fmtDay(today, { weekday: "long", month: "long", day: "numeric" });
   return (
@@ -133,7 +134,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
         <Kpi label="Owed" value={s.outstanding} note="Unpaid, on booked work" tone={s.outstanding ? "blue" : undefined} />
       </div>
       {/* The three figures as one picture: what is booked splits into what is in and what is still owed. */}
-      {s.bookedValue > 0 ? <div className="split" aria-hidden="true"><i className="split__in" style={{ flexGrow: Math.max(s.collected, 0) }} /><i className="split__owed" style={{ flexGrow: Math.max(s.outstanding, 0) }} /></div> : null}
+      {s.bookedValue > 0 ? <div className="split" aria-hidden="true"><i className="split__in" style={{ flexGrow: Math.max(s.collected, 0) }}><b>{share(s.collected)} collected</b></i><i className="split__owed" style={{ flexGrow: Math.max(s.outstanding, 0) }}><b>{share(s.outstanding)} owed</b></i></div> : null}
       <details className="finance-extra">
         <summary>Quotes and pipeline</summary>
         <div className="kpis">
