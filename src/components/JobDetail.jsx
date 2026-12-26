@@ -207,9 +207,9 @@ export function JobDetail({
         <div className="detail-panel__next">
           {nextAction ? actionButton(nextAction, "button--primary") : <p className="detail-panel__settled">{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
           {onToggleFocus ? (
-            <button type="button" className="button button--ghost button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-key={shortcutsOn ? "F" : undefined}>
-              <Icon name={isFocused ? "unfocus" : "focus"} size={16} />
-              {isFocused ? "Exit focus mode" : "Focus mode"}
+            <button type="button" className="icon-button button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-tip={isFocused ? "Exit focus mode" : "Focus mode"} data-key={shortcutsOn ? "F" : undefined}>
+              <Icon name={isFocused ? "unfocus" : "focus"} />
+              <span className="visually-hidden">{isFocused ? "Exit focus mode" : "Focus mode"}</span>
             </button>
           ) : null}
           {nextAction ? <p className="detail-panel__next-hint">{NEXT_STEP_HINT[nextAction]}</p> : null}

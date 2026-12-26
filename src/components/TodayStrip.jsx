@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { layoutDay, nowPosition, torontoMinutes } from "../lib/dayStrip";
 import { conflictLevel } from "../lib/jobMetrics";
 import { Icon } from "./icons";
-import { StatusPill } from "./StatusPill";
 
 // "Today" as a dispatch board: each confirmed or finished job as a block on a time axis. Selecting a block opens the
 // booking. On phones the axis drops away and the same blocks become a plain list in time order.
@@ -33,7 +32,8 @@ export function TodayStrip({ jobs, selectedRequestId, onSelect, conflicts }) {
             <button type="button" data-stage={job.status} className={`today-block today-block--${job.status.toLowerCase()}`} data-conflict={conflictLevel(conflicts?.get(requestId)) || undefined} aria-current={requestId === selectedRequestId || undefined} title={`${job.customerName}, ${startLabel} to ${endLabel}${conflicts?.has(requestId) ? ". Overlaps another booking." : ""}`} onClick={() => onSelect(job)}>
               <span className="today-block__time">{startLabel} to {endLabel}</span>
               <span className="today-block__name">{job.customerName}</span>
-              <StatusPill status={job.status} />
+              {job.status === "DONE" ? <Icon name="check" size={14} /> : null}
+              <span className="visually-hidden">{job.status === "DONE" ? "Done" : "Confirmed"}</span>
             </button>
           </li>
         ))}

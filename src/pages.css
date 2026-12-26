@@ -271,7 +271,10 @@
 .finance-extra .kpi__value { font-size: var(--text-xl); }
 .fgrid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); align-items: start; gap: var(--space-4); }
 .fgrid__main, .fgrid__side { display: grid; gap: var(--space-4); min-width: 0; }
-.fgrid__samples { grid-column: 1 / -1; display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: var(--space-5); padding-top: var(--space-4); border-top: 1px solid var(--line-strong); }
+.finance-samples { grid-column: 1 / -1; border-top: 1px solid var(--line-strong); }
+.finance-samples > summary { padding-block: var(--space-3); font-weight: 600; }
+.finance-samples > summary span { margin-left: var(--space-2); color: var(--muted); font-size: var(--text-sm); font-weight: 400; }
+.fgrid__samples { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: var(--space-5); padding-top: var(--space-2); }
 .fcard { display: grid; align-content: start; gap: var(--space-3); min-width: 0; padding: var(--space-4); background: var(--surface); }
 .fgrid__samples .fcard { padding: 0; background: none; }
 .fcard__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); }

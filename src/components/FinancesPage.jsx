@@ -221,7 +221,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
           <HBars rows={svc} />
         </Card>
         </div>
-        {isDemo ? <div className="fgrid__samples">
+        {isDemo ? <details className="finance-samples"><summary>Sample estimates <span>Crew load, payout, HST and margin, worked out from demo rates</span></summary><div className="fgrid__samples">
         <Card title="Crew load, next 14 days" flag="Demo capacity">
           <Capacity rows={cap} today={today} />
           <p className="fcard__foot">Crew-hours booked against three sample crews of eight hours. Green is confirmed work, grey may still change.</p>
@@ -238,7 +238,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
           <p className="bigfig">{Math.round(mg.pct * 100)}%</p>
           <dl className="fcard__dl"><div><dt>Booked</dt><dd>{money(mg.revenue)}</dd></div><div><dt>Crew labour</dt><dd>−{money(Math.round(mg.labour))}</dd></div><div><dt>Fuel</dt><dd>−{money(Math.round(mg.fuel))}</dd></div><div className="is-total"><dt>Left over</dt><dd>{money(Math.round(mg.revenue) - Math.round(mg.labour) - Math.round(mg.fuel))}</dd></div></dl>
         </Card>
-        </div> : null}
+        </div></details> : null}
       </div>
     </section>
   );
