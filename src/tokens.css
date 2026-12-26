@@ -6,6 +6,11 @@
 @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "IBM Plex Sans Condensed"; font-style: normal; font-weight: 500; font-display: swap; src: url("/fonts/ibm-plex-sans-condensed-latin-500-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "IBM Plex Sans Condensed"; font-style: normal; font-weight: 600; font-display: swap; src: url("/fonts/ibm-plex-sans-condensed-latin-600-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+/* Stand-ins while Plex loads: a system face scaled to the same width and height, so lines do not re-wrap when it arrives. */
+@font-face { font-family: "Plex Stand-in"; font-weight: 400 500; src: local("Arial"), local("Liberation Sans"), local("Helvetica"); size-adjust: 101.4%; ascent-override: 101.1%; descent-override: 27.1%; line-gap-override: 0%; }
+@font-face { font-family: "Plex Stand-in"; font-weight: 600; src: local("Arial Bold"), local("Liberation Sans Bold"), local("Helvetica Bold"); size-adjust: 97.9%; ascent-override: 104.7%; descent-override: 28.1%; line-gap-override: 0%; }
+@font-face { font-family: "Plex Condensed Stand-in"; font-weight: 400 500; src: local("Arial"), local("Liberation Sans"), local("Helvetica"); size-adjust: 93.4%; ascent-override: 109.8%; descent-override: 29.4%; line-gap-override: 0%; }
+@font-face { font-family: "Plex Condensed Stand-in"; font-weight: 600; src: local("Arial Bold"), local("Liberation Sans Bold"), local("Helvetica Bold"); size-adjust: 88.5%; ascent-override: 115.8%; descent-override: 31.1%; line-gap-override: 0%; }
 /* Design tokens: the one file to change to re-theme or white-label. The other sheets read these values and hold no raw
    colours.
 
@@ -66,9 +71,9 @@
   --scrim: rgba(8, 24, 29, 0.55);
   --shadow: rgba(8, 24, 29, 0.22);
 
-  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --sans: "IBM Plex Sans", "Plex Stand-in", system-ui, sans-serif;
   /* Names, headings and figures: the narrow cut used on timetables, so long names and money fit without shrinking. */
-  --condensed: "IBM Plex Sans Condensed", "IBM Plex Sans", "Arial Narrow", system-ui, sans-serif;
+  --condensed: "IBM Plex Sans Condensed", "Plex Condensed Stand-in", "Arial Narrow", system-ui, sans-serif;
   /* Identifiers and recorded timestamps only. */
   --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
 
@@ -82,16 +87,15 @@
   --gutter: clamp(14px, 2.2vw, 32px);
 
   /* Type. The root is 93.75% (15px by default) and follows the browser setting; 0.8rem is the floor. */
-  --text-xs: 0.8rem;
-  --text-sm: 0.8667rem;
+  --text-xs: 0.8rem; /* tags, axis ticks, identifiers */
+  --text-sm: 0.9333rem; /* labels and supporting lines: a clear step above a tag, a small step below body */
   --text-md: 1rem;
   --text-lg: 1.2rem;
   --text-xl: 1.4667rem;
   --text-2xl: 1.8667rem;
   --text-3xl: 2.5333rem;
-  --track-caps: 0.02em;
-  --track-caps-wide: 0.04em;
   --track-display: -0.01em;
+  --leading: 1.5;
 
   /* One radius for things you press or pick up, a larger one for the dock and dialogs. Page regions have none. */
   --radius: 5px;
@@ -176,6 +180,8 @@
   --red-soft: #3a1f1e;
   --red-text: #ffd2ce;
 
+  /* Light letters on graphite spread, so they get a little more air. */
+  --leading: 1.55;
   --focus: #f5bf1f;
   --hover-wash: rgba(255, 255, 255, 0.05);
   --scrim: rgba(5, 6, 7, 0.72);

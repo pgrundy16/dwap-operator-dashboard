@@ -4,12 +4,13 @@
 
 * { box-sizing: border-box; }
 html, body, #root { min-height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; font-synthesis: none; }
+body { margin: 0; background: var(--bg); color: var(--text); line-height: var(--leading); font-synthesis: none; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 [hidden] { display: none !important; }
 h1, h2, h3, h4, p, dl, dd, ol, ul { margin: 0; }
 h1, h2, h3, h4 { text-wrap: balance; }
 p, li, dd { text-wrap: pretty; }
+:root[data-theme="dark"] body, .ink { letter-spacing: 0.004em; }
 em { font-style: normal; }
 a { color: inherit; text-underline-offset: 3px; }
 summary { min-height: var(--target-compact); padding-block: 6px; cursor: pointer; }
