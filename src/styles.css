@@ -4,6 +4,9 @@
 
 * { box-sizing: border-box; }
 html, body, #root { min-height: 100%; }
+/* Whatever takes focus stops clear of the sticky tabs above and the save bar and dock below. */
+html, .pipe-drawer { scroll-padding-block: var(--clear-top) calc(var(--dock-clear) + var(--clear-bar)); }
+.pipe-drawer { --dock-clear: 0px; }
 body { margin: 0; background: var(--bg); color: var(--text); line-height: var(--leading); font-synthesis: none; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 [hidden] { display: none !important; }
@@ -152,7 +155,7 @@ summary { min-height: var(--target-compact); padding-block: 6px; cursor: pointer
 
 /* ---------- The desk: queue and booking ---------- */
 .dashboard-grid { display: grid; grid-template-columns: minmax(280px, 350px) minmax(0, 1fr); align-items: start; margin-inline: calc(-1 * var(--gutter)); background: linear-gradient(var(--surface-2) 0 0) 0 0 / clamp(280px, 350px, 100%) 100% no-repeat, var(--surface); min-height: 60vh; }
-.list-panel { position: sticky; top: 0; max-height: calc(100vh - var(--dock-clear)); overflow-y: auto; padding: var(--space-4) 0 var(--space-4); border-right: 1px solid var(--line); background: var(--surface-2); view-transition-name: queue; }
+.list-panel { scroll-padding-block: 3rem; position: sticky; top: 0; max-height: calc(100vh - var(--dock-clear)); overflow-y: auto; padding: var(--space-4) 0 var(--space-4); border-right: 1px solid var(--line); background: var(--surface-2); view-transition-name: queue; }
 .list-panel > :not(.job-list) { margin-inline: var(--gutter) var(--space-4); }
 .panel-heading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
 .panel-heading h2 { font-family: var(--condensed); font-size: var(--text-lg); font-weight: 600; }
@@ -546,7 +549,10 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .figures { display: none; }
   .demo-chip__panel { position: fixed; top: 64px; right: var(--space-3); left: var(--space-3); width: auto; }
 
-  .overview { gap: var(--space-3); padding-block: 0 var(--space-4); }
+  .nextup { flex-wrap: nowrap; padding-block: 0 var(--space-1); }
+  .nextup__job { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nextup__meta, .app-shell--detail .nextup { display: none; }
+  .overview { gap: var(--space-2); padding-block: 0 var(--space-2); }
   .stats-grid { grid-template-columns: repeat(4, auto); justify-content: space-between; margin-inline: calc(-1 * var(--space-2)); }
   .stat-card__button { align-content: start; padding: var(--space-2); }
   .stat-card__value { font-size: var(--text-2xl); }
@@ -566,6 +572,11 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .list-panel > :not(.job-list) { margin-right: var(--gutter); }
   .job-list > *, .job-card { padding-right: var(--gutter); }
   .overview[data-mobile="detail"], .dashboard-grid[data-mobile="detail"] .list-panel, .dashboard-grid[data-mobile="list"] .detail-panel { display: none; }
+  /* One line a fact, label then value, so the tabs start on the first screen. */
+  .job-facts { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); padding-block: var(--space-3); }
+  .job-fact { grid-template-columns: 5.6rem minmax(0, 1fr); align-items: baseline; gap: 0 var(--space-3); }
+  .job-fact > :is(button, dl) { grid-column: 2; }
+  .detail-panel__header { padding-block: var(--space-4) var(--space-3); }
   .back-to-queue { display: inline-flex; align-items: center; gap: 6px; min-height: var(--target-touch); margin: calc(-1 * var(--space-3)) 0 0; padding: 0; border: 0; background: transparent; color: var(--soft); font-weight: 500; cursor: pointer; }
   .journey__step:hover .journey__tip { visibility: hidden; opacity: 0; }
   .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }

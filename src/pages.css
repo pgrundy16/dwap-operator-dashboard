@@ -78,8 +78,10 @@
 .week__line { position: absolute; right: 0; left: 0; border-top: 1px solid var(--line); }
 .week__now { position: absolute; z-index: 1; right: 0; left: 0; border-top: 2px solid var(--gold); }
 .week__now::before { content: ""; position: absolute; top: -6px; left: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 1px var(--gold-text); }
-.week__travel { position: absolute; z-index: 1; left: 14px; width: 5px; background: var(--line-strong); }
-.week__travel.is-tight { background: var(--red); }
+.week__travel { position: absolute; z-index: 1; left: 5px; display: flex; align-items: center; gap: 4px; min-height: max(1.15rem, var(--drive)); padding-left: 11px; color: var(--muted); font-size: var(--text-xs); line-height: 1.2; }
+.week__travel::before { content: ""; position: absolute; top: 0; left: 0; width: 4px; height: var(--drive); min-height: 4px; background: var(--line-strong); }
+.week__travel.is-tight { color: var(--red); font-weight: 600; }
+.week__travel.is-tight::before { background: var(--red); }
 .wblock { position: absolute; z-index: 2; display: grid; align-content: start; gap: 1px; padding: 6px 8px 6px 12px; overflow: hidden; border: 1px solid transparent; border-radius: var(--radius); background: var(--surface); line-height: 1.35; text-align: left; cursor: pointer; }
 .wblock > * { min-width: 0; }
 .wblock.is-committed { border-color: color-mix(in srgb, var(--green) 45%, var(--green-soft)); background: var(--green-soft); box-shadow: inset 4px 0 0 var(--stage); }

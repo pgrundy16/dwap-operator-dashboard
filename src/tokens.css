@@ -108,6 +108,8 @@
   --fast: 120ms;
   --medium: 200ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --clear-top: 4rem; /* the sticky tab row */
+  --clear-bar: 5.5rem; /* the booking's save bar */
   --dock-clear: 0px; /* room the bottom dock takes; zero while the dock is in the header */
 
   font-family: var(--sans);

@@ -131,7 +131,12 @@ export function JobDetail({
     if (needsTerms || (quote !== null && quoteError) || (deposit !== null && depositError) || needsHours || (quoteDraft.actualDurationHours !== "" && actualError) || estimateError) {
       setTouched({ quote: true, deposit: true });
       showTab(needsTerms || quoteError || depositError ? "billing" : "schedule");
-      window.requestAnimationFrame(() => document.querySelector('input[aria-invalid="true"]:not(:disabled)')?.focus());
+      window.requestAnimationFrame(() => {
+        // Centre the whole field, so its label and message are readable above the save bar.
+        const field = document.querySelector('input[aria-invalid="true"]:not(:disabled)');
+        field?.focus({ preventScroll: true });
+        field?.closest("label")?.scrollIntoView({ block: "center", behavior: "instant" });
+      });
       return;
     }
     setActiveAction(name);
