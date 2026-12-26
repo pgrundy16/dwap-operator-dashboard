@@ -109,6 +109,9 @@ summary { min-height: var(--target-compact); padding-block: 6px; cursor: pointer
 .dashboard-notices p { padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--surface-2); overflow-wrap: anywhere; }
 .dashboard-notices [role="alert"] { background: var(--red-soft); color: var(--red-text); }
 .dashboard-notices .notice--verified { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); background: var(--green-soft); animation: fade var(--medium) ease both; }
+/* Good news floats above the save bar, so finishing an action never moves the page under the pointer. */
+.dashboard-notices .notice--verified { position: fixed; z-index: 70; right: var(--gutter); bottom: calc(var(--dock-clear) + var(--clear-bar)); left: var(--gutter); max-width: 38rem; margin-inline: auto; padding: var(--space-3) var(--space-4); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px var(--shadow); }
+.dashboard-notices:not(:has([role="alert"])) { padding-block: 0; }
 .notice__text { display: inline-flex; align-items: center; gap: var(--space-2); }
 .notice__text svg { flex: none; color: var(--green); }
 
@@ -256,6 +259,8 @@ summary { min-height: var(--target-compact); padding-block: 6px; cursor: pointer
 .chip--alert { background: var(--red-soft); color: var(--red); }
 .conflict-flag { display: inline-flex; align-items: center; justify-self: start; gap: 3px; padding: 0; border: 0; background: none; font-size: var(--text-sm); font-weight: 500; text-align: left; }
 .conflict-flag svg { flex: none; }
+.conflict-flag { align-items: baseline; }
+.conflict-flag svg { translate: 0 2px; }
 button.conflict-flag { min-height: var(--target-compact); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .conflict-flag--hard { color: var(--red); }
 .conflict-flag--soft { color: var(--gold-text); }
@@ -651,6 +656,12 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .button:active:not(:disabled) { translate: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
+
+/* ---------- Loading places ---------- */
+.ghost { display: inline-block; width: 1.4em; height: 0.72em; border-radius: var(--radius-sm); background: var(--line); }
+.ghost--line { width: 16rem; max-width: 70%; height: calc(var(--target-compact) - 12px); margin-block: 6px; }
+.today-strip--loading { height: 4.9rem; border-radius: var(--radius); background: linear-gradient(var(--line), var(--line)) 0 100% / 100% 1px no-repeat; }
+@media (max-width: 45em) { .today-strip--loading { height: 3.4rem; } }
 
 /* ---------- Paper ----------
    The work without the controls around it, in the print colours from tokens.css. */

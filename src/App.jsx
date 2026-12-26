@@ -252,7 +252,7 @@ export default function App() {
       else if (key === "f" && visibleJobs.includes(selectedJob)) toggleFocus();
       else if (key === "/" && !isFocused) searchRef.current?.focus();
       else if (/^[1-9]$/.test(key) && Number(key) <= JOB_TABS.length) setActiveTab(JOB_TABS[Number(key) - 1][0]);
-      else if ((key === "j" || key === "k") && visibleJobs.length && !isDraftDirty && !isSaving) {
+      else if ((key === "j" || key === "k") && visibleJobs.length && !isSaving) {
         const index = visibleJobs.findIndex((job) => job.requestId === selectedJob?.requestId);
         const next = visibleJobs[Math.min(Math.max(index + (key === "j" ? 1 : -1), 0), visibleJobs.length - 1)];
         if (next) selectJob(next.requestId);
@@ -261,7 +261,7 @@ export default function App() {
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, isDraftDirty, selectedJob, visibleJobs, toggleFocus, selectJob, refresh]);
+  }, [isUnlocked, shortcutsOn, isLoading, isSaving, isFocused, selectedJob, visibleJobs, toggleFocus, selectJob, refresh]);
 
   // Ctrl/Cmd+K toggles the jump palette once the dashboard is unlocked.
   useJumpShortcut(isUnlocked, useCallback(() => setPaletteOpen((value) => !value), []));
@@ -272,6 +272,10 @@ export default function App() {
     ...(view === "operations" && visibleJobs.includes(selectedJob) ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
     ...(view === "operations" && !isFocused && mobileView === "list" ? [{ id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) }] : []),
   ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading, view, visibleJobs, mobileView, refresh]);
+
+  const boardRef = useRef(null);
+  const boardHeight = useRef(0);
+  useLayoutEffect(() => { if (boardRef.current?.offsetHeight) boardHeight.current = boardRef.current.offsetHeight; });
 
   const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }), []);
   const setView = useCallback((next) => {
@@ -421,6 +425,7 @@ export default function App() {
         onOpenPalette={() => setPaletteOpen(true)}
       />
       <span id="page-start" tabIndex={-1} />
+      {isLoading && ["operations", "week", "dispatch"].includes(view) ? <p className="nextup ink" aria-hidden="true"><i className="ghost ghost--line" /></p> : null}
       {!complete || view === "pipeline" || view === "finances" ? null : <NextUp jobs={jobs} onOpen={openInOperations} skipToday={view === "operations"} />}
       <div className={`scan ink${isLoading || isSaving ? " scan--on" : ""}`} aria-hidden="true" />
 
@@ -433,7 +438,12 @@ export default function App() {
           : feedback.state === "success" && saveState === "idle" ? <p className="notice--verified" role="status">Saved and verified for {feedback.name}.</p> : null}
       </div>
 
-      {complete && <section className="overview ink" aria-label="Today" data-mobile={mobileView} hidden={view !== "operations"}>
+      {/* The board keeps its place while the list loads, so nothing below it jumps when the numbers arrive. */}
+      {isLoading && view === "operations" ? <section className="overview overview--loading ink" aria-hidden="true" data-mobile={mobileView} style={{ minHeight: boardHeight.current || undefined }}>
+        <div className="stats-grid">{["Jobs today", "New requests", "Deposit not paid", "To collect today"].map((label) => <article key={label} className="stat-card"><div className="stat-card__button"><span className="stat-card__label">{label}</span><strong className="stat-card__value"><i className="ghost" /></strong></div></article>)}</div>
+        <div className="today-strip today-strip--loading" />
+      </section> : null}
+      {complete && <section ref={boardRef} className="overview ink" aria-label="Today" data-mobile={mobileView} hidden={view !== "operations"}>
         <div className="stats-grid">
           <StatCard label="Jobs today" value={<AnimatedNumber value={todayStats.jobsToday} />} helper="Confirmed or done today" pressed={quickFilter === "today"} onToggle={() => toggleQuick("today")} />
           <StatCard label="New requests" value={<AnimatedNumber value={stats.pending} />} helper="Needs quote and deposit" accent={stats.pending ? "gold" : ""} pressed={quickFilter === "new"} onToggle={() => toggleQuick("new")} />
