@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { layoutDay, nowPosition, torontoMinutes } from "../lib/dayStrip";
 import { conflictLevel } from "../lib/jobMetrics";
+import { Icon } from "./icons";
 import { StatusPill } from "./StatusPill";
 
 // "Today" as a dispatch board: each confirmed or finished job as a block on a time axis. Selecting a block opens the
@@ -37,6 +38,8 @@ export function TodayStrip({ jobs, selectedRequestId, onSelect, conflicts }) {
           </li>
         ))}
       </ol>
+      {items.every(({ job }) => job.status === "DONE")
+        ? <p className="today-strip__wrap" role="status"><Icon name="check" size={16} />{items.length === 1 ? "Today's job is done." : `All ${items.length} of today's jobs are done.`}</p> : null}
     </section>
   );
 }

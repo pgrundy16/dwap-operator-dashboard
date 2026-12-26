@@ -150,6 +150,7 @@ summary { min-height: var(--target-compact); padding-block: 6px; cursor: pointer
 .today-block__name { overflow: hidden; font-family: var(--condensed); font-size: var(--text-md); font-weight: 600; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; order: -2; }
 .today-block .status-pill { order: -1; }
 .today-block__time { grid-column: 1 / -1; overflow: hidden; color: var(--muted); font-size: var(--text-xs); line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
+.today-strip__wrap { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--green); font-weight: 500; }
 .today-strip__toggle { display: none; }
 @container (max-width: 210px) { .today-block .status-pill { display: none; } }
 
@@ -616,7 +617,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 @keyframes saved { from { box-shadow: inset 0 3px 0 var(--green); } to { box-shadow: inset 0 3px 0 transparent; } }
 .tab-panel:not([hidden]) { animation: fade var(--medium) ease both; }
 .detail-panel[data-save="success"] { animation: saved 1400ms ease-out; }
-:is(.queue-clear, .notice__text) path { stroke-dasharray: 24; animation: tick 420ms var(--ease-out) 120ms both; }
+:is(.queue-clear, .notice__text, .today-strip__wrap) path { stroke-dasharray: 24; animation: tick 420ms var(--ease-out) 120ms both; }
 @media (prefers-reduced-motion: no-preference) {
   :is(.confirm-sheet, .palette)[open] { animation: settle var(--medium) var(--ease-out); }
   .job-card--skeleton i { animation: fade 900ms ease-in-out infinite alternate; }
@@ -631,7 +632,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   ::view-transition-old(booking-name) { display: none; }
   ::view-transition-new(booking-name) { animation: none; }
 }
-@media (prefers-reduced-motion: reduce) { .queue-clear path, .notice__text path { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.queue-clear, .notice__text, .today-strip__wrap) path { animation: none; } }
 @media (prefers-reduced-motion: reduce) {
   .job-card--active::before { animation: none; }
   .tab::before, .journey__step i::after { transition: none; }
