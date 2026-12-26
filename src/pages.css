@@ -98,7 +98,7 @@
 .wblock.is-narrow .commit { flex-wrap: wrap; font-size: var(--text-xs); }
 .wblock.is-narrow .commit svg { display: none; }
 .week-agenda { display: none; }
-@media (max-width: 1239px) { .wblock.is-narrow .commit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 77.4375em) { .wblock.is-narrow .commit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 
 /* One day: three rows on one clock */
 .tl { --label: 9.5rem; display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-5) var(--space-4) var(--space-4); background: var(--surface); }
@@ -350,12 +350,12 @@
 .activity__amt { order: 2; }
 
 /* ---------- Narrower screens ---------- */
-@media (min-width: 1100px) {
+@media (min-width: 68.75em) {
   .pipe--open { padding-right: calc(680px + var(--space-4) - var(--gutter)); }
   .pipe--open .board__lanes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
-@media (max-width: 1240px) { .day-row { grid-template-columns: 9.5rem minmax(0, 1fr) auto 5rem; } .day-row .payment { display: none; } }
-@media (max-width: 1099px) {
+@media (max-width: 77.5em) { .day-row { grid-template-columns: 9.5rem minmax(0, 1fr) auto 5rem; } .day-row .payment { display: none; } }
+@media (max-width: 68.6875em) {
   .board__lanes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .pipe-drawer { bottom: calc(var(--dock-clear) - var(--space-2)); }
   .fgrid { grid-template-columns: minmax(0, 1fr); }
@@ -366,7 +366,7 @@
   .dispatch__map .route-map svg { aspect-ratio: 1.9; }
 }
 @media (max-width: 860px), (pointer: coarse) { .segmented button, .toggle-chip, .back-link, .week__jump input:not([type="checkbox"]), .daypick__jump input:not([type="checkbox"]) { min-height: var(--target-touch); } }
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .board { gap: var(--space-3); padding-block: 0 var(--space-4); }
   .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-4); }
   .tile strong, .kpi__value { font-size: var(--text-2xl); }
@@ -434,4 +434,4 @@
   :is(.ledger-lite__name, .activity__main) { display: grid; }
   :is(.ledger-lite__name, .activity__main) > span { margin-left: 0; }
 }
-@media (max-width: 22rem) { .kpis { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 22em) { .kpis { grid-template-columns: minmax(0, 1fr); } }

@@ -1,3 +1,4 @@
+/* Breakpoints are in em, so a browser set to larger text gets the roomier narrow layout instead of a squeezed wide one. */
 /* Shell, Operations and everything shared. "The board and the desk": a dark band across the top of each page holds the
    schedule and the figures; the bright area under it is where bookings are read and edited. See DESIGN.md. */
 @import "./tokens.css";
@@ -360,7 +361,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 .field-warning { color: var(--gold-text); }
 .quote-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: var(--space-4); max-width: 60rem; }
 .quote-grid__wide { grid-column: 1 / -1; }
-.quote-grid__check { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
+.quote-grid__check { min-height: var(--target-compact); grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); }
 
 .button, .quote-actions button, .communication-history button { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: var(--target); padding: 4px var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: var(--text-md); font-weight: 500; line-height: 1.25; text-align: center; text-decoration: none; cursor: pointer; transition: background-color var(--fast) ease, border-color var(--fast) ease; }
 :is(.button, .quote-actions button, .communication-history button):hover:not(:disabled) { border-color: var(--text); background: var(--surface-2); }
@@ -377,6 +378,9 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 .quote-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .action-bar { position: sticky; z-index: 10; bottom: max(0px, calc(var(--dock-clear) - var(--space-2))); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--pad); border-top: 1px solid var(--line-strong); background: var(--surface); }
+/* Below the bar there is only the dock, so page text never shows in the strip between them. */
+.action-bar::after { content: ""; position: absolute; top: 100%; right: 0; left: 0; height: var(--dock-clear); background: inherit; pointer-events: none; }
+.pipe-drawer .action-bar::after { content: none; }
 .action-bar__state { flex: 1 1 16rem; color: var(--muted); font-size: var(--text-sm); }
 .action-bar__state--success { color: var(--green); font-weight: 500; }
 .action-bar__state--error { color: var(--red); font-weight: 500; }
@@ -518,19 +522,19 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 .app-fault__ref { color: var(--muted); font-family: var(--mono); font-size: var(--text-sm); }
 
 /* ---------- Narrower screens ---------- */
-@media (max-width: 1599px) { .app-header .sync:not(.sync--error) .sync__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 99.9375em) { .app-header .sync:not(.sync--error) .sync__text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 /* Tighter desktops: dock tiles stack their icon over the name instead of dropping either one. */
-@media (min-width: 1100px) and (max-width: 1399px) {
+@media (min-width: 68.75em) and (max-width: 87.4375em) {
   .dock--header .dock__item { flex-direction: column; gap: 1px; min-width: 72px; min-height: 46px; padding: 0 var(--space-1); font-size: var(--text-xs); line-height: 1.2; }
 }
-@media (min-width: 1100px) and (max-width: 1259px) {
+@media (min-width: 68.75em) and (max-width: 78.6875em) {
   .app-header { gap: var(--space-3); }
   .app-header__company, .demo-chip__more { display: none; }
   .app-header__side, .figures, .month { gap: var(--space-3); }
 }
-@media (max-width: 1239px) { .overview { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 77.4375em) { .overview { grid-template-columns: minmax(0, 1fr); } }
 
-@media (max-width: 1099px) {
+@media (max-width: 68.6875em) {
   .app-header { grid-template-columns: minmax(0, 1fr) auto; justify-content: stretch; }
   .dock--header { display: none; }
   .dock--float { position: fixed; z-index: 60; right: var(--space-2); bottom: max(var(--space-2), env(safe-area-inset-bottom)); left: var(--space-2); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 520px; margin-inline: auto; border-color: var(--line-strong); border-radius: 18px; background: var(--board); box-shadow: 0 8px 24px var(--shadow); view-transition-name: mobile-dock; }
@@ -538,19 +542,19 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .dock--float [data-tip]:is(:hover, :focus-visible)::after { content: none; }
   ::view-transition-group(mobile-dock) { z-index: 2; animation: none; }
 }
-@media (max-width: 1099px) and (max-height: 500px) {
+@media (max-width: 68.6875em) and (max-height: 31.25em) {
   .dock--float .dock__item { min-height: var(--target-touch); }
   .dock--float .dock__label { display: none; }
 }
 
 @media (max-width: 860px), (pointer: coarse) {
-  .job-filters button, .job-filters__more select, .quick-filter .button, .button, .icon-button, .demo-chip__button, .owed-chip, .nextup__job, button.conflict-flag, .search input, .detail-panel__settled, summary { min-height: var(--target-touch); }
+  .job-filters button, .job-filters__more select, .quick-filter .button, .button, .quote-actions button, .communication-history button, .quote-grid__check, .communication-panel > label, .icon-button, .demo-chip__button, .owed-chip, .nextup__job, button.conflict-flag, .search input, .detail-panel__settled, summary { min-height: var(--target-touch); }
   .icon-button { min-width: var(--target-touch); }
   .detail-field a { display: inline-flex; align-items: center; min-height: var(--target-touch); }
   .detail-field--card:has(a) { align-items: center; padding-block: 0; }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .app-header { gap: var(--space-2); padding-block: var(--space-2); }
   .app-header__mark, .demo-chip__more, .app-header .sync:not(.sync--error) { display: none; }
   .app-header__side { display: contents; }
@@ -593,12 +597,14 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .tabs [data-key]::after { content: none; }
   .action-bar { padding-block: var(--space-2); }
   .action-bar__state { flex-basis: 100%; }
-  .action-bar__state:empty { display: none; }
+  /* The sentence under the main button already says this; only a lock or a result needs the room. */
+  .action-bar__state:empty, .action-bar__state--idle:not([data-lock]) { display: none; }
+  .button--focus { display: none; }
   .action-bar .button { flex: 1 1 0; }
   .confirm-sheet__actions .button { flex: 1 1 100%; }
   .confirm-sheet__actions .button--primary { order: -1; }
 }
-@media (max-width: 22rem) {
+@media (max-width: 22em) {
   .job-filters { grid-template-columns: repeat(3, 1fr); }
   .job-filters__more { grid-column: 1 / -1; }
   .dock--float .dock__label { display: none; }
@@ -629,7 +635,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 ::view-transition-old(pipe-drawer):only-child { animation: drawer-out var(--fast) ease-in both; }
 ::view-transition-group(*) { animation-duration: var(--medium); animation-timing-function: var(--ease-out); }
 ::view-transition-old(*), ::view-transition-new(*) { animation-duration: var(--fast); }
-@media (max-width: 720px) and (prefers-reduced-motion: no-preference) {
+@media (max-width: 45em) and (prefers-reduced-motion: no-preference) {
   .dashboard-grid[data-mobile="detail"] .detail-panel__who h2 { view-transition-name: booking-name; }
   ::view-transition-old(booking-name) { display: none; }
   ::view-transition-new(booking-name) { animation: none; }
@@ -642,4 +648,13 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .scan--on::after { width: 100%; animation: none; }
   .button:active:not(:disabled) { translate: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
+}
+
+/* ---------- Paper ----------
+   The work without the controls around it, in the print colours from tokens.css. */
+@media print {
+  :is(.dock, .app-header__side, .nextup, .action-bar, .list-panel, .job-filters, .segmented, .daypick, .week__nav > :not(.week__range), .pipe__tools, .detail-panel__next, .tabs, .skip-link) { display: none !important; }
+  .app-shell { padding: 0; }
+  .dashboard-grid { display: block; }
+  .route-card, .pipe-card, .day-row, .fcard, .detail-section { break-inside: avoid; }
 }

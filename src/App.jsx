@@ -206,7 +206,7 @@ export default function App() {
   const selectJob = useStableCallback(async (requestId, destination = "operations", card) => {
     if (!requestId || isSaving || isLoading || dataError || !selectBooking(jobs, requestId)) return false;
     if (requestId !== selectedRequestId && !await allowDiscard()) return false;
-    const mobile = destination === "operations" && window.matchMedia("(max-width: 720px)").matches;
+    const mobile = destination === "operations" && window.matchMedia("(max-width: 45em)").matches;
     const apply = () => {
       if (requestId !== selectedRequestId) {
         actions.clearError();

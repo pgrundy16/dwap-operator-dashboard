@@ -82,7 +82,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
     const place = () => {
       const header = document.querySelector(".app-header");
       const bottom = header ? Math.max(0, Math.round(header.getBoundingClientRect().bottom)) : 0;
-      sectionRef.current?.style.setProperty("--drawer-top", window.matchMedia("(max-width: 720px)").matches ? "0px" : `${bottom}px`);
+      sectionRef.current?.style.setProperty("--drawer-top", window.matchMedia("(max-width: 45em)").matches ? "0px" : `${bottom}px`);
     };
     place();
     window.addEventListener("scroll", place, { passive: true });

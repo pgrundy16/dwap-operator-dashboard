@@ -8,7 +8,7 @@ import { Icon } from "./icons";
 export function TodayStrip({ jobs, selectedRequestId, onSelect, conflicts }) {
   const { items, ticks, lanes, start, end } = layoutDay(jobs);
   const [minutes, setMinutes] = useState(() => torontoMinutes());
-  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 720px)").matches);
+  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 45em)").matches);
   useEffect(() => {
     const timer = window.setInterval(() => setMinutes(torontoMinutes()), 60000);
     return () => window.clearInterval(timer);
@@ -30,7 +30,7 @@ export function TodayStrip({ jobs, selectedRequestId, onSelect, conflicts }) {
         {items.map(({ requestId, job, lane, left, width, startLabel, endLabel }, index) => (
           <li key={requestId} style={{ "--left": `${left}%`, "--width": `${width}%`, "--lane": lane, "--n": Math.min(index, 6) }}>
             <button type="button" data-stage={job.status} className={`today-block today-block--${job.status.toLowerCase()}`} data-conflict={conflictLevel(conflicts?.get(requestId)) || undefined} aria-current={requestId === selectedRequestId || undefined} title={`${job.customerName}, ${startLabel} to ${endLabel}${conflicts?.has(requestId) ? ". Overlaps another booking." : ""}`} onClick={() => onSelect(job)}>
-              <span className="today-block__time">{startLabel} to {endLabel}</span>
+              <span className="today-block__time">{startLabel.replace(":00", "")} to {endLabel.replace(":00", "")}</span>
               <span className="today-block__name">{job.customerName}</span>
               {job.status === "DONE" ? <Icon name="check" size={14} /> : null}
               <span className="visually-hidden">{job.status === "DONE" ? "Done" : "Confirmed"}</span>

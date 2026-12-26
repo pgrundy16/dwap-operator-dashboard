@@ -191,6 +191,18 @@
 }
 :root[data-theme="dark"] .ink { --surface-2: #262b30; --line: #30363c; --line-strong: #525c65; }
 
-@media (max-width: 1099px) { :root { --dock-clear: calc(84px + env(safe-area-inset-bottom)); } }
+@media (max-width: 68.6875em) { :root { --dock-clear: calc(84px + env(safe-area-inset-bottom)); } }
 /* A phone on its side: the dock drops its labels, so it needs less room. */
-@media (max-width: 1099px) and (max-height: 500px) { :root { --dock-clear: calc(62px + env(safe-area-inset-bottom)); } }
+@media (max-width: 68.6875em) and (max-height: 31.25em) { :root { --dock-clear: calc(62px + env(safe-area-inset-bottom)); } }
+
+/* Paper: ink on white in either look. */
+@media print {
+  :root, .ink, :root[data-theme="dark"], :root[data-theme="dark"] .ink {
+    color-scheme: light;
+    --board: #ffffff; --bg: #ffffff; --surface: #ffffff; --surface-2: #ffffff;
+    --pick: #ffffff; --pick-text: #000000; --pick-muted: #444444; --day-pick: #ffffff; --day-pick-text: #000000;
+    --text: #000000; --soft: #222222; --muted: #444444; --line: #bbbbbb; --line-strong: #888888;
+    --gold-text: #6f4d00; --green: #17683f; --blue: #1d549f; --red: #a5261c; --mark: #000000; --on-mark: #ffffff;
+    --green-soft: #ffffff; --blue-soft: #ffffff; --gold-soft: #ffffff; --red-soft: #ffffff;
+  }
+}

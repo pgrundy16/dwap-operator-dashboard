@@ -416,7 +416,7 @@ export function JobDetail({
       </div>
 
       <div className="action-bar">
-        <p className={`action-bar__state action-bar__state--${saveState}`} role="status">
+        <p className={`action-bar__state action-bar__state--${saveState}`} data-lock={isReadOnly || pendingTerminal || closed || undefined} role="status">
           {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved and verified" : saveState === "error" ? `Not saved${actionError ? `: ${actionError}` : ". See the message at the top."}` : lockHint}
         </p>
         {!closed && job.status !== "DONE" ? (
