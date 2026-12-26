@@ -14,15 +14,15 @@ import {
 // dashed outlines: they may still change.
 function Commit({ job }) {
   if (job.status === "DONE") return <span className="commit commit--done"><Icon name="check" size={14} />Done</span>;
-  if (isCommitted(job)) return <span className="commit"><Icon name="lock" size={14} />Committed</span>;
-  return <span className="commit commit--open">{job.status === "NEW" ? "Tentative" : "Awaiting deposit"}</span>;
+  if (isCommitted(job)) return <span className="commit"><Icon name="lock" size={14} />Confirmed</span>;
+  return <span className="commit commit--open">{job.status === "NEW" ? "New request" : "Quote recorded"}</span>;
 }
 
 function Legend() {
   return (
     <ul className="legend" aria-label="Legend">
-      <li><i className="legend__swatch legend__swatch--committed" />Committed: confirmed or done</li>
-      <li><i className="legend__swatch legend__swatch--open" />Tentative: still needs a quote or deposit</li>
+      <li><i className="legend__swatch legend__swatch--committed" />Booked: confirmed or done</li>
+      <li><i className="legend__swatch legend__swatch--open" />Not booked yet: needs a quote or a deposit</li>
       <li><i className="legend__swatch legend__swatch--travel" />Travel</li>
     </ul>
   );
@@ -83,7 +83,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
       </div>
       <div className="page-summary">
         <p><strong>{weekJobs.length}</strong> {weekJobs.length === 1 ? "job" : "jobs"} this week</p>
-        <p><strong>{weekJobs.filter(isCommitted).length}</strong> committed</p>
+        <p><strong>{weekJobs.filter(isCommitted).length}</strong> booked in</p>
         <p><strong>{formatCurrency(weekValue)}</strong> booked value</p>
       </div>
       </div>
@@ -193,8 +193,8 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
         </div>
       </div>
       <div className="tiles">
-        <div className="tile"><span>Jobs</span><strong>{list.length}</strong><em>{committed} committed</em></div>
-        <div className="tile"><span>Booked value</span><strong>{formatCurrency(stats.value)}</strong><em>{formatCurrency(stats.pending)} tentative</em></div>
+        <div className="tile"><span>Jobs</span><strong>{list.length}</strong><em>{committed} booked in</em></div>
+        <div className="tile"><span>Booked value</span><strong>{formatCurrency(stats.value)}</strong><em>{formatCurrency(stats.pending)} not booked yet</em></div>
         <div className="tile"><span>Driving (demo)</span><strong>{minutesLabel(stats.drive)}</strong><em>including depot legs</em></div>
         <div className="tile"><span>Downtime (demo)</span><strong>{minutesLabel(stats.idle)}</strong><em>between jobs</em></div>
       </div>

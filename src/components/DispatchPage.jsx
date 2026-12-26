@@ -100,7 +100,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
 
       {shown ? (
           <div className="tiles">
-            <div className="tile"><span>Jobs</span><strong>{list.length}</strong><em>{list.filter(isCommitted).length} committed</em></div>
+            <div className="tile"><span>Jobs</span><strong>{list.length}</strong><em>{list.filter(isCommitted).length} booked in</em></div>
             <div className="tile"><span>Estimated driving</span><strong>{minutesLabel(shown.drive)}</strong><em>{shown.km} km with depot legs</em></div>
             <div className="tile"><span>Downtime</span><strong>{minutesLabel(shown.idle)}</strong><em>{mode === "booked" ? "gaps between jobs" : "none after reordering"}</em></div>
             <div className="tile"><span>Day length</span><strong>{minutesLabel(span)}</strong><em>{clockShort(shown.leave)} to {clockShort(shown.home)}</em></div>

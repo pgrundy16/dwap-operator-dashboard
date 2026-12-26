@@ -27,7 +27,7 @@ import { useStableCallback } from "./lib/useStable";
 import { OperatorContext } from "./lib/operatorContext";
 import { selectBooking } from "./lib/actionRecovery";
 import { openBooking, withTransition } from "./lib/motion";
-import { formatCurrency } from "./lib/formatters";
+import { bookingLines, formatCurrency } from "./lib/formatters";
 import { calculateJobMetrics, calculateTodayMetrics, compareQueue, conflictMap, isDepositUnpaid, isScheduledToday } from "./lib/jobMetrics";
 import { useSession, SESSION_EXPIRED } from "./lib/useSession";
 import { useJobs, useJobSelection } from "./lib/useJobs";
@@ -183,7 +183,7 @@ export default function App() {
   const allowDiscard = useStableCallback(async () => !isDraftDirty || confirm({
     title: "Discard unsaved booking edits?",
     question: "Cancel to keep editing this booking.",
-    details: [["Request ID", selectedRequestId]],
+    details: selectedJob ? bookingLines(selectedJob) : [["Request ID", selectedRequestId]],
     will: ["Discard the changes you have not saved"],
     willNot: ["Change the saved booking"],
     confirmLabel: "Discard edits",

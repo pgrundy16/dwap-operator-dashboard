@@ -72,7 +72,7 @@ export const CommunicationPanel = memo(function CommunicationPanel({ job, isSavi
     if (!await confirm({
       title: "Approve message for manual sending",
       question: "You must send it yourself and record the outcome here.",
-      details: [["Channel", channel === "EMAIL" ? "Email" : "Quo"], ["To", destination], ["Language", language === "fr" ? "Français" : "English"]],
+      details: [["Booking", [job.customerName, job.jobId].filter(Boolean).join(", ")], ["Channel", channel === "EMAIL" ? "Email" : "Quo"], ["To", destination], ["Language", language === "fr" ? "Français" : "English"]],
       will: ["Freeze this preview and record the approval under the Request ID"],
       willNot: ["Send anything: you send it from your own email or Quo account"],
       confirmLabel: "Approve message",

@@ -5,7 +5,7 @@ import {
   recordCommunication, markLost, cancelBooking, correctTerminalReason, updateBooking,
 } from "./api";
 import { messageFor } from "../components/CommunicationPanel";
-import { formatCurrency, formatJobTime } from "./formatters";
+import { bookingLines, formatCurrency, formatJobTime } from "./formatters";
 import { confirmedMessage, doneMessage } from "./outcomes";
 import { findConflicts, isDepositUnpaid } from "./jobMetrics";
 import { paymentStatus } from "./paymentStatus";
@@ -146,7 +146,7 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     };
     if (confirmSave && !await confirm({
       title: "Save booking changes",
-      details: [["Request ID", selectedJob.requestId]],
+      details: [...bookingLines(selectedJob)],
       will: ["Update the operator record with the values shown", ...(selectedJob.status === "CONFIRMED" ? ["Reschedule its calendar event"] : [])],
       willNot: ["Message the customer"],
       confirmLabel: "Save changes",
@@ -207,8 +207,8 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     if (selectedJob.status !== "NEW") return s.setError("A quote can only be recorded while the booking is a new request.");
     if (!await confirm({
       title: "Record quote and deposit",
-      question: "Record these as manually sent?",
-      details: [["Quote", formatCurrency(decimal(draft.quoteTotal))], ["Deposit", formatCurrency(decimal(draft.depositAmount))]],
+      question: "Record this quote and deposit?",
+      details: [...bookingLines(selectedJob), ["Quote", formatCurrency(decimal(draft.quoteTotal))], ["Deposit", formatCurrency(decimal(draft.depositAmount))]],
       will: ["Save the schedule and notes shown", "Set the status to Quote recorded"],
       willNot: ["Send anything to the customer", "Create a Square invoice or charge a card"],
       confirmLabel: "Record quote and deposit",
@@ -294,7 +294,7 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     }
     if (action === "createBilling" && !await confirm({
       title: "Create Square Sandbox invoice",
-      details: [["Request ID", selectedJob.requestId], ["Quote", formatCurrency(selectedJob.quoteTotal)], ["Deposit", formatCurrency(selectedJob.depositAmount)], ["Balance", formatCurrency(selectedJob.quoteTotal - selectedJob.depositAmount)]],
+      details: [...bookingLines(selectedJob), ["Quote", formatCurrency(selectedJob.quoteTotal)], ["Deposit", formatCurrency(selectedJob.depositAmount)], ["Balance", formatCurrency(selectedJob.quoteTotal - selectedJob.depositAmount)]],
       will: ["Create or resume one invoice for this Request ID", "Publish a payment link you share yourself"],
       willNot: ["Email or text the customer", "Charge a card automatically"],
       confirmLabel: "Create invoice",
@@ -302,7 +302,7 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     if (action === "linkBilling" && await needsFreshFactor()) return;
     if (action === "linkBilling" && !await confirm({
       title: "Associate existing invoice",
-      details: [["Request ID", selectedJob.requestId]],
+      details: [...bookingLines(selectedJob)],
       will: ["Check the invoice's order Request ID and the saved amounts", "Keep the invoice's current Square state"],
       willNot: ["Send or publish the invoice"],
       confirmLabel: "Associate invoice",
@@ -399,7 +399,7 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     if (!await confirm({
       title: "Confirm booking",
       question: "Have you manually verified customer acceptance, payment and schedule?",
-      details: [["Request ID", selectedJob.requestId], ["When", formatJobTime(draft.preferredDate, draft.preferredTime)], ["Schedule check", scheduleCheck, clashes.length ? "alert" : undefined], ["Deposit", formatCurrency(decimal(draft.depositAmount || 0))], ["Payment on record", payment.label, isDepositUnpaid(selectedJob) || payment.tone === "alert" ? "warn" : undefined]],
+      details: [...bookingLines(selectedJob), ["When", formatJobTime(draft.preferredDate, draft.preferredTime)], ["Schedule check", scheduleCheck, clashes.length ? "alert" : undefined], ["Deposit", formatCurrency(decimal(draft.depositAmount || 0))], ["Payment on record", payment.label, isDepositUnpaid(selectedJob) || payment.tone === "alert" ? "warn" : undefined]],
       will: ["Set the status to Confirmed", demo ? "Simulate the calendar change in memory" : "Create the Jobs calendar event and remove the lead event"],
       willNot: ["Verify payment with Square for you", "Message the customer"],
       confirmLabel: "Confirm booking",
@@ -439,7 +439,7 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     if (!await confirm({
       title: "Mark job done",
       question: "Verify job completion and outstanding payment separately.",
-      details: [["Request ID", selectedJob.requestId], ["Actual duration", `${draft.actualDurationHours} h`]],
+      details: [...bookingLines(selectedJob), ["Actual duration", `${draft.actualDurationHours} h`]],
       will: ["Set the status to Done", "Update the calendar event's title and colour"],
       willNot: ["Reconcile or collect payment", "Message the customer"],
       confirmLabel: "Mark done",

@@ -43,8 +43,8 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
       <div className="app-header__side">
         <div className="figures">
           {monthRevenue != null ? <p className="month" title="Quoted totals of jobs completed this month. This is not a record of collected payment.">
-            <span className="figure"><span>{monthName} revenue</span> <strong><AnimatedNumber value={monthRevenue} format={formatCurrency} /></strong></span>
-            <span className="figure"><span>Completed</span> <strong><AnimatedNumber value={monthCompleted} /></strong></span>
+            <span className="figure"><span>Done in {monthName}</span> <strong><AnimatedNumber value={monthRevenue} format={formatCurrency} /></strong></span>
+            <span className="figure"><span>Jobs done</span> <strong><AnimatedNumber value={monthCompleted} /></strong></span>
           </p> : null}
           {onOpenFinances && owed > 0 ? <button type="button" className="figure owed-chip" onClick={onOpenFinances} data-tip="Open Finances"><span>Owed</span> <strong>{formatCurrency(owed)}</strong></button> : null}
         </div>

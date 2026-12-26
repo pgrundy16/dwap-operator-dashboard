@@ -58,7 +58,7 @@ function WeeklyChart({ data }) {
   const bw = (W - L) / data.length;
   const y = (v) => T + (H - T - B) * (1 - v / top);
   return (
-    <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Revenue by week: collected, still owed, and tentative">
+    <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Revenue by week: collected, still owed, and not booked yet">
       <defs><pattern id="hatchS" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" className="chart__hatch" /></pattern></defs>
       {ticks.map((v) => <g key={v}><line className="chart__grid" x1={L} x2={W} y1={y(v)} y2={y(v)} /><text className="chart__tick chart__scale" x={L - 8} y={y(v) + 4} textAnchor="end">{compact(v)}</text></g>)}
       {data.map((d, i) => {
@@ -154,7 +154,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
             <div className="weekly-values" tabIndex={0} role="region" aria-label="Weekly revenue table">
               <table>
                 <caption>Amounts by scheduled week</caption>
-                <thead><tr><th scope="col">Week of</th><th scope="col">Collected</th><th scope="col">Owed</th><th scope="col">Tentative</th></tr></thead>
+                <thead><tr><th scope="col">Week of</th><th scope="col">Collected</th><th scope="col">Owed</th><th scope="col">Not booked yet</th></tr></thead>
                 <tbody>{weekly.map((week) => (
                   <tr key={week.start}>
                     <th scope="row">{week.start}{week.sample ? " (sample)" : ""}</th>
@@ -167,7 +167,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
           <ul className="legend legend--chart">
             <li><i className="legend__swatch legend__swatch--collected" />Collected</li>
             <li><i className="legend__swatch legend__swatch--owed" />Owed</li>
-            <li><i className="legend__swatch legend__swatch--tentative" />Tentative, not booked</li>
+            <li><i className="legend__swatch legend__swatch--tentative" />Not booked yet</li>
             {isDemo ? <li><i className="legend__swatch legend__swatch--sample" />Sample history</li> : null}
           </ul>
         </Card>

@@ -17,6 +17,14 @@ const renamedLines = {
   "Deposit Sent": "Quote recorded", // the status only records details; nothing is sent
   Received: "New", Quoted: "Quote recorded", // journey steps share the status wording
   "Live job control": "Booking",
+  // The closing panel says the same facts in plain words; the shared sign-in is still named, so nobody is credited by mistake.
+  "Keep the booking, payment evidence and event identities for review.": "Close work that will not go ahead. Its history and payment records are kept.",
+  "LOST closes an unconfirmed lead. CANCELLED closes a confirmed booking and releases its Jobs calendar time. Neither changes Square payment facts or sends a customer message.": "Lost closes an unconfirmed lead. Cancelled closes a confirmed booking and frees its Jobs calendar time. Neither changes Square payments or messages the customer.",
+  "Terminal history": "Closing history",
+  "recorded Feb 5, 10:00 a.m.. Individual attribution is unavailable with the shared dashboard session. Use a reason correction for mistakes; reopening requires a new reviewed workflow.": "recorded Feb 5, 10:00 a.m.. The dashboard sign-in is shared, so it cannot say who did this. You can correct the reason. A closed booking cannot be reopened here.",
+  LOST: "Lost", CANCELLED: "Cancelled",
+  "LOST · PRICE · Synthetic reason · Feb 5, 10:00 a.m. · authenticated shared session": "Lost · Price · Synthetic reason · Feb 5, 10:00 a.m. · shared sign-in",
+  "CANCELLED is pending from Feb 5, 10:00 a.m.. Check calendar and Sheets, then retry with the saved reason. Do not start a different transition.": "Cancelling this booking started Feb 5, 10:00 a.m. and has not finished. Check the calendar and the sheet, then retry with the saved reason.",
 };
 // Removed with the unfinished Map tab; restore with the tab when routing ships.
 // The Activity tab is now a numbered timeline that lists only events that have happened, so the three empty "Pending" date cards are gone.

@@ -10,7 +10,7 @@ import { waitingDays } from "../lib/jobMetrics";
 const LANES = [
   ["NEW", "New request", ["NEW"], "Needs a quote and deposit"],
   ["DEPOSIT_SENT", "Quote recorded", ["DEPOSIT_SENT"], "Waiting on the customer"],
-  ["CONFIRMED", "Confirmed", ["CONFIRMED"], "Booked and committed"],
+  ["CONFIRMED", "Confirmed", ["CONFIRMED"], "Booked in"],
   ["CLOSED", "Done and closed", ["DONE", "LOST", "CANCELLED"], "Finished or ended"],
 ];
 const CLOSED = ["DONE", "LOST", "CANCELLED"];
@@ -98,7 +98,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
       <div className="pipe__tools">
         <label className="search"><Icon name="search" size={16} /><span className="visually-hidden">Search the pipeline</span>
           <input type="search" placeholder="Search the pipeline" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
-        <button type="button" className="toggle-chip" aria-pressed={showClosed} onClick={() => setShowClosed((v) => !v)}>Show closed</button>
+        <button type="button" className="toggle-chip" onClick={() => setShowClosed((v) => !v)}>{showClosed ? "Hide closed" : "Show closed"}</button>
       </div>
       </div>
       <div className="board__chips" role="group" aria-label="Pipeline stage">

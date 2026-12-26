@@ -14,14 +14,18 @@ import { Icon } from "./icons";
 import { RouteMap } from "./RouteMap";
 import { DEPOT, driveKm, driveMinutes, minutesLabel, place } from "../lib/schedule";
 import { paymentStatus } from "../lib/paymentStatus";
-import { conflictLevel, findConflicts } from "../lib/jobMetrics";
+import { conflictLevel, findConflicts, isDepositUnpaid } from "../lib/jobMetrics";
+
+// A recorded quote still has to reach the customer; that is a message the operator sends by hand.
+const needsQuoteMessage = (job) => job.status === "DEPOSIT_SENT" && isDepositUnpaid(job) && !(job.communications?.history || []).some((item) => item.kind === "QUOTE_DEPOSIT");
 
 // One plain sentence for what to do next on the Billing tab, so the Square tools below can stay out of the way.
 function billingNext(job) {
   if (!(job.quoteTotal > 0) || !(job.depositAmount > 0)) return "Record the quote total and deposit amount.";
-  if (job.status === "NEW" || job.status === "QUOTE_SENT") return "Send the quote and deposit request from the Messages tab.";
-  if (job.status === "DEPOSIT_SENT") return "Waiting on the deposit. Confirm it once Square or the customer shows payment.";
-  if (job.status === "CONFIRMED") return "Deposit is in. Collect the balance after the job and mark it done.";
+  if (job.status === "NEW" || job.status === "QUOTE_SENT") return "Choose Record Quote and Deposit. Nothing is sent to the customer.";
+  if (needsQuoteMessage(job)) return "No quote message is on record. Prepare one in Messages and send it yourself.";
+  if (job.status === "DEPOSIT_SENT") return isDepositUnpaid(job) ? "Waiting on the deposit. Confirm the booking once you have checked the payment." : "The deposit is on record. Confirm the booking once acceptance and schedule are checked.";
+  if (job.status === "CONFIRMED") return isDepositUnpaid(job) ? "The deposit is not on record as paid. Check it before the job." : "The deposit is on record. Collect the balance after the job, then mark it done.";
   if (job.status === "DONE") return job.balanceCollected ? "Nothing left to bill." : "Mark the balance as collected once it is paid.";
   return "Nothing left to bill.";
 }
@@ -119,9 +123,9 @@ export function JobDetail({
   // Say why lifecycle actions are unavailable instead of leaving them silently disabled.
   const lockHint = isReadOnly ? "Read-only: changes are turned off in this view."
     : pendingTerminal ? "A lost or cancelled change is waiting to finish. Retry it from the Activity tab."
-    : closed ? "This booking is closed, so lifecycle actions are unavailable."
+    : closed ? "This booking is closed. Its status can no longer change."
     : job.status === "NEW" ? "Record the quote to confirm the booking. Only confirmed jobs can be marked done."
-    : job.status === "DEPOSIT_SENT" ? "Done unlocks after the booking is confirmed."
+    : job.status === "DEPOSIT_SENT" ? "Confirm the booking first. Then it can be marked done."
     : "";
   const pendingMessage = (job.communications?.history || []).some((item) => item.status === "PENDING_EXTERNAL");
 
@@ -219,7 +223,7 @@ export function JobDetail({
 
       {pendingTerminal ? (
         <div className="detail-panel__alert">
-          <span>{job.terminalState.pending.target} is pending. Other changes are paused.</span>
+          <span>{job.terminalState.pending.target === "LOST" ? "Marking this lead lost" : "Cancelling this booking"} has not finished. Other changes are paused.</span>
           <button type="button" className="button button--ghost" onClick={() => showTab("activity")}>Review in Activity</button>
         </div>
       ) : null}
@@ -344,7 +348,8 @@ export function JobDetail({
       </div>
 
       <div {...panel("billing")}>
-        <p className="billing-next" role="status"><span className="billing-next__tag">Next billing step</span> {billingNext(job)}</p>
+        <p className="billing-next" role="status"><span className="billing-next__tag">Next billing step</span> {billingNext(job)}
+          {needsQuoteMessage(job) ? <button type="button" className="button button--ghost" data-nav="tab" onClick={() => showTab("messages")}>Open Messages</button> : null}</p>
         <PaymentTimeline job={job} />
         <article className="detail-section detail-section--quote">
           <div className="detail-section__title-row">
@@ -378,7 +383,7 @@ export function JobDetail({
             </label>
             <label className="quote-grid__wide quote-grid__check">
               <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={editsDisabled || job.status !== "DONE"} />
-              Balance collected (operator-verified; not Square verified)
+              <span>Balance collected (operator-verified; not Square verified){job.status !== "DONE" ? <em className="field-hint">Available once the job is marked done.</em> : null}</span>
             </label>
           </div>
         </article>
