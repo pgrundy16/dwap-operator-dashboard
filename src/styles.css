@@ -224,6 +224,9 @@ summary { min-height: var(--target-compact); padding-block: 6px; cursor: pointer
 .workflow { margin-top: var(--space-4); padding-top: var(--space-2); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--text-sm); }
 .workflow ul { display: grid; gap: var(--space-2); padding-left: 1.1rem; }
 
+/* A card on its way to a new stage rides above the ones it passes. */
+[data-gliding] { position: relative; z-index: 3; background-color: var(--surface); outline: 2px solid var(--stage); outline-offset: -2px; content-visibility: visible; }
+
 /* The stage colour of a job, the same everywhere a job is drawn: gold needs a quote, blue waits on the customer, green is
    booked, grey is finished, red ended early. The stage is always written out as well. */
 [data-stage] { --stage: var(--line-strong); }

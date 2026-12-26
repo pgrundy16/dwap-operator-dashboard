@@ -1,4 +1,5 @@
 import { Fragment, memo, useMemo, useState } from "react";
+import { useStageGlide } from "../lib/motion";
 import { JobCard } from "./JobCard";
 import { QUEUE_GROUPS, conflictLevel, queueGroup } from "../lib/jobMetrics";
 
@@ -22,6 +23,7 @@ export const QueueList = memo(function QueueList({ jobs, selectedRequestId, onSe
     });
     return { counts, groups };
   }, [jobs]);
+  useStageGlide(".job-list", jobs);
   return <>
     {start > 0 && (
       <button type="button" className="button button--secondary queue-more" onClick={() => setRange({ start: start - pageSize, end })}>

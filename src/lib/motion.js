@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 
 // Runs a state change inside a view transition when the browser supports it and the operator has not asked for
@@ -32,4 +33,36 @@ export function openBooking(card, apply) {
   // Skipped snapshots (e.g. a hidden tab) still commit the selection.
   transition.ready.catch(() => {});
   return transition.updateCallbackDone;
+}
+
+// When a booking changes stage, its card travels from where it was to where it now belongs and the cards around it close
+// up, so the move is seen rather than inferred. Any other change (a filter, a search, a refresh with no move) is instant.
+// Positions are measured against `root`, so scrolling between two measurements does not count as movement.
+export function useStageGlide(root, jobs) {
+  const before = useRef(new Map());
+  useLayoutEffect(() => {
+    const area = document.querySelector(root);
+    if (!area || typeof area.animate !== "function") return;
+    const origin = area.getBoundingClientRect();
+    const cards = [...area.querySelectorAll("[data-id][data-stage]")];
+    const now = new Map(cards.map((card) => {
+      const box = card.getBoundingClientRect();
+      return [card.dataset.id, { card, stage: card.dataset.stage, x: box.left - origin.left, y: box.top - origin.top, width: box.width, page: origin.width }];
+    }));
+    const was = before.current;
+    before.current = now;
+    const moved = [...now].filter(([id, to]) => was.get(id) && was.get(id).stage !== to.stage);
+    if (!moved.length || moved.length > 3 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const [id, to] of now) {
+      const from = was.get(id);
+      if (!from?.width || !to.width || from.page !== to.page) continue;
+      const x = from.x - to.x; const y = from.y - to.y;
+      if (Math.abs(x) < 1 && Math.abs(y) < 1) continue;
+      const isMover = from.stage !== to.stage;
+      if (isMover) to.card.dataset.gliding = "";
+      const glide = to.card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }],
+        { duration: isMover ? 520 : 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+      if (isMover) glide.finished.catch(() => {}).then(() => { delete to.card.dataset.gliding; });
+    }
+  }, [root, jobs]);
 }

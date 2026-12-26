@@ -15,6 +15,7 @@ export const JobCard = memo(function JobCard({ job, isActive, onSelect, index = 
       type="button"
       className={`job-card ${isActive ? "job-card--active ink" : ""}`}
       aria-current={isActive || undefined}
+      data-id={job.requestId}
       data-stage={job.status}
       style={{ "--i": Math.min(index, 6) }}
       onClick={(event) => onSelect(job.requestId, "operations", event.currentTarget)}

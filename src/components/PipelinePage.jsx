@@ -4,7 +4,7 @@ import { StatusPill } from "./StatusPill";
 import { Icon } from "./icons";
 import { formatCurrency, formatJobTime } from "../lib/formatters";
 import { paymentStatus } from "../lib/paymentStatus";
-import { withTransition } from "../lib/motion";
+import { useStageGlide, withTransition } from "../lib/motion";
 import { waitingDays } from "../lib/jobMetrics";
 
 const LANES = [
@@ -56,6 +56,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
     const value = list.filter((j) => j.status !== "LOST" && j.status !== "CANCELLED").reduce((t, j) => t + Number(j.quoteTotal || 0), 0);
     return { key, label, hint, list, value };
   });
+  useStageGlide(".board__lanes", visible);
   const total = lanes.reduce((t, l) => t + l.list.length, 0);
   const closeRef = useRef(null);
   const openedFrom = useRef(null);
