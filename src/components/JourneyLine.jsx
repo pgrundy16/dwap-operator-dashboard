@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { formatCurrency, formatDateTime, formatHours } from "../lib/formatters";
 import { paymentEvidence, paymentStatus } from "../lib/paymentStatus";
 
@@ -36,15 +37,31 @@ export function JourneyLine({ job }) {
   const closed = ["LOST", "CANCELLED"].includes(job.status);
   const closure = job.terminalState?.history?.filter((item) => !item.correction).at(-1);
   const reached = closed ? REACHED[closure?.source] ?? (job.status === "CANCELLED" ? 2 : 0) : REACHED[job.status] ?? 0;
+  // Opening a booking draws the line from the start; a booking that moves on draws only the stretch it just reached.
+  const [from, setFrom] = useState({ reached, start: 0, moved: false });
+  if (from.reached !== reached) setFrom({ reached, start: Math.max(0, Math.min(from.reached + 1, reached)), moved: reached > from.reached });
+  const lineRef = useRef(null);
+  useEffect(() => {
+    // Off screen, the drawing waits until the line scrolls into view.
+    const line = lineRef.current;
+    if (typeof IntersectionObserver !== "function") return undefined;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) { line.dataset.waiting = ""; return; }
+      delete line.dataset.waiting;
+      observer.disconnect();
+    });
+    observer.observe(line);
+    return () => { observer.disconnect(); delete line.dataset.waiting; };
+  }, [reached]);
   return (
-    <div className={`journey${closed ? " journey--closed" : ""}`}>
+    <div ref={lineRef} className={`journey${closed ? " journey--closed" : ""}`} data-stage={job.status} data-moved={from.moved || undefined}>
       <div className="journey__track" aria-hidden="true"><span style={{ width: `${(reached / (STEPS.length - 1)) * 100}%` }} /></div>
       <ol aria-label="Booking journey">
         {STEPS.map((step, index) => {
           const done = index <= reached;
           const current = !closed && index === reached;
           return (
-            <li key={step} className={done ? current ? "is-current" : "is-done" : "is-ahead"} aria-current={current ? "step" : undefined}>
+            <li key={step} className={done ? current ? "is-current" : "is-done" : "is-ahead"} aria-current={current ? "step" : undefined} style={{ "--step": Math.max(0, index - from.start) }}>
               {done ? (
                 <span className="journey__step">
                   <i />

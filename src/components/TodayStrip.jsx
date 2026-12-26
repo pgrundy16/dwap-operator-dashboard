@@ -29,7 +29,7 @@ export function TodayStrip({ jobs, selectedRequestId, onSelect, conflicts }) {
         {now === null ? null : <li className="today-strip__now" aria-hidden="true" style={{ "--now": `${now}%` }}><span>Now</span></li>}
         {items.map(({ requestId, job, lane, left, width, startLabel, endLabel }, index) => (
           <li key={requestId} style={{ "--left": `${left}%`, "--width": `${width}%`, "--lane": lane, "--n": Math.min(index, 6) }}>
-            <button type="button" className={`today-block today-block--${job.status.toLowerCase()}`} data-conflict={conflictLevel(conflicts?.get(requestId)) || undefined} aria-current={requestId === selectedRequestId || undefined} title={`${job.customerName}, ${startLabel} to ${endLabel}${conflicts?.has(requestId) ? ". Overlaps another booking." : ""}`} onClick={() => onSelect(job)}>
+            <button type="button" data-stage={job.status} className={`today-block today-block--${job.status.toLowerCase()}`} data-conflict={conflictLevel(conflicts?.get(requestId)) || undefined} aria-current={requestId === selectedRequestId || undefined} title={`${job.customerName}, ${startLabel} to ${endLabel}${conflicts?.has(requestId) ? ". Overlaps another booking." : ""}`} onClick={() => onSelect(job)}>
               <span className="today-block__time">{startLabel} to {endLabel}</span>
               <span className="today-block__name">{job.customerName}</span>
               <StatusPill status={job.status} />

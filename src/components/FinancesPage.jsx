@@ -128,9 +128,9 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
       <div className="board ink">
       <p className="page-caption">As of {todayLabel}, in CAD.</p>
       <div className="kpis">
-        <Kpi label="Booked value" value={s.bookedValue} note="Confirmed and done" tone="green" />
+        <Kpi label="Booked value" value={s.bookedValue} note="Confirmed and done" />
         <Kpi label="Collected" value={s.collected} note="Confirmed and done only. Cancellations excluded." tone="green" />
-        <Kpi label="Owed" value={s.outstanding} note="Unpaid, on booked work" tone={s.outstanding ? "gold" : undefined} />
+        <Kpi label="Owed" value={s.outstanding} note="Unpaid, on booked work" tone={s.outstanding ? "blue" : undefined} />
       </div>
       {/* The three figures as one picture: what is booked splits into what is in and what is still owed. */}
       {s.bookedValue > 0 ? <div className="split" aria-hidden="true"><i className="split__in" style={{ flexGrow: Math.max(s.collected, 0) }} /><i className="split__owed" style={{ flexGrow: Math.max(s.outstanding, 0) }} /></div> : null}

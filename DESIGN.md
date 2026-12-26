@@ -1,6 +1,6 @@
 ---
 name: DWAP Operator Dashboard
-description: A dark dispatch board above a bright desk, for quoting, scheduling, confirming and closing service bookings.
+description: A dispatch board above a work desk, in a light and a dark look, for quoting, scheduling, confirming and closing service bookings.
 colors:
   board: "#0f2a31"
   board-raised: "#1a3a42"
@@ -51,17 +51,22 @@ rounded:
 - **The board** is a dark petrol band, edge to edge at the top of the page. It holds what is glanced at: the header, the dock, today's schedule and the headline figures.
 - **The desk** is the bright area below. It holds what is read and edited: the queue, the booking, the lanes, the tables.
 
-The selected booking in the queue, the open card in the Pipeline, the dock and the sign-in panel are the same dark material as the board, so "where am I" always looks the same.
+In the light look, the selected booking, the open Pipeline card, pressed filters, today, the dock and the sign-in panel are the same dark material as the board.
+
+**Two looks.** Light is the petrol board over a bright desk. Dark is the dashboard's original graphite on the same layout: what is selected is tinted gold instead. The sun or moon button in the header switches them. The first visit follows the device's own setting, then the choice is remembered in that browser (`dashboard-theme` in localStorage) and never sent anywhere. `public/theme.js` applies it before the first paint and `src/lib/useTheme.js` changes it.
 
 ## Colors
 
-Values live in `src/tokens.css` only. `:root` is the desk. The class `.ink` re-points the same token names for the board, so a component never needs to know which surface it is on.
+Values live in `src/tokens.css` only. The front matter above lists the light look; the dark values are in `:root[data-theme="dark"]`. `:root` is the desk. The class `.ink` re-points the same token names for the board, so a component never needs to know which surface it is on.
 
 - **Gold** (#f5bf1f) means "you can act here": the one primary action per booking, requests waiting on the operator, money owed, and the Now line. `--gold-text` is the same signal where it must be read as words.
 - **Blue** is waiting on the customer. **Green** is confirmed or settled. **Red** is an error or a conflict.
 - **The One Gold Rule.** One gold button per booking. If two are gold, one is wrong.
 - **The Evidence Rule.** Square verified and operator marked always look different and are always written out.
 - Status is always a word as well as a colour.
+- **The Stage Colour.** Every job carries its stage on its left edge, through one attribute, `data-stage`: gold is new, blue has a quote recorded, green is confirmed, grey is done, red is lost or cancelled. The same colour is used on queue rows, Pipeline lanes and cards, Week and Day blocks, the Today strip, Dispatch cards and the journey line.
+- **Money.** Collected is green and owed is blue, in the Finances figures, bars and charts.
+- Text uses `--green` and `--blue`. Solid marks use the livelier `--green-fill` and `--blue-fill`.
 
 A surface painted edge to edge uses a filled `border-image`, which adds no scrollable width, over a matching `background-color`, which contrast tools can read.
 
@@ -84,16 +89,19 @@ A surface painted edge to edge uses a filled `border-image`, which adds no scrol
 ## Components
 
 ### Header and dock
-The dock has one tile per workspace: Week, Dispatch, Operations, Pipeline, Finances. Above 1099px it sits in the header. At 1099px and below it is a bar at the bottom of the screen. On a phone held sideways it shows icons only. Tiles do not grow on hover. Header figures read label over value.
+The dock has one tile per workspace: Week, Dispatch, Operations, Pipeline, Finances. Above 1099px it sits in the header. At 1099px and below it is a bar at the bottom of the screen. On a phone held sideways it shows icons only. Tiles do not grow on hover. Header figures read label over value and are hidden on phones.
 
 ### Buttons
 Primary is gold. Secondary has a border. Quiet has neither. Focus is a 2px ring that is always visible.
 
 ### Queue row
-A row, not a card: name and waiting age, date, service and helpers, route, payment, then any conflict. Rows are grouped in dispatch order: Needs a quote, Awaiting deposit, Past date, Today, Upcoming, Completed, Closed. The heading names the status, so the row's own status is visible only when it is Lost or Cancelled and is read out by screen readers otherwise.
+A row, not a card: name and waiting age, date, service and helpers, route, payment, then any conflict. Rows are grouped in dispatch order: Needs a quote, Awaiting deposit, Past date, Today, Upcoming, Completed, Closed. The row also shows its own status pill and stage edge.
 
 ### Booking
 Name, identifier and status on the left, the one next action on the right with a sentence on what it does and does not do. Below it: the four-step journey, the facts (Scheduled, Service, Route, Payment), then six tabs. Number keys switch tabs.
+
+### Journey line
+Four stretches filled to where the booking has got to, in its stage colour. It draws from the start when a booking opens or first scrolls into view. When a booking moves on, only the newly reached stretch draws, with one soft pulse. Reduced motion shows it already filled.
 
 ### Today strip
 Jobs placed on a Toronto-time axis from 7 a.m. to 7 p.m. by start and length, overlaps stacked in lanes, with a gold Now line behind the blocks. On phones it is an ordered list.
@@ -131,8 +139,8 @@ One chip in the header identifies demo mode. Week and Dispatch also label illust
 ## Rules
 
 - Keep all colours in `src/tokens.css`. No raw hex or rgba in `styles.css`.
-- Keep motion between 100 and 220ms on the one `--ease-out` curve, and switch it off for reduced motion.
-- Do not add all-caps labels, side stripes, gradient text, glass, or boxes inside boxes.
+- Keep motion between 100 and 220ms on the one `--ease-out` curve, except the journey line (420ms a stretch), and switch it off for reduced motion.
+- Do not add all-caps labels, side stripes other than the stage edge, gradient text, glass, or boxes inside boxes.
 - Do not use gold for decoration.
 - Do not put sentences in mono.
 - Do not draw an unbounded list.

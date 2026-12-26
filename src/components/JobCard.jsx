@@ -15,16 +15,18 @@ export const JobCard = memo(function JobCard({ job, isActive, onSelect, index = 
       type="button"
       className={`job-card ${isActive ? "job-card--active ink" : ""}`}
       aria-current={isActive || undefined}
+      data-stage={job.status}
       style={{ "--i": Math.min(index, 6) }}
       onClick={(event) => onSelect(job.requestId, "operations", event.currentTarget)}
     >
       <span className="job-card__header">
         <span className="job-card__name">{job.customerName}</span>
-        {/* The group heading already names every open stage, so only an ended booking repeats its status by sight. */}
-        <span className={closed ? undefined : "visually-hidden"}><StatusPill status={job.status} /></span>
+        <StatusPill status={job.status} />
+      </span>
+      <span className="job-card__when">
+        <span>{formatJobTime(job.preferredDate, job.preferredTime)}</span>
         {!closed && waiting !== null ? <span className={`job-card__age${waiting >= 3 ? " job-card__age--stale" : ""}`}>{waiting === 0 ? "waiting since today" : `waiting ${waiting} day${waiting === 1 ? "" : "s"}`}</span> : null}
       </span>
-      <span className="job-card__when">{formatJobTime(job.preferredDate, job.preferredTime)}</span>
       <span className="job-card__service"><span>{job.serviceType}</span><span>{job.helpersNeeded} helper{job.helpersNeeded > 1 ? "s" : ""}</span></span>
       <span className="job-card__route">
         <strong className="visually-hidden">From</strong><span>{job.pickupAddress}</span>

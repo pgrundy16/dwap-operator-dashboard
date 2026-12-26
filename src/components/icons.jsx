@@ -6,6 +6,7 @@ const PATHS = {
   chevronRight: <path d="m10 6 6 6-6 6" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   day: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" /></>,
+  moon: <path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z" />,
   dispatch: <><circle cx="6" cy="18" r="2" /><circle cx="18" cy="6" r="2" /><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7" /></>,
   operations: <><path d="M3 7h10v9H3zM13 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.6" /><circle cx="16.5" cy="17.5" r="1.6" /></>,
   pipeline: <path d="M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v11h-4z" />,

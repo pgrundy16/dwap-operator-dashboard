@@ -117,7 +117,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
                   const height = Math.max(((end - start) / 60) * px - 3, 34);
                   return (
                     <button type="button" key={job.requestId} id={`week-block-${job.requestId}`} title={`${job.customerName}, ${clockShort(start)} to ${clockShort(end)}`} onClick={(event) => openDay(d, event.currentTarget.id)}
-                      className={`wblock wblock--${job.status.toLowerCase()}${isCommitted(job) ? " is-committed" : " is-open"}${height < 84 ? " is-compact" : ""}${lanes > 1 ? " is-narrow" : ""}`}
+                      data-stage={job.status} className={`wblock wblock--${job.status.toLowerCase()}${isCommitted(job) ? " is-committed" : " is-open"}${height < 84 ? " is-compact" : ""}${lanes > 1 ? " is-narrow" : ""}`}
                       style={{ top: `${((start - axis.start) / 60) * px}px`, height: `${height}px`, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)`, right: "auto" }}>
                       <span className="wblock__time">{clockShort(start)}{lanes > 1 ? null : <> – {clockShort(end)}</>}</span>
                       <span className="wblock__name">{job.customerName}</span>
@@ -143,7 +143,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
                 <span>{list.length ? `${list.length} ${list.length === 1 ? "job" : "jobs"}` : "Open"}<Icon name="chevronRight" size={16} /></span>
               </button>
               {list.map((job) => { const { start, end } = jobSpan(job); return (
-                <button type="button" key={job.requestId} id={`week-row-${job.requestId}`} onClick={(event) => openDay(d, event.currentTarget.id)} className={`agenda-job ${isCommitted(job) ? "is-committed" : "is-open"} agenda-job--${job.status.toLowerCase()}`}>
+                <button type="button" key={job.requestId} id={`week-row-${job.requestId}`} onClick={(event) => openDay(d, event.currentTarget.id)} data-stage={job.status} className={`agenda-job ${isCommitted(job) ? "is-committed" : "is-open"} agenda-job--${job.status.toLowerCase()}`}>
                   <span className="agenda-job__time">{clockShort(start)}<br />{clockShort(end)}</span>
                   <span className="agenda-job__main"><strong>{job.customerName}</strong><span>{job.serviceType}</span></span>
                   <Commit job={job} />
@@ -210,7 +210,7 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
               {date === today && now >= axis.start && now <= axis.end ? <i className="tl__now" style={{ left: pos(now) }} aria-hidden="true"><b>Now</b></i> : null}
               {timeline.jobs.map(({ job, start, end }) => (
                 <button type="button" key={job.requestId} onClick={() => onOpenJob(job.requestId)} title="Open booking"
-                  className={`tblock tblock--job ${isCommitted(job) ? "is-committed" : "is-open"} tblock--${job.status.toLowerCase()}`} style={{ left: pos(start), width: wid(start, end) }}>
+                  data-stage={job.status} className={`tblock tblock--job ${isCommitted(job) ? "is-committed" : "is-open"} tblock--${job.status.toLowerCase()}`} style={{ left: pos(start), width: wid(start, end) }}>
                   <span className="tblock__time">{clockShort(start)} – {clockShort(end)}</span>
                   <span className="tblock__name">{job.customerName}</span>
                   <Commit job={job} />
@@ -247,7 +247,7 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
         <ol className="day-list">
           {list.map((job) => { const { start, end } = jobSpan(job); const payment = paymentStatus(job); return (
             <li key={job.requestId}>
-              <button type="button" className={`day-row ${isCommitted(job) ? "is-committed" : "is-open"}`} onClick={() => onOpenJob(job.requestId)}>
+              <button type="button" data-stage={job.status} className={`day-row ${isCommitted(job) ? "is-committed" : "is-open"}`} onClick={() => onOpenJob(job.requestId)}>
                 <span className="day-row__time">{clockShort(start)} – {clockShort(end)}</span>
                 <span className="day-row__main"><strong>{job.customerName}</strong><span>{job.serviceType} · {job.helpersNeeded} helper{job.helpersNeeded > 1 ? "s" : ""}</span><span className="day-row__route">{job.pickupAddress}{job.dropoffAddress ? ` → ${job.dropoffAddress}` : ""}</span></span>
                 <StatusPill status={job.status} />

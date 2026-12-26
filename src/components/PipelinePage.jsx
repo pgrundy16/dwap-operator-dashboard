@@ -20,7 +20,7 @@ const PipeCard = memo(function PipeCard({ job, isActive, onSelect }) {
   const waiting = waitingDays(job);
   const hasQuote = job.quoteTotal !== null && job.quoteTotal !== undefined;
   return (
-    <button type="button" data-id={job.requestId} className={`pipe-card pipe-card--${job.status.toLowerCase()}${isActive ? " pipe-card--active ink" : ""}`} aria-current={isActive || undefined} onClick={() => onSelect(job.requestId)}>
+    <button type="button" data-id={job.requestId} data-stage={job.status} className={`pipe-card pipe-card--${job.status.toLowerCase()}${isActive ? " pipe-card--active ink" : ""}`} aria-current={isActive || undefined} onClick={() => onSelect(job.requestId)}>
       <span className="pipe-card__top"><span className="pipe-card__name">{job.customerName}</span>{CLOSED.includes(job.status) ? <StatusPill status={job.status} /> : null}</span>
       <span className="pipe-card__service">{job.serviceType}</span>
       <span className="pipe-card__when">{formatJobTime(job.preferredDate, job.preferredTime)}</span>
@@ -99,11 +99,11 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
       </div>
       </div>
       <div className="board__chips" role="group" aria-label="Pipeline stage">
-        {lanes.map(({ key, label, list }) => <button type="button" key={key} aria-pressed={lane === key} onClick={() => setLane(key)}>{label} <span>{list.length}</span></button>)}
+        {lanes.map(({ key, label, list }) => <button type="button" key={key} data-stage={key} aria-pressed={lane === key} onClick={() => setLane(key)}>{label} <span>{list.length}</span></button>)}
       </div>
       <div className="board__lanes">
         {lanes.map(({ key, label, hint, list, value }) => (
-          <section key={key} className="lane" data-lane={key} data-current={lane === key || undefined} aria-label={label}>
+          <section key={key} className="lane" data-lane={key} data-stage={key} data-current={lane === key || undefined} aria-label={label}>
             <h3 className="lane__title"><span className="lane__name">{label}</span><span className="lane__count">{list.length}</span></h3>
             <p className="lane__sub"><span>{hint}</span><span className="lane__value">{formatCurrency(value)}</span></p>
             <div className="lane__cards">

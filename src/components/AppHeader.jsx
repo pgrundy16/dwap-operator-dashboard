@@ -4,10 +4,13 @@ import { AnimatedNumber } from "./AnimatedNumber";
 import { BrandMark } from "./BrandMark";
 import { Icon } from "./icons";
 import { formatCurrency } from "../lib/formatters";
+import { useTheme } from "../lib/useTheme";
 
 export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError, isBusy, monthName, monthRevenue, monthCompleted, onRefresh, isRefreshDisabled, onSignOut, shortcutsOn, onToggleShortcuts, onOpenPalette, demo, identity }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const [theme, toggleTheme] = useTheme();
+  const themeLabel = theme === "dark" ? "Switch to light look" : "Switch to dark look";
 
   useEffect(() => {
     if (!isMenuOpen) return undefined;
@@ -55,6 +58,9 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
           {onOpenPalette ? <button type="button" className="icon-button" onClick={onOpenPalette} aria-label="Jump to a booking or action" aria-haspopup="dialog" data-tip="Jump (Ctrl or Cmd + K)"><Icon name="search" /></button> : null}
           <button type="button" className="icon-button" onClick={onRefresh} disabled={isRefreshDisabled} aria-label="Refresh jobs" data-tip="Refresh jobs" data-key={shortcutsOn ? "R" : undefined}>
             <Icon name="refresh" />
+          </button>
+          <button type="button" className="icon-button" onClick={toggleTheme} aria-label={themeLabel} data-tip={themeLabel}>
+            <Icon name={theme === "dark" ? "day" : "moon"} />
           </button>
           <div className="profile" ref={menuRef}>
             <button type="button" className="icon-button" onClick={() => setIsMenuOpen((open) => !open)} aria-expanded={isMenuOpen} aria-label="Account menu">

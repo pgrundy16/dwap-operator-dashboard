@@ -13,11 +13,25 @@
    - the desk (:root): bright and quiet, where bookings are read and edited;
    - the board (.ink): the dark band across the top of each page, carrying the schedule and the figures. The dock, a
      selected booking and the sign-in panel are the same material.
-   A component does not know which surface it is on: .ink re-points the same names, so everything inside follows. */
+   A component does not know which surface it is on: .ink re-points the same names, so everything inside follows.
+
+   Two looks use those surfaces: light (the default values here) and dark (graphite, at the end of this file). The
+   operator picks one with the header button; public/theme.js applies the choice before the first paint. */
 :root {
   color-scheme: light;
   --board: #0f2a31;
-  --board-raised: #1a3a42;
+
+  /* What is chosen (open booking, pressed filter, today) and what is measured (bars, routes, underlines). */
+  --pick: var(--board);
+  --pick-text: #f3f7f7;
+  --pick-muted: #aebcbd;
+  --pick-edge: var(--board);
+  --mark: var(--board);
+  --on-mark: #ffffff;
+  --pin-edge: var(--board);
+  --drop-edge: var(--board);
+  --day-pick: #f3f7f7;
+  --day-pick-text: var(--board);
 
   --bg: #e9eeee;
   --surface: #ffffff;
@@ -39,6 +53,9 @@
   --green: #17683f;
   --green-soft: #dcefe4;
   --blue: #1d549f;
+  /* The same green and blue as solid marks (edges, dots, bars), where they need not be readable as text. */
+  --green-fill: #2b9a61;
+  --blue-fill: #3176d6;
   --blue-soft: #dfe9f8;
   --red: #a5261c;
   --red-soft: #fae3e0;
@@ -110,6 +127,8 @@
   --green: #86dcae;
   --green-soft: #1b4a44;
   --blue: #a5c9ff;
+  --green-fill: #55c78b;
+  --blue-fill: #6fa8f7;
   --blue-soft: #1f4561;
   --red: #ffaba2;
   --red-soft: #4b2f33;
@@ -118,6 +137,51 @@
   --hover-wash: rgba(255, 255, 255, 0.07);
   color: var(--text);
 }
+
+/* The dark look: the dashboard's original graphite, on the same layout. */
+:root[data-theme="dark"], :root[data-theme="dark"] .ink {
+  color-scheme: dark;
+  --board: #16191c;
+  --pick: #2b2513;
+  --pick-text: #f7cf55;
+  --pick-muted: #c9b98a;
+  --pick-edge: #f5bf1f;
+  --mark: #c4c9ce;
+  --on-mark: #121416;
+  --pin-edge: #0b0c0d;
+  --drop-edge: #f5bf1f;
+  --day-pick: var(--pick);
+  --day-pick-text: var(--pick-text);
+
+  --bg: #0b0c0d;
+  --surface: #121416;
+  --surface-2: #1b1f22;
+  --line: #2a2f34;
+  --line-strong: #444c54;
+  --field-border: #717d88;
+  --text: #edeff1;
+  --soft: #c4c9ce;
+  --muted: #a0a9b1;
+  --faint: #8c959c;
+
+  --gold-text: #f5bf1f;
+  --gold-soft: #2f2815;
+  --green: #62d293;
+  --green-soft: #17301f;
+  --blue: #7fb0ff;
+  --green-fill: #62d293;
+  --blue-fill: #74a9ff;
+  --blue-soft: #1a2940;
+  --red: #ff8b82;
+  --red-soft: #3a1f1e;
+  --red-text: #ffd2ce;
+
+  --focus: #f5bf1f;
+  --hover-wash: rgba(255, 255, 255, 0.05);
+  --scrim: rgba(5, 6, 7, 0.72);
+  --shadow: rgba(0, 0, 0, 0.5);
+}
+:root[data-theme="dark"] .ink { --surface-2: #262b30; --line: #30363c; --line-strong: #525c65; }
 
 @media (max-width: 1099px) { :root { --dock-clear: calc(84px + env(safe-area-inset-bottom)); } }
 /* A phone on its side: the dock drops its labels, so it needs less room. */

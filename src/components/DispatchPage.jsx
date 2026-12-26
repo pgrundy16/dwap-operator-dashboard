@@ -123,7 +123,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
               {shown.rows.map(({ job, leg, legKm, start, end, moved: isMoved, tight }, i) => (
                 <li key={job.requestId} className="route-list__stop">
                   <p className="route-list__leg"><Icon name="route" size={14} /> Drive {minutesLabel(leg)} · {legKm} km{tight ? <span className="route-list__tight">Tight</span> : null}</p>
-                  <button type="button" className={`route-card ${isCommitted(job) ? "is-committed" : "is-open"}`} onClick={() => onOpenJob(job.requestId)}>
+                  <button type="button" data-stage={job.status} className={`route-card ${isCommitted(job) ? "is-committed" : "is-open"}`} onClick={() => onOpenJob(job.requestId)}>
                     <span className="route-card__n">{i + 1}</span>
                     <span className="route-card__main">
                       <span className="route-card__time">{clockShort(start)} – {clockShort(end)}{isMoved ? <em> moved from {clockShort(jobSpan(job).start)}</em> : null}</span>
