@@ -1,6 +1,6 @@
 import { decimal } from "../../contracts/scalars.js";
 import { useEffect, useMemo, useState } from "react";
-import { formatCurrency, formatDateTime, formatHours, formatJobTime, isPastTorontoDate } from "../lib/formatters";
+import { formatCurrency, formatDateTime, formatJobTime, isPastTorontoDate } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
 import { emailHref, phoneHref } from "../lib/contactLinks";
 import { BillingPanel } from "./BillingPanel";
@@ -336,10 +336,6 @@ export function JobDetail({
               {actualError && <span className="field-error">{actualError}</span>}
             </label>
           </div>
-          <div className="detail-meta-grid">
-            <Field label="Estimated Time" value={formatHours(job.estimatedTimeHours)} className="detail-field--card" />
-            <Field label="Actual Time" value={formatHours(job.actualDurationHours)} className="detail-field--card" />
-          </div>
         </article>
       </div>
 
@@ -424,7 +420,7 @@ export function JobDetail({
         <p className={`action-bar__state action-bar__state--${saveState}`} data-lock={isReadOnly || pendingTerminal || closed || undefined} role="status">
           {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved and verified" : saveState === "error" ? `Not saved${actionError ? `: ${actionError}` : ". See the message at the top."}` : lockHint}
         </p>
-        {!closed && job.status !== "DONE" ? (
+        {!closed && job.status !== "DONE" && currentTab !== "activity" ? (
           <button type="button" className="button button--ghost" data-nav="tab" onClick={() => { showTab("activity"); focusTerminalPanel(); }}>
             {job.status === "CONFIRMED" ? "Cancel booking…" : "Mark lead lost…"}
           </button>

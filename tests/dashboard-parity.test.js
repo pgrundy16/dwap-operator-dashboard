@@ -31,6 +31,8 @@ const renamedLines = {
 const retiredLines = ["Deposit Details Recorded", "Confirmed", "Completed", "Map", "Soon", "Coming soon", "Route and drive time", "A", "B", "A monochrome route map with drive time for a chosen departure time will appear here."];
 // A message draft with no quote figures is no longer printed with "Not set" placeholders; the panel says the draft is not ready.
 const retiredLines2 = ["Hello Alex Example,", "Your quote for Small move is Not set. Requested deposit: Not set. Expected balance: Not set.", "Please reply to confirm if you would like to proceed. Thank you."];
+// The Schedule tab printed the saved hours again right under the two fields that hold them. The fields stay.
+const retiredHours = /^(Estimated Time|Actual Time|[\d.]+h)$/;
 const retiredCardLines = ["Quote Not set", "Balance Not set"]; // cards show amounts only once a quote exists
 // Lifecycle buttons that were rendered disabled (the next step is primary in the header) are no longer
 // rendered at all. An enabled control may never be removed.
@@ -48,7 +50,7 @@ test("redesigned booking views keep every original field, message and control st
     const everything = detail.text.join("\n");
     for (const line of before[name].detail.text) {
       if (retiredWhenDisabled.includes(line) && !everything.includes(line) && retiredButtonsFor(before[name]).includes(line)) continue;
-      if (retiredLines.includes(line) || retiredLines2.includes(line)) continue;
+      if (retiredLines.includes(line) || retiredLines2.includes(line) || retiredHours.test(line)) continue;
       const expected = renamedLines[line] || line;
       assert.ok(everything.includes(expected), `${name} detail: ${expected}`);
     }
