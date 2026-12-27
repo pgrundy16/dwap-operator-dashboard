@@ -678,7 +678,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 /* ---------- Large text and small screens ---------- */
 .dashboard-notices .notice--verified .button { flex: none; pointer-events: auto; white-space: nowrap; }
 @media (max-width: 45em) {
-  #root :is(input:not([type="checkbox"]), select, textarea) { font-size: 1.0667rem; } /* phones zoom the page into anything smaller */
+  #root :is(input:not([type="checkbox"]), select, textarea, .job-filters button) { font-size: 1.0667rem; } /* phones zoom the page into anything smaller */
   .stats-grid > * { min-width: 0; }
 }
 @media (max-width: 24em) {
