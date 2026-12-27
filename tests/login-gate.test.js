@@ -19,7 +19,7 @@ test("sign-in screen starts hosted sign-in and never collects a password itself"
   assert.equal(tag(html, "input", ""), undefined, "no input fields on the dashboard's own page");
   assert.doesNotMatch(html, /type="password"/);
   assert.ok(tag(html, "button", 'type="button"'));
-  assert.match(html, /second factor/i);
+  assert.doesNotMatch(html, /second factor/i, "the second factor is optional, so the screen must not promise one");
 });
 
 test("sign-in screen names no particular company or city", async (t) => {

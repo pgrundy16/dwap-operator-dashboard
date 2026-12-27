@@ -17,10 +17,11 @@ function httpsUrl(value) {
   return url;
 }
 
-/** @param {OidcOptions} options */
+/** `requireMfa` stays on unless it is switched off explicitly; the runtime decides from OIDC_REQUIRE_MFA. @param {OidcOptions} options */
 export function createOidc(options) {
   const issuer = httpsUrl(options.issuer).href;
   const redirect = httpsUrl(options.redirectUri);
+  const requireMfa = options.requireMfa ?? true;
   const call = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => Date.now());
   /** @type {{ at: number, doc: any } | null} */
@@ -51,14 +52,14 @@ export function createOidc(options) {
       return { state: randomBytes(24).toString("base64url"), nonce: randomBytes(24).toString("base64url"), verifier,
         challenge: createHash("sha256").update(verifier).digest("base64url") };
     },
-    /** Always forces a fresh credential and factor, so a shared browser cannot reuse the previous person's provider session. @param {{ state: string, nonce: string, challenge: string }} t */
+    /** Always forces a fresh credential (and factor, when required), so a shared browser cannot reuse the previous person's provider session. @param {{ state: string, nonce: string, challenge: string }} t */
     async authorizationUrl(t) {
       const { authorization_endpoint } = await discovery();
       const url = httpsUrl(authorization_endpoint);
       url.search = new URLSearchParams({
         response_type: "code", client_id: options.clientId, redirect_uri: redirect.href, scope: "openid email profile",
         state: t.state, nonce: t.nonce, code_challenge: t.challenge, code_challenge_method: "S256",
-        prompt: "login", max_age: "0", acr_values: "http://schemas.openid.net/pape/policies/2007/06/multi-factor",
+        prompt: "login", max_age: "0", ...(requireMfa ? { acr_values: "http://schemas.openid.net/pape/policies/2007/06/multi-factor" } : {}),
       }).toString();
       return url.href;
     },
@@ -87,7 +88,7 @@ export function createOidc(options) {
       const authTime = payload.auth_time;
       if (typeof authTime !== "number" || !Number.isFinite(authTime) || now() / 1000 - authTime > 300 || authTime - now() / 1000 > 30) throw Error("OIDC login is not fresh.");
       const amr = Array.isArray(payload.amr) ? payload.amr : [];
-      if ((options.requireMfa ?? true) && !amr.includes("mfa")) throw Error("OIDC login lacks multi-factor proof.");
+      if (requireMfa && !amr.includes("mfa")) throw Error("OIDC login lacks multi-factor proof.");
       return {
         subject: payload.sub,
         email: typeof payload.email === "string" && payload.email.length <= 254 ? payload.email.toLowerCase() : null,

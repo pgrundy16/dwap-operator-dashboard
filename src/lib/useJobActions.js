@@ -78,13 +78,13 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     };
   }
 
-  // Administrator overrides need a second-factor check from the last five minutes. Leaves the page, so the person repeats the action on return.
+  // Administrator overrides need a sign-in from the last five minutes. Leaves the page, so the person repeats the action on return.
   async function needsFreshFactor() {
     if (demo || !session.operator || session.hasFreshFactor?.()) return false;
     if (await confirm({
       title: "Confirm it is you",
       details: [],
-      will: ["Take you to sign in again with your second factor", "Bring you back here so you can repeat this action"],
+      will: ["Take you to sign in again", "Bring you back here so you can repeat this action"],
       willNot: ["Change any booking"],
       confirmLabel: "Continue",
     })) await session.stepUp();

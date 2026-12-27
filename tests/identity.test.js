@@ -65,6 +65,24 @@ test("sign-in is refused for uninvited, unverified-email, expired-invitation, su
   } finally { await h.close(); }
 });
 
+test("with the second factor switched off a password-only sign-in works, and every other check still holds", async () => {
+  const h = await identityHarness({ requireMfa: false });
+  const claims = { amr: undefined };
+  try {
+    assert.equal((await h.login({ claims })).session, null, "still invitation-only");
+    await h.invite("alice@example.test", "admin");
+    assert.equal((await h.login({ claims: { ...claims, email_verified: false } })).session, null);
+    assert.equal((await h.login({ claims: { ...claims, auth_time: Math.floor(h.clock.ms / 1000) - 600 } })).session, null, "a reused provider login is not fresh");
+    const first = await h.login({ claims });
+    assert.ok(first.session);
+    assert.equal(h.provider.acr, null, "the provider is not asked for a factor its plan may not have");
+    h.clock.ms += 10 * 60_000;
+    assert.ok((await h.get(first.session)).body.stepUpUntil < h.clock.ms / 1000, "overrides still need a recent sign-in");
+    const up = await h.login({ action: "stepUp", cookie: first.session, claims, network: "198.51.100.77" });
+    assert.ok((await h.get(up.session)).body.stepUpUntil > h.clock.ms / 1000);
+  } finally { await h.close(); }
+});
+
 test("token verification rejects wrong issuer, audience, signing key, nonce, stale auth_time and replayed callbacks", async () => {
   const h = await identityHarness();
   try {
