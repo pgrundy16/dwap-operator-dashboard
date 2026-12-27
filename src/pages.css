@@ -378,17 +378,8 @@
   .dispatch__map .route-map svg { aspect-ratio: 1.9; }
 }
 @media (max-width: 860px), (pointer: coarse) { .segmented button, .toggle-chip, .back-link, .week__jump input:not([type="checkbox"]), .daypick__jump input:not([type="checkbox"]) { min-height: var(--target-touch); } }
-@media (max-width: 45em) {
-  .board { gap: var(--space-3); padding-block: 0 var(--space-4); }
-  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-4); }
-  .tile strong, .kpi__value { font-size: var(--text-2xl); }
-  .nextup__service { display: none; }
-
-  .week__range { font-size: var(--text-xl); }
-  .week__nav { width: 100%; }
-  .week__nav .button { margin-left: 0; }
-  .day .page-head { flex-wrap: nowrap; }
-  .day .week__nav { flex-wrap: nowrap; width: auto; }
+/* Seven columns need a desk. Below that the week is a list of days, on tablets as on phones. */
+@media (max-width: 56em) {
   .week > .legend, .week__grid { display: none; }
   .week-agenda { display: grid; margin-inline: calc(-1 * var(--gutter)); margin-top: calc(-1 * var(--space-4)); background: var(--surface); }
   .agenda-day + .agenda-day { border-top: 1px solid var(--line-strong); }
@@ -402,7 +393,18 @@
   .agenda-job__main { display: grid; min-width: 0; overflow-wrap: anywhere; }
   .agenda-job__main span { color: var(--muted); font-size: var(--text-sm); }
   .agenda-job .commit { padding-top: 2px; }
+}
+@media (max-width: 45em) {
+  .board { gap: var(--space-3); padding-block: 0 var(--space-4); }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-4); }
+  .tile strong, .kpi__value { font-size: var(--text-2xl); }
+  .nextup__service { display: none; }
 
+  .week__range { font-size: var(--text-xl); }
+  .week__nav { width: 100%; }
+  .week__nav .button { margin-left: 0; }
+  .day .page-head { flex-wrap: nowrap; }
+  .day .week__nav { flex-wrap: nowrap; width: auto; }
   .timeline-hint { display: block; margin-bottom: calc(-1 * var(--space-3)); color: var(--muted); font-size: var(--text-sm); }
   .tl { --label: 6.6rem; overflow-x: auto; margin-inline: calc(-1 * var(--gutter)); }
   .tl > * { min-width: 720px; }
@@ -447,3 +449,12 @@
   :is(.ledger-lite__name, .activity__main) > span { margin-left: 0; }
 }
 @media (max-width: 22em) { .kpis { grid-template-columns: minmax(0, 1fr); } }
+
+/* A phone on its side: the board gives its height to the work. */
+@media (max-height: 31.25em) and (max-width: 68.6875em) {
+  .app-header { padding-block: var(--space-1); }
+  .nextup, .today-strip { display: none; }
+  .overview { padding-block: 0 var(--space-2); }
+  .overview .stat-card__button { display: flex; flex-direction: row-reverse; align-items: baseline; justify-content: flex-end; gap: var(--space-2); }
+  .overview .stat-card__value { font-size: var(--text-xl); }
+}
