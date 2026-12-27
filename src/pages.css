@@ -61,7 +61,8 @@
 .page-summary { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); color: var(--muted); }
 .page-summary strong { color: var(--text); font-family: var(--condensed); font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
 
-.week__grid { display: grid; grid-template-columns: calc(var(--gutter) + 40px) repeat(7, minmax(0, 1fr)); margin-inline: calc(-1 * var(--gutter)); border-block: 1px solid var(--line); background: var(--surface); }
+/* Days share the width by what they hold: open days give some up, days with jobs side by side get more. */
+.week__grid { display: grid; grid-template-columns: calc(var(--gutter) + 40px) var(--days, repeat(7, minmax(0, 1fr))); margin-inline: calc(-1 * var(--gutter)); border-block: 1px solid var(--line); background: var(--surface); }
 .week__corner, .week__head { height: 58px; }
 .week__axis-body { position: relative; }
 .week__axis-body span { position: absolute; right: 8px; translate: 0 -50%; color: var(--muted); font-size: var(--text-xs); white-space: nowrap; }

@@ -677,6 +677,14 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
 
+/* Tablets: the save bar is one row, so it takes the space of one. */
+@media (min-width: 45.0625em) and (max-width: 68.6875em) {
+  .action-bar { flex-wrap: nowrap; }
+  .action-bar__state { flex: 1 1 0; min-width: 0; }
+  .action-bar__state--idle:not([data-lock]) { visibility: hidden; height: 1px; overflow: hidden; }
+  .action-bar .button { flex: none; }
+}
+
 /* ---------- Large text and small screens ---------- */
 .dashboard-notices .notice--verified .button { flex: none; pointer-events: auto; white-space: nowrap; }
 @media (max-width: 45em) {

@@ -93,7 +93,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
       </div>
       <Legend />
 
-      <div className="week__grid" style={{ "--hours": axis.span / 60, "--px": `${px}px` }}>
+      <div className="week__grid" style={{ "--hours": axis.span / 60, "--px": `${px}px`, "--days": days.map((d) => { const list = byDate.get(d) || []; return `minmax(0, ${list.length ? 1 + 0.5 * (Math.max(...overlapLanes(list).map((item) => item.lanes)) - 1) : 0.72}fr)`; }).join(" ") }}>
         <div className="week__axis" aria-hidden="true">
           <div className="week__corner" />
           <div className="week__axis-body">{hoursTicks(axis).map((m) => <span key={m} style={{ top: `${((m - axis.start) / 60) * px}px` }}>{clockShort(m)}</span>)}</div>
