@@ -1,5 +1,5 @@
 import { decimal } from "../../contracts/scalars.js";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { formatCurrency, formatDateTime, formatJobTime, isPastTorontoDate } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
 import { emailHref, phoneHref } from "../lib/contactLinks";
@@ -14,7 +14,7 @@ import { Icon } from "./icons";
 import { RouteMap } from "./RouteMap";
 import { DEPOT, driveKm, driveMinutes, minutesLabel, place } from "../lib/schedule";
 import { paymentStatus } from "../lib/paymentStatus";
-import { conflictLevel, findConflicts, isDepositUnpaid } from "../lib/jobMetrics";
+import { conflictLevel, findConflicts, isDepositUnpaid, owesBalance } from "../lib/jobMetrics";
 
 // A recorded quote still has to reach the customer; that is a message the operator sends by hand.
 const needsQuoteMessage = (job) => job.status === "DEPOSIT_SENT" && isDepositUnpaid(job) && !(job.communications?.history || []).some((item) => item.kind === "QUOTE_DEPOSIT");
@@ -147,6 +147,16 @@ export function JobDetail({
     handler();
   }
 
+  // When the booking moves on a step, bring its name, new stage and next action back into view.
+  const headRef = useRef(null);
+  const lastStatus = useRef(job.status);
+  useEffect(() => {
+    if (lastStatus.current === job.status) return;
+    lastStatus.current = job.status;
+    const top = headRef.current?.getBoundingClientRect().top;
+    if (top < 0) headRef.current.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [job.status]);
+
   const actions = {
     quote: {
       label: "Record Quote and Deposit",
@@ -207,7 +217,7 @@ export function JobDetail({
 
   return (
     <section className="detail-panel" data-save={saveState} aria-label="Selected booking">
-      <div className="detail-panel__header">
+      <div className="detail-panel__header" ref={headRef}>
         <div className="detail-panel__who">
           {onBack ? <button type="button" className="back-to-queue" onClick={onBack}><Icon name="arrowLeft" size={16} /> Bookings</button> : null}
           <h2 tabIndex={-1}>{job.customerName}</h2>
@@ -217,7 +227,9 @@ export function JobDetail({
           </div>
         </div>
         <div className="detail-panel__next">
-          {nextAction ? actionButton(nextAction, quoteInHand ? "button--secondary" : "button--primary") : <p className="detail-panel__settled">{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
+          {nextAction ? actionButton(nextAction, quoteInHand ? "button--secondary" : "button--primary") : owesBalance(job) ? (
+            <button type="button" className="button button--primary" data-nav="tab" onClick={() => { showTab("billing"); window.requestAnimationFrame(() => document.getElementById("balance-collected")?.focus()); }}>Record balance…</button>
+          ) : <p className="detail-panel__settled">{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
           {onToggleFocus ? (
             <button type="button" className="icon-button button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-tip={isFocused ? "Exit focus mode" : "Focus mode"} data-key={shortcutsOn ? "F" : undefined}>
               <Icon name={isFocused ? "unfocus" : "focus"} />
@@ -386,7 +398,7 @@ export function JobDetail({
               <input type="url" value={quoteDraft.depositLink} onChange={(event) => onQuoteChange("depositLink", event.target.value)} disabled={editsDisabled} placeholder="https://square.link/..." />
             </label>
             <label className="quote-grid__wide quote-grid__check">
-              <input type="checkbox" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={editsDisabled || job.status !== "DONE"} />
+              <input type="checkbox" id="balance-collected" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={editsDisabled || job.status !== "DONE"} />
               <span>Balance collected (operator-verified; not Square verified){job.status !== "DONE" ? <em className="field-hint">Available once the job is marked done.</em> : null}</span>
             </label>
           </div>

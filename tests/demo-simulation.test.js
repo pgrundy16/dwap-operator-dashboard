@@ -102,7 +102,7 @@ test("queue groups follow the dispatch order and age only open leads", () => {
   assert.equal(queueGroup({ status: "CONFIRMED", preferredDate: "2030-03-12" }, today), "upcoming");
   assert.equal(queueGroup({ status: "DONE" }, today), "completed");
   assert.equal(queueGroup({ status: "LOST" }, today), "closed");
-  assert.deepEqual(QUEUE_GROUPS.map(([key]) => key), ["needs-quote", "awaiting-deposit", "overdue", "today", "upcoming", "completed", "closed"]);
+  assert.deepEqual(QUEUE_GROUPS.map(([key]) => key), ["needs-quote", "awaiting-deposit", "overdue", "today", "upcoming", "balance-due", "completed", "closed"]);
   assert.equal(waitingDays({ status: "NEW", submittedAt: "2030-03-07T14:00:00Z" }, today), 3);
   assert.equal(waitingDays({ status: "DEPOSIT_SENT", submittedAt: "2030-03-01T14:00:00Z", depositSentAt: "2030-03-09T14:00:00Z" }, today), 1);
   assert.equal(waitingDays({ status: "CONFIRMED", submittedAt: "2030-03-01T14:00:00Z" }, today), null);

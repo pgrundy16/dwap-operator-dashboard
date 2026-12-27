@@ -36,11 +36,18 @@ export function isDepositUnpaid(job) {
     Number(job.depositAmount) > 0 && !job.depositPaid && !paymentEvidence(job).depositVerified;
 }
 
+// Work that is finished but not paid for. It stays with the active bookings until the balance is on record.
+/** @param {Job} job */
+export function owesBalance(job) {
+  return job.status === "DONE" && Number(job.balanceDue) > 0 && !job.balanceCollected && !paymentEvidence(job).balanceVerified;
+}
+
 // Queue order: what needs the operator first (new, then waiting on deposit, then confirmed), earliest date first.
 const QUEUE_RANK = { NEW: 0, DEPOSIT_SENT: 1, CONFIRMED: 2, DONE: 3, LOST: 4, CANCELLED: 5 };
 /** @param {Job} a @param {Job} b */
 export function compareQueue(a, b) {
-  const rank = (QUEUE_RANK[a.status] ?? 6) - (QUEUE_RANK[b.status] ?? 6);
+  const place = (/** @type {Job} */ job) => (owesBalance(job) ? 2.5 : QUEUE_RANK[job.status] ?? 6);
+  const rank = place(a) - place(b);
   if (rank) return rank;
   return `${a.preferredDate || ""} ${a.preferredTime || ""}`.localeCompare(`${b.preferredDate || ""} ${b.preferredTime || ""}`);
 }
@@ -67,6 +74,7 @@ export const QUEUE_GROUPS = [
   ["overdue", "Past date, still confirmed"],
   ["today", "Today"],
   ["upcoming", "Upcoming"],
+  ["balance-due", "Balance to collect"],
   ["completed", "Completed"],
   ["closed", "Closed"],
 ];
@@ -81,7 +89,7 @@ export function queueGroup(job, today = new Date()) {
       if (job.preferredDate && job.preferredDate < day) return "overdue";
       return job.preferredDate === day ? "today" : "upcoming";
     }
-    case "DONE": return "completed";
+    case "DONE": return owesBalance(job) ? "balance-due" : "completed";
     default: return "closed";
   }
 }

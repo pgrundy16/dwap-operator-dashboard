@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { draftFor, fixtures } from "./helpers/dashboard-fixtures.js";
+import { compareQueue, owesBalance, queueGroup } from "../src/lib/jobMetrics.js";
 import { bookingLines } from "../src/lib/formatters.js";
 
 test("the billing step never says a deposit is in unless it is on record", async (t) => {
@@ -32,4 +33,13 @@ test("the jump palette gives every kind of result its own room", async (t) => {
   const jobs = Array.from({ length: 30 }, (_, n) => ({ ...Object.values(fixtures)[0], requestId: `r-${n}` }));
   const html = renderToStaticMarkup(createElement(CommandPalette, { open: true, jobs, commands: [{ id: "help", label: "Help", run() {} }], onClose() {}, onSelectJob() {}, onTab() {} }));
   for (const label of ["Bookings", "Actions", "Open Activity tab", "Help"]) assert.ok(html.includes(label), label);
+});
+
+test("finished work stays active until its balance is on record", () => {
+  const done = { status: "DONE", balanceDue: 240, quoteTotal: 340, depositAmount: 100, balanceCollected: false };
+  assert.equal(owesBalance(done), true);
+  assert.equal(queueGroup(done), "balance-due");
+  assert.equal(owesBalance({ ...done, balanceCollected: true }), false);
+  assert.equal(owesBalance({ ...done, balanceDue: 0 }), false);
+  assert.ok(compareQueue(done, { ...done, balanceCollected: true }) < 0);
 });

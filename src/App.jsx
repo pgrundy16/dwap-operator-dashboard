@@ -29,7 +29,7 @@ import { OperatorContext } from "./lib/operatorContext";
 import { selectBooking } from "./lib/actionRecovery";
 import { openBooking, withTransition } from "./lib/motion";
 import { bookingLines, formatCurrency } from "./lib/formatters";
-import { calculateJobMetrics, calculateTodayMetrics, compareQueue, conflictMap, isDepositUnpaid, isScheduledToday } from "./lib/jobMetrics";
+import { calculateJobMetrics, calculateTodayMetrics, compareQueue, conflictMap, isDepositUnpaid, isScheduledToday, owesBalance } from "./lib/jobMetrics";
 import { useSession, SESSION_EXPIRED } from "./lib/useSession";
 import { useJobs, useJobSelection } from "./lib/useJobs";
 import { useBookingDraft } from "./lib/useBookingDraft";
@@ -127,7 +127,7 @@ export default function App() {
       today: (job) => isScheduledToday(job), conflict: (job) => conflicts.has(job.requestId),
     }[quickFilter];
     const matches = quick || ((job) => statusFilter === "all" ||
-      (statusFilter === "closed" ? ["LOST", "CANCELLED", "DONE"].includes(job.status) : !["LOST", "CANCELLED", "DONE"].includes(job.status)));
+      (statusFilter === "closed" ? ["LOST", "CANCELLED", "DONE"].includes(job.status) : owesBalance(job) || !["LOST", "CANCELLED", "DONE"].includes(job.status)));
     return jobs.filter(matches).sort(compareQueue);
   }, [jobs, statusFilter, quickFilter, conflicts]);
   // Keep the selection across reloads within this tab and session only.
@@ -232,6 +232,7 @@ export default function App() {
   });
 
   function backToBookings() {
+    setOutcome("");
     setMobileView("list");
     setIsFocused(false);
     window.requestAnimationFrame(() => {
@@ -285,12 +286,13 @@ export default function App() {
   useLayoutEffect(() => { if (boardRef.current?.offsetHeight) boardHeight.current = boardRef.current.offsetHeight; });
 
   const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }), []);
-  const setView = useCallback((next) => {
+  const setView = useCallback((next, fromPalette = false) => {
     withTransition(() => {
       if (viewRef.current === next && next === "operations") goHome();
       else window.scrollTo({ top: 0 });
       setViewRaw(next);
       setIsFocused(false);
+      if (fromPalette) window.requestAnimationFrame(() => document.getElementById("page-start")?.focus({ preventScroll: true }));
       setMobileView("list");
     });
   }, [goHome]);
@@ -299,7 +301,7 @@ export default function App() {
     ...(!isSaving && !isLoading ? [{ id: "refresh", label: "Refresh jobs", hint: "R", run: () => refresh() }] : []),
     ...(view === "operations" && visibleJobs.includes(selectedJob) ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
     ...(view === "operations" && !isFocused && mobileView === "list" ? [{ id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) }] : []),
-    ...WORKSPACES.map((page) => ({ id: `page-${page.id}`, kind: "page", label: `Go to ${page.name}`, hint: `G ${page.name[0]}`, run: () => setView(page.id) })),
+    ...WORKSPACES.map((page) => ({ id: `page-${page.id}`, kind: "page", label: `Go to ${page.name}`, hint: `G ${page.name[0]}`, run: () => setView(page.id, true) })),
     { id: "help", label: "How this works and shortcuts", hint: "?", run: () => window.requestAnimationFrame(openHelp) },
   ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading, view, visibleJobs, mobileView, refresh, openHelp, setView]);
 
@@ -339,6 +341,7 @@ export default function App() {
   const wasSaving = useRef(false);
   useEffect(() => {
     if (wasSaving.current && !isSaving) restoreFocusAfterAction();
+    if (!wasSaving.current && isSaving) setOutcome(""); // the last result may no longer be true
     wasSaving.current = isSaving;
   }, [isSaving]);
 
@@ -421,7 +424,7 @@ export default function App() {
     <main data-view={view} className={`app-shell${focused ? " is-focused" : ""}${view !== "operations" ? " app-shell--page" : ""}${mobileView === "detail" ? " app-shell--detail" : ""}`}>
       <a className="skip-link" href="#page-start" onClick={(e) => { e.preventDefault(); document.getElementById("page-start")?.focus(); }}>Skip to content</a>
       <AppHeader
-        dock={<Dock variant="header" current={view} onSelect={setView} shortcutsOn={shortcutsOn} />}
+        dock={<Dock variant="header" current={view} onSelect={(id) => setView(id)} shortcutsOn={shortcutsOn} />}
         title={WORKSPACES.find((w) => w.id === view)?.name}
         demo={<DemoChip view={view} isDemo={isDemoMode} onReset={isDemoMode ? handleDemoReset : null} />}
         owed={complete ? owed : null}
@@ -524,7 +527,7 @@ export default function App() {
 
         {available ? detailEl : null}
       </section>}
-      <Dock variant="float" current={view} onSelect={setView} showLabels />
+      <Dock variant="float" current={view} onSelect={(id) => setView(id)} showLabels />
     </main>
     </OperatorContext.Provider>
   );

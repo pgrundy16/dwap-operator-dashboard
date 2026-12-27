@@ -3,6 +3,7 @@ import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
 import { StatusPill } from "./StatusPill";
 import { formatCurrency } from "../lib/formatters";
+import { conflictLevel, conflictMap } from "../lib/jobMetrics";
 import { paymentStatus } from "../lib/paymentStatus";
 import { torontoMinutes } from "../lib/dayStrip";
 import {
@@ -45,6 +46,7 @@ export function WeekPage(props) {
 
 function WeekPageContent({ jobs, onOpenJob }) {
   const today = torontoToday();
+  const conflicts = useMemo(() => conflictMap(jobs), [jobs]);
   const [anchor, setAnchor] = useState(weekStart(today));
   const [day, setDay] = useState(null);
   const lastDay = useRef(null);
@@ -147,7 +149,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
               {list.map((job) => { const { start, end } = jobSpan(job); return (
                 <button type="button" key={job.requestId} id={`week-row-${job.requestId}`} onClick={(event) => openDay(d, event.currentTarget.id)} data-stage={job.status} className={`agenda-job ${isCommitted(job) ? "is-committed" : "is-open"} agenda-job--${job.status.toLowerCase()}`}>
                   <span className="agenda-job__time">{clockShort(start)}<br />{clockShort(end)}</span>
-                  <span className="agenda-job__main"><strong>{job.customerName}</strong><span>{job.serviceType}</span></span>
+                  <span className="agenda-job__main"><strong>{job.customerName}</strong><span>{job.serviceType}</span>{conflicts.has(job.requestId) ? <span className={`conflict-flag conflict-flag--${conflictLevel(conflicts.get(job.requestId))}`}><Icon name="alert" size={14} />{conflictLevel(conflicts.get(job.requestId)) === "hard" ? "Time conflict" : "Overlaps another request"}</span> : null}</span>
                   <Commit job={job} />
                 </button>); })}
             </section>
