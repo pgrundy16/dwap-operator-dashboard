@@ -677,6 +677,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
 
+@media (max-width: 68.6875em) { .app-header__company { display: none; } } /* a cut-off company name says less than none */
 /* Tablets: the save bar is one row, so it takes the space of one. */
 @media (min-width: 45.0625em) and (max-width: 68.6875em) {
   .action-bar { flex-wrap: nowrap; }
@@ -688,7 +689,6 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 /* ---------- Large text and small screens ---------- */
 .dashboard-notices .notice--verified .button { flex: none; pointer-events: auto; white-space: nowrap; }
 @media (max-width: 45em) {
-  .app-header__company { display: none; } /* a cut-off company name says less than none */
   #root :is(input:not([type="checkbox"]), select, textarea, .job-filters button) { font-size: var(--text-field); }
   .stats-grid > * { min-width: 0; }
 }

@@ -114,7 +114,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
                 {hoursTicks(axis).map((m) => <i key={m} className="week__line" style={{ top: `${((m - axis.start) / 60) * px}px` }} />)}
                 {isToday && now >= axis.start && now <= axis.end ? <i className="week__now" style={{ top: `${((now - axis.start) / 60) * px}px` }} aria-hidden="true" /> : null}
                 {timeline.gaps.filter((g) => g.kind === "travel" && g.label === "Drive to next job").map((g, i) => (
-                  <span key={`t${i}`} className={`week__travel${g.tight ? " is-tight" : ""}`} style={{ top: `${((g.start - axis.start) / 60) * px}px`, "--drive": `${Math.max(((g.end - g.start) / 60) * px, 4)}px` }}>
+                  <span key={`t${i}`} className={`week__travel${g.clash ? " is-clash" : ""}${g.tight ? " is-tight" : ""}`} style={{ top: `${((g.start - axis.start) / 60) * px}px`, "--drive": `${Math.max(((g.end - g.start) / 60) * px, 4)}px` }}>
                     {g.tight ? <Icon name="alert" size={12} /> : null}{g.clash ? "Time conflict" : `${minutesLabel(g.minutes)} drive${g.tight ? ", tight" : ""}`}
                   </span>
                 ))}

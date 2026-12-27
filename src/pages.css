@@ -148,9 +148,9 @@
 .day-row__money { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 
 /* ---------- Map ---------- */
-.route-map { position: relative; margin: 0; overflow: hidden; border-radius: var(--radius); background: var(--bg); }
-.route-map svg { display: block; width: 100%; height: auto; aspect-ratio: 1.9; }
-.route-map__note { position: absolute; bottom: var(--space-2); left: var(--space-2); padding: 1px var(--space-2); border-radius: var(--radius-sm); background: var(--surface); color: var(--muted); font-size: var(--text-xs); }
+.route-map { position: relative; margin: 0; }
+.route-map svg { display: block; border-radius: var(--radius); width: 100%; height: auto; aspect-ratio: 1.9; }
+.route-map__note { padding: var(--space-2) 0 0; color: var(--muted); font-size: var(--text-sm); }
 .map__ground { fill: color-mix(in srgb, var(--line) 62%, var(--surface)); }
 .map__street { stroke: var(--surface); stroke-width: 3; }
 .map__arterial { stroke: var(--surface); stroke-width: 9; }
@@ -392,6 +392,8 @@
   .agenda-job__time { color: var(--soft); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
   .agenda-job__main { display: grid; min-width: 0; overflow-wrap: anywhere; }
   .agenda-job__main span { color: var(--muted); font-size: var(--text-sm); }
+  .agenda-job__main .conflict-flag--hard { color: var(--red); }
+  .agenda-job__main .conflict-flag--soft { color: var(--gold-text); }
   .agenda-job .commit { padding-top: 2px; }
 }
 @media (max-width: 45em) {
@@ -455,6 +457,7 @@
   .app-header { padding-block: var(--space-1); }
   .nextup, .today-strip { display: none; }
   .overview { padding-block: 0 var(--space-2); }
-  .overview .stat-card__button { display: flex; flex-direction: row-reverse; align-items: baseline; justify-content: flex-end; gap: var(--space-2); }
+  .overview .stat-card__button { display: flex; align-items: baseline; justify-content: flex-start; gap: var(--space-2); }
   .overview .stat-card__value { font-size: var(--text-xl); }
 }
+.week__travel.is-clash::before { content: none; }
