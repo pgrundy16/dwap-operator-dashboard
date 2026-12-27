@@ -390,6 +390,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 .action-bar__state { flex: 1 1 16rem; color: var(--muted); font-size: var(--text-sm); }
 .action-bar__state--success { color: var(--green); font-weight: 500; }
 .action-bar__state--error { color: var(--red); font-weight: 500; }
+.action-bar__state--dirty { color: var(--gold-text); font-weight: 500; }
 .action-bar__state--saving { color: var(--blue); }
 
 /* Schedule conflicts */
@@ -538,7 +539,6 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 .help__groups dl > div { display: flex; flex-direction: row-reverse; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-1); }
 .help__groups dt { display: flex; flex: none; align-items: baseline; gap: var(--space-1); color: var(--muted); font-size: var(--text-xs); }
 .help__groups dd { margin: 0; font-size: var(--text-sm); }
-.help__keys[data-off] .help__groups { opacity: 0.55; }
 @media (hover: none) and (max-width: 45em) { .help__keys { display: none; } }
 
 .app-fault { display: grid; justify-items: start; gap: var(--space-3); max-width: 34rem; margin: 12vh auto; padding: var(--space-5); }
@@ -567,8 +567,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   ::view-transition-group(mobile-dock) { z-index: 2; animation: none; }
 }
 @media (max-width: 68.6875em) and (max-height: 31.25em) {
-  .dock--float .dock__item { min-height: var(--target-touch); }
-  .dock--float .dock__label { display: none; }
+  .dock--float .dock__item { flex-direction: row; justify-content: center; gap: var(--space-1); min-height: var(--target-touch); }
 }
 
 @media (max-width: 860px), (pointer: coarse) {
@@ -713,3 +712,6 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .dashboard-grid { display: block; }
   .route-card, .pipe-card, .day-row, .fcard, .detail-section { break-inside: avoid; }
 }
+
+/* Two columns leave room for whole words even at double text size. */
+@media (max-width: 22em) { .stat-card__label { overflow-wrap: normal; } }

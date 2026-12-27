@@ -45,11 +45,16 @@ export function WeekPage(props) {
   return <WeekPageContent {...props} />;
 }
 
-function WeekPageContent({ jobs, onOpenJob }) {
+function WeekPageContent({ jobs, onOpenJob, day: heldDay, onDay, anchor: heldAnchor, onAnchor }) {
   const today = torontoToday();
   const conflicts = useMemo(() => conflictMap(jobs), [jobs]);
-  const [anchor, setAnchor] = useState(weekStart(today));
-  const [day, setDay] = useState(null);
+  // The app keeps the day and the week, so Back returns to them. Without it the page keeps its own.
+  const [ownDay, setOwnDay] = useState(null);
+  const [ownAnchor, setOwnAnchor] = useState(null);
+  const day = onDay ? heldDay : ownDay;
+  const setDay = onDay || setOwnDay;
+  const anchor = (onAnchor ? heldAnchor : ownAnchor) || weekStart(today);
+  const setAnchor = onAnchor || setOwnAnchor;
   const lastDay = useRef(null);
   const openDay = (d, trigger) => { if (d) lastDay.current = trigger; openDayFrom(d || day, () => setDay(d)); };
   const wasDay = useRef(false);

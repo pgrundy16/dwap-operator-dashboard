@@ -194,7 +194,7 @@
 :root[data-theme="dark"] .ink { --surface-2: #262b30; --line: #30363c; --line-strong: #525c65; }
 
 @media (max-width: 68.6875em) { :root { --clear-bar: 8rem; --dock-clear: calc(84px + env(safe-area-inset-bottom)); } }
-/* A phone on its side: the dock drops its labels, so it needs less room. */
+/* A phone on its side: the dock puts its labels beside the icons, so it needs less room. */
 @media (max-width: 68.6875em) and (max-height: 31.25em) { :root { --dock-clear: calc(62px + env(safe-area-inset-bottom)); } }
 
 /* Paper: ink on white in either look. */

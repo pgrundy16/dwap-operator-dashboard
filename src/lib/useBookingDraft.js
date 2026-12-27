@@ -35,5 +35,8 @@ export function useBookingDraft(selectedJob, selectedRequestId) {
     });
   }
 
-  return { draft, dirty, change };
+  // Back to what is saved.
+  const reset = () => setDraft(buildQuoteDraft(selectedJob));
+
+  return { draft, dirty, change, reset };
 }

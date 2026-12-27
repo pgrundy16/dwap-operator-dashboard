@@ -33,7 +33,7 @@ test("client readback after a lost or blank save response clears only matching d
         }
         return Response.json({ ok: true, jobs: [stored] });
       };
-      await assert.rejects(scenario.write({ requestId: before.requestId, ...(scenario.write === updateBooking ? { operatorNotes: "Updated" } : { operation: "resolve", messageId: "message-1", deliveryStatus: "SENT" }) }), /Could not reach the server|Request failed \(502\)/);
+      await assert.rejects(scenario.write({ requestId: before.requestId, ...(scenario.write === updateBooking ? { operatorNotes: "Updated" } : { operation: "resolve", messageId: "message-1", deliveryStatus: "SENT" }) }), /Could not reach the server|did not answer properly\. Refresh and check the booking.*\(code 502\)/);
       const recovered = await recoverSavedJob(async () => (await fetchJobs()).jobs[0], scenario.matches);
       assert.equal(Boolean(recovered), fault === "lost");
     }

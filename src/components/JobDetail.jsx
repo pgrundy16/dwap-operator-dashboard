@@ -77,6 +77,9 @@ export function JobDetail({
   saveState = "idle",
   shortcutsOn = false,
   actionError = "",
+  isDirty = false,
+  onDiscard,
+  outcome = "",
 }) {
   const [ownTab, setOwnTab] = useState("overview");
   const [activeAction, setActiveAction] = useState("");
@@ -187,6 +190,9 @@ export function JobDetail({
       onClick: () => run("save", onSave),
     },
   };
+
+  const unsaved = isDirty && !editsDisabled && Boolean(onDiscard);
+  const barState = saveState !== "idle" ? saveState : outcome ? "success" : unsaved ? "dirty" : "idle";
 
   // While a new booking's quote is being typed, the button that records it stays in reach, and Enter means the same thing.
   const quoteInHand = job.status === "NEW" && currentTab === "billing";
@@ -436,18 +442,19 @@ export function JobDetail({
 
       <div {...panel("activity")}>
         <ActivityTimeline job={job} onTab={showTab} />
-        <TerminalPanel key={`terminal-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onTerminalAction} />
+        <TerminalPanel key={`terminal-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onTerminalAction} isDirty={isDirty} onDiscard={onDiscard} />
       </div>
 
       <div className="action-bar">
-        <p className={`action-bar__state action-bar__state--${saveState}`} data-lock={isReadOnly || pendingTerminal || closed || undefined} role="status">
-          {saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved and verified" : saveState === "error" ? `Not saved${actionError ? `: ${actionError}` : ". See the message at the top."}` : lockHint}
+        <p className={`action-bar__state action-bar__state--${barState}`} data-lock={isReadOnly || pendingTerminal || closed || undefined} role="status">
+          {outcome && saveState !== "saving" && saveState !== "error" ? <span className="notice__text"><Icon name="check" size={16} />{outcome}</span> : saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved and verified" : saveState === "error" ? `Not saved${actionError ? `: ${actionError}` : ". See the message at the top."}` : unsaved ? "Unsaved changes" : lockHint}
         </p>
         {!closed && job.status !== "DONE" && currentTab !== "activity" ? (
           <button type="button" className="button button--ghost" data-nav="tab" onClick={() => { showTab("activity"); focusTerminalPanel(); }}>
             {job.status === "CONFIRMED" ? "Cancel booking…" : "Mark lead lost…"}
           </button>
         ) : null}
+        {unsaved ? <button type="button" className="button button--ghost" onClick={onDiscard} disabled={isSaving}>Discard</button> : null}
         {actionButton("save", owesBalance(job) && quoteDraft.balanceCollected ? "button--primary" : "button--secondary")}
         {quoteInHand ? actionButton("quote", "button--primary") : null}
       </div>

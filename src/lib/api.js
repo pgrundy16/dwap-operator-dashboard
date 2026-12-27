@@ -6,6 +6,12 @@ import { demoBackend } from "./demoBackend.js";
 // Browser deadlines (docs/m6.5/RELIABILITY.md): session probe 5 s, reads 18 s, commands 26 s (the gateway gives Square/communication actions up to 24 s).
 const DEADLINES = { session: 5000, read: 18000, command: 26000 };
 
+// When the server gives no reason of its own. A write may have gone through, so it never suggests simply repeating one.
+/** @param {number} status @param {string | undefined} method */
+function unclearAnswer(status, method) {
+  return `The booking service did not answer properly. ${method === "POST" ? "Refresh and check the booking before you repeat this." : "Try again."} If it keeps happening, tell your administrator (code ${status}).`;
+}
+
 /** @param {string} url @param {RequestInit & { deadline?: number }} [options] */
 async function request(url, options = {}) {
   const { deadline = DEADLINES.read, ...init } = options;
@@ -33,7 +39,7 @@ async function request(url, options = {}) {
   if (!response.ok || !object(data) || data.ok !== true || data.version !== undefined) {
     const known = object(data) ? data : {};
     const reference = typeof known.correlationId === "string" && known.effect === "unknown" ? ` (Reference ${known.correlationId.slice(0, 8)})` : "";
-    throw Object.assign(new Error(((typeof known.error === "string" && known.error) || `Request failed (${response.status})`) + reference), {
+    throw Object.assign(new Error(((typeof known.error === "string" && known.error) || unclearAnswer(response.status, init.method)) + reference), {
       status: response.status,
       ...(typeof known.code === "string" ? { code: known.code } : {}),
       ...(typeof known.next === "string" ? { next: known.next } : {}),

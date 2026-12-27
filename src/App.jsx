@@ -34,6 +34,8 @@ import { useSession, SESSION_EXPIRED } from "./lib/useSession";
 import { useJobs, useJobSelection } from "./lib/useJobs";
 import { useBookingDraft } from "./lib/useBookingDraft";
 import { useJobActions } from "./lib/useJobActions";
+import { usePlace } from "./lib/usePlace";
+import { matchesSearch } from "./lib/search";
 
 const isDemoMode = new URLSearchParams(window.location.search).get("demo") === "1";
 
@@ -83,6 +85,10 @@ export default function App() {
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   // Workspaces: the dock switches the whole page. ?view= lets a link open one directly.
   const [view, setViewRaw] = useState(() => { const v = new URLSearchParams(window.location.search).get("view"); return ["week", "dispatch", "operations", "pipeline", "finances"].includes(v) ? v : "operations"; });
+  // The day open in Week, the week it shows, and whether the pipeline has a booking open. Kept here so Back can return to them.
+  const [weekDay, setWeekDay] = useState(null);
+  const [weekAnchor, setWeekAnchor] = useState(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const viewRef = useRef(view);
   useEffect(() => { viewRef.current = view; }, [view]);
   const searchRef = useRef(null);
@@ -109,6 +115,9 @@ export default function App() {
     setQuickFilter("");
     setStatusFilterRaw("active");
     setActiveTab("overview");
+    setWeekDay(null);
+    setWeekAnchor(null);
+    setDrawerOpen(false);
     selection.clear();
   });
   useEffect(() => { if (session.status === "locked") resetView(); }, [session.status, resetView]);
@@ -161,17 +170,14 @@ export default function App() {
     try {
       await session.signOut();
     } catch (error) {
-      actions.setError(error.message);
+      actions.setError(error.message, "Signing out did not finish");
     }
   }
 
   const feedback = useSaveFeedback(isSaving, actionError, isUnlocked && !isLoading, selectedJob);
 
   const visibleJobs = useMemo(() => {
-    const query = search.trim().toLowerCase();
-    if (!query) return filteredJobs;
-    return filteredJobs.filter((job) => [job.customerName, job.jobId, job.serviceType, job.phone, job.email, job.pickupAddress, job.dropoffAddress]
-      .some((value) => String(value || "").toLowerCase().includes(query)));
+    return filteredJobs.filter((job) => matchesSearch(job, search));
   }, [filteredJobs, search]);
 
   useEffect(() => {
@@ -196,6 +202,14 @@ export default function App() {
     willNot: ["Change the saved booking"],
     confirmLabel: "Discard edits",
   }));
+  // True once nothing unsaved is left, either because there was nothing or because the operator discarded it.
+  const discardEdits = useStableCallback(async () => {
+    if (!isDraftDirty) return true;
+    if (!await allowDiscard()) return false;
+    draftState.reset();
+    actions.clearError();
+    return true;
+  });
 
   async function handleDemoReset() {
     if (isSaving || !await allowDiscard()) return;
@@ -247,6 +261,24 @@ export default function App() {
     if (await selectJob(requestId)) window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.querySelector(".detail-panel h2")?.focus({ preventScroll: true })));
   }
 
+  // Back and Forward. Unsaved edits stay with the booking, because moving between places never changes which one is open.
+  const isHere = isUnlocked && !isCheckingSession;
+  usePlace(isHere, {
+    view,
+    ...(view === "operations" && mobileView === "detail" ? { booking: true } : {}),
+    ...(view === "week" && weekDay ? { day: weekDay } : {}),
+    ...(view === "pipeline" && drawerOpen ? { booking: true } : {}),
+  }, (place) => {
+    const leavingBooking = view === "operations" && mobileView === "detail" && place.view === "operations" && !place.booking;
+    if (leavingBooking) { backToBookings(); return; }
+    setViewRaw(place.view);
+    setIsFocused(false);
+    setWeekDay(place.view === "week" ? place.day || null : null);
+    setDrawerOpen(place.view === "pipeline" && Boolean(place.booking));
+    setMobileView(place.view === "operations" && place.booking ? "detail" : "list");
+    if (place.view !== view) window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  });
+
   function selectFromStrip(job) { return selectJob(job.requestId); }
 
   // Shortcuts only navigate. Nothing that writes is bound to a key.
@@ -292,6 +324,8 @@ export default function App() {
       else window.scrollTo({ top: 0 });
       setViewRaw(next);
       setIsFocused(false);
+      setWeekDay(null);
+      setDrawerOpen(false);
       if (fromPalette) window.requestAnimationFrame(() => document.getElementById("page-start")?.focus({ preventScroll: true }));
       setMobileView("list");
     });
@@ -379,6 +413,8 @@ export default function App() {
   const hiddenBySearch = view === "operations" && selectedJob?.requestId !== keptId && Boolean(query) && Boolean(selectedJob) && !visibleJobs.some((job) => job.requestId === selectedJob.requestId);
   const selectionUnavailable = selectedRequestId && !selectedJob && !isLoading && !dataError;
   const hiddenByFilter = view === "operations" && showDetail && !filteredJobs.includes(selectedJob) && selectedJob.requestId !== keptId;
+  // The open booking's own bar reports what happened. The floating message is only for when that bar is not on the page.
+  const barInView = showDetail && !hiddenByFilter && !hiddenBySearch && (view === "operations" || (view === "pipeline" && drawerOpen));
   const detailEl = selectionUnavailable || hiddenByFilter ? (
     <section className="detail-panel detail-panel--hidden" aria-label="Selected booking">
       <p role="status">{selectionUnavailable ? "This booking is unavailable. Refresh or select another booking." : "Your current filter hides the selected booking. Pick another booking or show all."}</p>
@@ -416,6 +452,9 @@ export default function App() {
             saveState={saveState}
             shortcutsOn={shortcutsOn}
             actionError={actionError}
+            isDirty={isDraftDirty}
+            onDiscard={discardEdits}
+            outcome={outcome}
           />
   ) : null;
 
@@ -454,9 +493,9 @@ export default function App() {
       <div className="dashboard-notices ink">
         {malformedCount ? <p role="alert">Partial list. Changes are disabled. Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
         {identityIssueCount ? <p role="alert">Skipped {identityIssueCount} Sheet row{identityIssueCount === 1 ? "" : "s"} with missing, conflicting or invalid data. Review the original workbook rows, then refresh to enable changes.</p> : null}
-        {actionError ? <p role="alert">Could not save job: {actionError}</p> : null}
-        {outcome ? <p className="notice--verified" role="status"><span className="notice__text"><Icon name="check" size={16} />{outcome}</span> <button type="button" className="button button--ghost" onClick={() => setOutcome("")}>Dismiss</button></p>
-          : feedback.state === "success" && saveState === "idle" ? <p className="notice--verified" role="status">Saved and verified for {feedback.name}.</p> : null}
+        {actionError ? <p role="alert"><strong>{actions.failedStep}:</strong> {actionError}</p> : null}
+        {outcome && !barInView ? <p className="notice--verified" role="status"><span className="notice__text"><Icon name="check" size={16} />{outcome}</span> <button type="button" className="button button--ghost" onClick={() => setOutcome("")}>Dismiss</button></p>
+          : !outcome && feedback.state === "success" && saveState === "idle" ? <p className="notice--verified" role="status">Saved and verified for {feedback.name}.</p> : null}
       </div>
 
       {/* The board keeps its place while the list loads, so nothing below it jumps when the numbers arrive. */}
@@ -476,10 +515,10 @@ export default function App() {
 
       <PageBoundary resetKey={view}>
       <Suspense fallback={<p className="page-loading" role="status">Loading…</p>}>
-      {view === "week" ? <WeekPage jobs={jobs} onOpenJob={openInOperations} {...loadProps} /> : null}
+      {view === "week" ? <WeekPage jobs={jobs} day={weekDay} onDay={setWeekDay} anchor={weekAnchor} onAnchor={setWeekAnchor} onOpenJob={openInOperations} {...loadProps} /> : null}
       {view === "dispatch" ? <DispatchPage jobs={jobs} onOpenJob={openInOperations} {...loadProps} /> : null}
       {view === "finances" ? <FinancesPage jobs={jobs} onOpenJob={openInOperations} {...loadProps} isDemo={isDemoMode} /> : null}
-      {view === "pipeline" ? <PipelinePage jobs={jobs} selectedRequestId={selectedJob?.requestId} onSelect={(id) => selectJob(id, "pipeline")} detail={detailEl} onOpenJob={openInOperations} {...loadProps} /> : null}
+      {view === "pipeline" ? <PipelinePage jobs={jobs} open={drawerOpen} onOpenChange={setDrawerOpen} selectedRequestId={selectedJob?.requestId} onSelect={(id) => selectJob(id, "pipeline")} detail={detailEl} onOpenJob={openInOperations} {...loadProps} /> : null}
       </Suspense>
       </PageBoundary>
 

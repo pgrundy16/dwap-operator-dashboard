@@ -452,10 +452,12 @@
 }
 @media (max-width: 22em) { .kpis { grid-template-columns: minmax(0, 1fr); } }
 
-/* A phone on its side: the board gives its height to the work. */
+/* A short window, such as a phone on its side or a laptop zoomed to 200%: everything stays, on fewer lines. */
 @media (max-height: 31.25em) and (max-width: 68.6875em) {
   .app-header { padding-block: var(--space-1); }
-  .nextup, .today-strip { display: none; }
+  .nextup { flex-wrap: nowrap; padding-block: 0; }
+  .nextup__job { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nextup__meta { display: none; }
   .overview { padding-block: 0 var(--space-2); }
   .overview .stat-card__button { display: flex; align-items: baseline; justify-content: flex-start; gap: var(--space-2); }
   .overview .stat-card__value { font-size: var(--text-xl); }
@@ -513,3 +515,28 @@
 @media (prefers-reduced-motion: reduce) { .is-driving, .is-driving .mark-wheel { animation: none; } }
 /* A press during a move still reaches the page. */
 ::view-transition { pointer-events: none; }
+
+@media (max-height: 31.25em) and (min-width: 45.0625em) and (max-width: 68.6875em) {
+  .today-strip__axis { height: 1.25rem; }
+  .today-strip__track { min-height: calc(var(--lanes, 1) * 2.3rem); }
+  .today-strip__track li { top: calc(var(--lane, 0) * 2.3rem + 0.15rem); height: 2rem; }
+  .today-block { padding-block: 0; }
+  .today-block__time { display: none; }
+}
+@media (max-width: 22em) { .overview .stat-card__button { display: grid; } }
+@media (max-height: 31.25em) and (max-width: 30em) { .dock--float .dock__item { flex-direction: column; } }
+
+/* ---------- Windows high contrast and other forced colours ---------- */
+/* The system replaces every fill, so state that was a fill becomes an outline and the board's painted edge goes. */
+@media (forced-colors: active) {
+  .ink { border-image-source: none !important; }
+  svg { color: CanvasText; }
+  :is(button, a, select):not(:disabled) svg { color: ButtonText; }
+  :is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [role="tab"][aria-selected="true"], [role="option"][aria-selected="true"]) { outline: 3px solid Highlight; outline-offset: -3px; }
+  .journey__step i { border: 1px solid CanvasText; }
+  :is(.is-done, .is-current) .journey__step i::after { background: Highlight; forced-color-adjust: none; }
+  .is-ahead .journey__step i { border-style: dashed; }
+  :is(.job-card, .pipe-card, .wblock, .today-block, .agenda-job, .tblock, .button) { border: 1px solid CanvasText; }
+  :focus-visible { outline: 3px solid CanvasText; outline-offset: 2px; }
+  .route-map svg { forced-color-adjust: none; }
+}

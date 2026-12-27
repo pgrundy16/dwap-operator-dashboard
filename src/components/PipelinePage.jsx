@@ -5,6 +5,7 @@ import { Icon } from "./icons";
 import { formatCurrency, formatJobTime } from "../lib/formatters";
 import { paymentStatus } from "../lib/paymentStatus";
 import { useStageGlide, withTransition } from "../lib/motion";
+import { matchesSearch } from "../lib/search";
 import { waitingDays } from "../lib/jobMetrics";
 
 const LANES = [
@@ -42,15 +43,17 @@ export function PipelinePage(props) {
   return <PipelinePageContent {...props} />;
 }
 
-function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpenJob }) {
+function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpenJob, open: heldOpen, onOpenChange }) {
   const [search, setSearch] = useState("");
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = onOpenChange ? heldOpen : ownOpen;
+  const setOpen = onOpenChange || setOwnOpen;
   const [showClosed, setShowClosed] = useState(true);
   const [lane, setLane] = useState("NEW");
   const [more, setMore] = useState({});
-  const query = useDeferredValue(search).trim().toLowerCase();
+  const query = useDeferredValue(search).trim();
   const visible = useMemo(() => jobs.filter((job) => (showClosed || !CLOSED.includes(job.status))
-    && (!query || [job.customerName, job.jobId, job.serviceType, job.pickupAddress, job.dropoffAddress].some((v) => String(v || "").toLowerCase().includes(query)))), [jobs, query, showClosed]);
+    && matchesSearch(job, query)), [jobs, query, showClosed]);
   const lanes = LANES.map(([key, label, statuses, hint]) => {
     const list = visible.filter((job) => statuses.includes(job.status)).sort((a, b) => `${a.preferredDate} ${a.preferredTime}`.localeCompare(`${b.preferredDate} ${b.preferredTime}`));
     const value = list.filter((j) => j.status !== "LOST" && j.status !== "CANCELLED").reduce((t, j) => t + Number(j.quoteTotal || 0), 0);
@@ -74,7 +77,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
     const onKey = (event) => { if (event.key === "Escape" && !document.querySelector("dialog[open]")) withTransition(() => setOpen(false)); };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, setOpen]);
   const sectionRef = useRef(null);
   useEffect(() => {
     // The drawer starts below the header so refresh, account and the demo chip stay reachable.
@@ -113,7 +116,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
     <section ref={sectionRef} className={`page pipe${open && detail ? " pipe--open" : ""}`} aria-label="Pipeline">
       <h2 className="visually-hidden">Pipeline</h2>
       <div className="pipe__bar board ink">
-      <p className="page-caption">{total} {total === 1 ? "booking" : "bookings"} by stage.</p>
+      <p className="page-caption" role="status">{query && !total ? <>No bookings match “{query}”. <button type="button" className="button button--ghost" onClick={() => setSearch("")}>Clear search</button></> : <>{total} {total === 1 ? "booking" : "bookings"} {query ? `matching “${query}”` : "by stage"}.</>}</p>
       <div className="pipe__tools">
         <label className="search"><Icon name="search" size={16} /><span className="visually-hidden">Search the pipeline</span>
           <input type="search" placeholder="Search the pipeline" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
@@ -129,7 +132,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
             <h3 className="lane__title"><span className="lane__name">{label}</span><span className="lane__count">{list.length}</span></h3>
             <p className="lane__sub"><span>{hint}</span><span className="lane__value">{formatCurrency(value)}</span></p>
             <div className="lane__cards">
-              {list.length ? list.slice(0, more[key] || LANE_PAGE).map((item) => <PipeCard key={item.requestId} job={item} isActive={open && item.requestId === selectedRequestId} onSelect={pick} />) : <p className="lane__empty">{key === "CLOSED" ? "Nothing finished yet" : key === "NEW" ? "No new requests. All caught up." : "Nothing waiting here"}</p>}
+              {list.length ? list.slice(0, more[key] || LANE_PAGE).map((item) => <PipeCard key={item.requestId} job={item} isActive={open && item.requestId === selectedRequestId} onSelect={pick} />) : <p className="lane__empty">{query ? "No match here" : key === "CLOSED" ? "Nothing finished yet" : key === "NEW" ? "No new requests. All caught up." : "Nothing waiting here"}</p>}
               {list.length > (more[key] || LANE_PAGE) ? <button type="button" className="toggle-chip lane__more" onClick={() => setMore((m) => ({ ...m, [key]: (m[key] || LANE_PAGE) + LANE_PAGE }))}>Show {Math.min(LANE_PAGE, list.length - (more[key] || LANE_PAGE))} more of {list.length - (more[key] || LANE_PAGE)}</button> : null}
             </div>
           </section>

@@ -31,6 +31,8 @@ function errorText(error, fallback = "The result could not be verified. Refresh 
 export function useJobActions({ session, store, selectedJob, jobs, draft, getDraft, confirm, demo, onOutcome, onClosed }) {
   const [isSaving, setIsSaving] = useState(false);
   const [actionError, setActionError] = useState("");
+  // Which step the message is about. "Did not finish" is all that is known: the server may still have done part of it.
+  const [failedStep, setFailedStep] = useState("");
   const busy = useRef(null);
   const unknown = useRef(null);
 
@@ -93,9 +95,10 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
   const approvedFormHolds = (approved) => !isDraftDirty(approved, getDraft());
   const CHANGED = "The form changed while you were confirming. Review it and confirm again.";
 
-  async function exclusive(requestId, run, blockedResult = undefined) {
+  async function exclusive(requestId, run, blockedResult, step) {
     const holder = busy.current;
     if (holder !== null && session.isCurrent(holder)) return blockedResult;
+    setFailedStep(`${step} did not finish`);
     const blocked = unknown.current;
     if (blocked && blocked.requestId === requestId && blocked.reads === store.readsApplied()) {
       setActionError(UNVERIFIED);
@@ -383,6 +386,8 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
         throw new Error("The saved booking closure could not be verified.");
       }
       onClosed?.();
+      s.setOutcome(action === "correctTerminalReason" ? `The recorded reason for ${selectedJob.customerName} is corrected.`
+        : `${selectedJob.customerName} is ${action === "markLost" ? "marked lost" : "cancelled"}. Any refund and any message to them are still yours to do.`);
       return updated;
     } catch (error) {
       s.setError(`${error.message} Reload the booking and inspect its pending state, Sheets and calendars before retrying.`);
@@ -481,19 +486,25 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
   }
 
 
-  const withJob = (run, blockedResult) => selectedJob ? exclusive(selectedJob.requestId, run, blockedResult) : Promise.resolve(blockedResult);
+  const withJob = (step, run, blockedResult) => selectedJob ? exclusive(selectedJob.requestId, run, blockedResult, step) : Promise.resolve(blockedResult);
   return {
     isSaving,
     actionError,
-    setError: setActionError,
+    failedStep,
+    setError: (message, step) => { setFailedStep(step); setActionError(message); },
     clearError: useCallback(() => setActionError(""), []),
-    save: (confirmSave) => withJob((s) => saveBooking(confirmSave !== false, s)),
-    sendDeposit: () => withJob(runSendDeposit),
-    verifyDeposit: (paymentId) => withJob((s) => runVerifyDeposit(paymentId, s)),
-    billing: (action, invoiceId) => withJob((s) => runBillingAction(action, invoiceId, s)),
-    communication: (payload) => withJob((s) => runCommunicationAction(payload, s), null),
-    terminal: (action, reasonCode, reasonNote) => withJob((s) => runTerminalAction(action, reasonCode, reasonNote, s), null),
-    confirmBooking: () => withJob(runConfirm),
-    completeJob: () => withJob(runComplete),
+    save: (confirmSave) => withJob("Saving", async (s) => {
+      const collected = draft.balanceCollected && !selectedJob.balanceCollected;
+      const saved = await saveBooking(confirmSave !== false, s);
+      if (saved && collected) s.setOutcome(`${selectedJob.customerName} is paid up, on your word. Nothing is left to collect.`);
+      return saved;
+    }),
+    sendDeposit: () => withJob("Recording the quote", runSendDeposit),
+    verifyDeposit: (paymentId) => withJob("Checking the deposit", (s) => runVerifyDeposit(paymentId, s)),
+    billing: (action, invoiceId) => withJob("The Square step", (s) => runBillingAction(action, invoiceId, s)),
+    communication: (payload) => withJob("Recording the message", (s) => runCommunicationAction(payload, s), null),
+    terminal: (action, reasonCode, reasonNote) => withJob("Closing the booking", (s) => runTerminalAction(action, reasonCode, reasonNote, s), null),
+    confirmBooking: () => withJob("Confirming the booking", runConfirm),
+    completeJob: () => withJob("Marking the job done", runComplete),
   };
 }

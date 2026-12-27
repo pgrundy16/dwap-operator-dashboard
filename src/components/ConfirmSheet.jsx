@@ -41,6 +41,8 @@ export function ConfirmProvider({ children }) {
     pending.current?.(answer);
     pending.current = null;
     growFrom(opener.current, dialogRef.current, () => {
+      // A second question asked straight after the first answer keeps the sheet open for itself.
+      if (pending.current) return;
       setRequest(null);
       dialogRef.current?.open && dialogRef.current.close();
       opener.current?.focus?.();
