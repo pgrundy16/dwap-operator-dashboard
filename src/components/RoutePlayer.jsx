@@ -4,6 +4,7 @@ import { Icon } from "./icons";
 import { daySteps, truckAt } from "../lib/drive";
 import { DEPOT, clockShort, driveMinutes, place } from "../lib/schedule";
 import { torontoMinutes } from "../lib/dayStrip";
+import { prefersCalm } from "../lib/screen";
 
 const DAY_SECONDS = 18; // how long a whole day takes to play
 
@@ -22,7 +23,7 @@ export function RoutePlayer({ rows, leave, home, back, isToday, onStop, ...map }
   const clock = useRef(first);
   const [minute, setMinute] = useState(() => Math.round(first));
   const [playing, setPlaying] = useState(false);
-  const [calm] = useState(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [calm] = useState(() => prefersCalm());
 
   const show = (value) => {
     clock.current = Math.min(last, Math.max(first, value));

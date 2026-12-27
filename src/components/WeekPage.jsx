@@ -5,7 +5,7 @@ import { StatusPill } from "./StatusPill";
 import { openDayFrom, useSlideIn } from "../lib/motion";
 import { formatCurrency } from "../lib/formatters";
 import { conflictLevel, conflictMap } from "../lib/jobMetrics";
-import { paymentStatus } from "../lib/paymentStatus";
+import { PaymentLabel } from "./PaymentLabel";
 import { torontoMinutes } from "../lib/dayStrip";
 import {
   addDays, axisFor, clockShort, dayCrew, dayTimeline, fmtDay, hoursTicks, isCommitted, jobSpan, jobsByDate,
@@ -124,7 +124,6 @@ function WeekPageContent({ jobs, onOpenJob, day: heldDay, onDay, anchor: heldAnc
                   </span>
                 ))}
                 {overlapLanes(list).map(({ job, start, end, lane, lanes }) => {
-                  const payment = paymentStatus(job);
                   const height = Math.max(((end - start) / 60) * px - 3, 34);
                   return (
                     <button type="button" key={job.requestId} data-day-job={job.requestId} id={`week-block-${job.requestId}`} title={`${job.customerName}, ${clockShort(start)} to ${clockShort(end)}`} onClick={(event) => openDay(d, event.currentTarget.id)}
@@ -134,7 +133,7 @@ function WeekPageContent({ jobs, onOpenJob, day: heldDay, onDay, anchor: heldAnc
                       <span className="wblock__name">{job.customerName}</span>
                       <span className="wblock__service">{job.serviceType}</span>
                       <Commit job={job} />
-                      <span className={`wblock__pay payment payment--${payment.tone}`}>{payment.label}</span>
+                      <PaymentLabel job={job} className="wblock__pay" />
                     </button>
                   );
                 })}
@@ -256,13 +255,13 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
       )}
       {list.length ? (
         <ol className="day-list">
-          {list.map((job) => { const { start, end } = jobSpan(job); const payment = paymentStatus(job); return (
+          {list.map((job) => { const { start, end } = jobSpan(job); return (
             <li key={job.requestId}>
               <button type="button" data-stage={job.status} className={`day-row ${isCommitted(job) ? "is-committed" : "is-open"}`} onClick={() => onOpenJob(job.requestId)}>
                 <span className="day-row__time">{clockShort(start)} – {clockShort(end)}</span>
                 <span className="day-row__main"><strong>{job.customerName}</strong><span>{job.serviceType} · {job.helpersNeeded} helper{job.helpersNeeded > 1 ? "s" : ""}</span><span className="day-row__route">{job.pickupAddress}{job.dropoffAddress ? ` → ${job.dropoffAddress}` : ""}</span></span>
                 <StatusPill status={job.status} />
-                <span className={`payment payment--${payment.tone}`}>{payment.label}</span>
+                <PaymentLabel job={job} />
                 <span className="day-row__money">{formatCurrency(job.quoteTotal)}</span>
               </button>
             </li>); })}

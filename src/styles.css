@@ -237,7 +237,7 @@ summary { min-height: var(--target-compact); padding-block: 6px; cursor: pointer
 [data-stage="DEPOSIT_SENT"] { --stage: var(--blue-fill); }
 [data-stage="CONFIRMED"], .journey[data-stage="DONE"] { --stage: var(--green-fill); }
 :is([data-stage="LOST"], [data-stage="CANCELLED"]) { --stage: var(--red); }
-:is(.job-card, .pipe-card, .today-block, .agenda-job, .day-row)[data-stage] { box-shadow: inset 4px 0 0 var(--stage); }
+:is(.job-card, .pipe-card, .today-block, .agenda-job, .day-row)[data-stage] { box-shadow: inset var(--stage-edge) 0 0 var(--stage); }
 
 /* Status, payment and evidence. Colour never works alone: each one is also a word, and evidence also has an icon. */
 .status-pill { display: inline-flex; flex: none; align-items: center; min-height: 1.6em; padding: 0 0.6em; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--soft); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }
@@ -293,7 +293,7 @@ button.conflict-flag { min-height: var(--target-compact); text-decoration: under
 .journey__step i::after { content: ""; display: block; height: 100%; border-radius: inherit; background: var(--stage); scale: 0 1; transform-origin: left; transition: background-color 500ms ease; }
 :is(.is-done, .is-current) .journey__step i::after { scale: 1 1; }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.is-done, .is-current) .journey__step i::after { animation: stretch 420ms var(--ease-out) calc(var(--step, 0) * 170ms + 120ms) backwards; }
+  :is(.is-done, .is-current) .journey__step i::after { animation: stretch var(--draw) var(--ease-out) calc(var(--step, 0) * 170ms + 120ms) backwards; }
   .is-current .journey__step > span:not(.journey__tip) { animation: arrive 380ms var(--ease-out) calc(var(--step, 0) * 170ms + 320ms) backwards; }
   .journey[data-moved] .is-current .journey__step i { animation: glow 1100ms ease-out 420ms; }
   .journey[data-waiting] :is(.journey__step > span, .journey__step i), .journey[data-waiting] .journey__step i::after { animation-play-state: paused !important; }
@@ -651,7 +651,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 @keyframes surface { from { opacity: 0.45; } }
 .tab-panel:not([hidden]) { animation: surface var(--fast) ease both; }
 .detail-panel[data-save="success"] { animation: saved 1400ms ease-out; }
-.queue-clear path, .notice__text path, .today-strip__wrap path { stroke-dasharray: 24; animation: tick 420ms var(--ease-out) 120ms both; }
+.queue-clear path, .notice__text path, .today-strip__wrap path { stroke-dasharray: 24; animation: tick var(--draw) var(--ease-out) 120ms both; }
 @media (prefers-reduced-motion: no-preference) {
   :is(.confirm-sheet, .palette, .help)[open] { animation: settle var(--medium) var(--ease-out); }
   .job-card--skeleton i { animation: fade 900ms ease-in-out infinite alternate; }

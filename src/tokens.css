@@ -103,12 +103,15 @@
   --radius: 5px;
   --radius-lg: 12px;
 
+  --stage-edge: 4px; /* the stage colour down the left of every job */
+
   --target-touch: 44px;
   --target: 38px;
   --target-compact: 32px;
 
   --fast: 120ms;
   --medium: 200ms;
+  --draw: 420ms; /* one stroke being drawn: a journey stretch, a tick */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --clear-top: 4rem; /* the sticky tab row */
   --clear-bar: 5.5rem; /* the booking's save bar */

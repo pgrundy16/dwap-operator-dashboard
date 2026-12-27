@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { formatCurrency, formatDateTime, formatHours } from "../lib/formatters";
 import { paymentEvidence, paymentStatus } from "../lib/paymentStatus";
+import { isCalledOff } from "../lib/stages";
 
 const STEPS = ["New", "Quote recorded", "Confirmed", "Done"];
 const REACHED = { NEW: 0, DEPOSIT_SENT: 1, CONFIRMED: 2, DONE: 3 };
@@ -34,7 +35,7 @@ function notes(job, index) {
 }
 
 export function JourneyLine({ job }) {
-  const closed = ["LOST", "CANCELLED"].includes(job.status);
+  const closed = isCalledOff(job.status);
   const closure = job.terminalState?.history?.filter((item) => !item.correction).at(-1);
   const reached = closed ? REACHED[closure?.source] ?? (job.status === "CANCELLED" ? 2 : 0) : REACHED[job.status] ?? 0;
   // Opening a booking draws the line from the start; a booking that moves on draws only the stretch it just reached.

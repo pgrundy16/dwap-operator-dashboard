@@ -3,7 +3,9 @@ import { BookingLoadState } from "./PageNote";
 import { StatusPill } from "./StatusPill";
 import { Icon } from "./icons";
 import { formatCurrency, formatJobTime } from "../lib/formatters";
-import { paymentStatus } from "../lib/paymentStatus";
+import { PaymentLabel } from "./PaymentLabel";
+import { DOCK_BELOW, PHONE, isPhone } from "../lib/screen";
+import { isCalledOff, isFinished } from "../lib/stages";
 import { useStageGlide, withTransition } from "../lib/motion";
 import { matchesSearch } from "../lib/search";
 import { waitingDays } from "../lib/jobMetrics";
@@ -14,24 +16,22 @@ const LANES = [
   ["CONFIRMED", "Confirmed", ["CONFIRMED"], "Booked in"],
   ["CLOSED", "Done and closed", ["DONE", "LOST", "CANCELLED"], "Finished or ended"],
 ];
-const CLOSED = ["DONE", "LOST", "CANCELLED"];
 const LANE_PAGE = 40; // cards drawn per lane before "Show more": keeps a year of closed jobs from slowing the board
 
 const PipeCard = memo(function PipeCard({ job, isActive, onSelect }) {
-  const payment = paymentStatus(job);
   const waiting = waitingDays(job);
   const hasQuote = job.quoteTotal !== null && job.quoteTotal !== undefined;
   return (
     <button type="button" data-id={job.requestId} data-stage={job.status} className={`pipe-card pipe-card--${job.status.toLowerCase()}${isActive ? " pipe-card--active ink" : ""}`} aria-current={isActive || undefined} onClick={() => onSelect(job.requestId)}>
-      <span className="pipe-card__top"><span className="pipe-card__name">{job.customerName}</span>{CLOSED.includes(job.status) ? <StatusPill status={job.status} /> : null}</span>
+      <span className="pipe-card__top"><span className="pipe-card__name">{job.customerName}</span>{isFinished(job.status) ? <StatusPill status={job.status} /> : null}</span>
       <span className="pipe-card__service">{job.serviceType}</span>
       <span className="pipe-card__when">{formatJobTime(job.preferredDate, job.preferredTime)}</span>
       <span className="pipe-card__route">{job.pickupAddress}{job.dropoffAddress ? ` → ${job.dropoffAddress}` : ""}</span>
       <span className="pipe-card__foot">
-        <span className={`payment payment--${payment.tone}`}>{payment.label}</span>
+        <PaymentLabel job={job} />
         {hasQuote ? <span className="pipe-card__money">{formatCurrency(job.quoteTotal)}</span> : null}
       </span>
-      {waiting !== null && !CLOSED.includes(job.status) ? <span className={`job-card__age${waiting >= 3 ? " job-card__age--stale" : ""}`}>{waiting === 0 ? "waiting since today" : `waiting ${waiting} day${waiting === 1 ? "" : "s"}`}</span> : null}
+      {waiting !== null && !isFinished(job.status) ? <span className={`job-card__age${waiting >= 3 ? " job-card__age--stale" : ""}`}>{waiting === 0 ? "waiting since today" : `waiting ${waiting} day${waiting === 1 ? "" : "s"}`}</span> : null}
     </button>
   );
 });
@@ -52,11 +52,11 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
   const [lane, setLane] = useState("NEW");
   const [more, setMore] = useState({});
   const query = useDeferredValue(search).trim();
-  const visible = useMemo(() => jobs.filter((job) => (showClosed || !CLOSED.includes(job.status))
+  const visible = useMemo(() => jobs.filter((job) => (showClosed || !isFinished(job.status))
     && matchesSearch(job, query)), [jobs, query, showClosed]);
   const lanes = LANES.map(([key, label, statuses, hint]) => {
     const list = visible.filter((job) => statuses.includes(job.status)).sort((a, b) => `${a.preferredDate} ${a.preferredTime}`.localeCompare(`${b.preferredDate} ${b.preferredTime}`));
-    const value = list.filter((j) => j.status !== "LOST" && j.status !== "CANCELLED").reduce((t, j) => t + Number(j.quoteTotal || 0), 0);
+    const value = list.filter((j) => !isCalledOff(j.status)).reduce((t, j) => t + Number(j.quoteTotal || 0), 0);
     return { key, label, hint, list, value };
   });
   useStageGlide(".board__lanes", visible);
@@ -85,7 +85,7 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
     const place = () => {
       const header = document.querySelector(".app-header");
       const bottom = header ? Math.max(0, Math.round(header.getBoundingClientRect().bottom)) : 0;
-      sectionRef.current?.style.setProperty("--drawer-top", window.matchMedia("(max-width: 45em)").matches ? "0px" : `${bottom}px`);
+      sectionRef.current?.style.setProperty("--drawer-top", isPhone() ? "0px" : `${bottom}px`);
     };
     place();
     window.addEventListener("scroll", place, { passive: true });
@@ -95,8 +95,8 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
   useEffect(() => {
     // Where the drawer covers most of the page, nothing behind it takes focus or a tap.
     if (!open) return undefined;
-    const narrow = window.matchMedia("(max-width: 68.6875em)");
-    const phone = window.matchMedia("(max-width: 45em)");
+    const narrow = window.matchMedia(DOCK_BELOW);
+    const phone = window.matchMedia(PHONE);
     const shell = sectionRef.current?.closest(".app-shell");
     const board = [...(sectionRef.current?.children || [])].filter((el) => !el.classList.contains("pipe-drawer"));
     const around = [...(shell?.querySelectorAll(":scope > .app-header, :scope > .skip-link") || [])];

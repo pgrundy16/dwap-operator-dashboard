@@ -1,14 +1,14 @@
 import { memo } from "react";
 import { StatusPill } from "./StatusPill";
 import { formatCurrency, formatJobTime } from "../lib/formatters";
-import { paymentStatus } from "../lib/paymentStatus";
+import { PaymentLabel } from "./PaymentLabel";
 import { waitingDays } from "../lib/jobMetrics";
 import { Icon } from "./icons";
+import { isCalledOff } from "../lib/stages";
 
 export const JobCard = memo(function JobCard({ job, isActive, onSelect, index = 0, conflict = null }) {
-  const payment = paymentStatus(job);
   const waiting = waitingDays(job);
-  const closed = ["LOST", "CANCELLED"].includes(job.status);
+  const closed = isCalledOff(job.status);
   const hasQuote = job.quoteTotal !== null && job.quoteTotal !== undefined;
   return (
     <button
@@ -35,7 +35,7 @@ export const JobCard = memo(function JobCard({ job, isActive, onSelect, index = 
         <strong className="visually-hidden">To</strong><span>{job.dropoffAddress || "Pickup only"}</span>
       </span>
       <span className="job-card__money">
-        <span className={`payment payment--${payment.tone}`}>{payment.label}</span>
+        <PaymentLabel job={job} />
         {hasQuote ? <span className="job-card__amounts"><span>Quote {formatCurrency(job.quoteTotal)}</span><span>{closed ? "Recorded balance" : "Balance"} {formatCurrency(job.balanceDue)}</span></span> : null}
       </span>
       {conflict ? <span className={`conflict-flag conflict-flag--${conflict}`}><Icon name="alert" size={14} />{conflict === "hard" ? "Time conflict" : "Overlaps another request"}</span> : null}

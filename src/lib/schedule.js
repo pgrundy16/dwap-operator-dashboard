@@ -1,6 +1,7 @@
 // Scheduling helpers shared by Week, Dispatch and Finances. Pure functions, Toronto wall time, no I/O.
 // Travel, crew and map geometry are DEMO ESTIMATES: the app does not hold coordinates or crew availability yet.
 import { formatClock, toMinutes } from "./dayStrip.js";
+import { isCalledOff } from "./stages.js";
 
 export { formatClock, toMinutes };
 
@@ -26,7 +27,7 @@ export function weekLabel(start) {
 
 export const COMMITTED = ["CONFIRMED", "DONE"];
 export const isCommitted = (job) => COMMITTED.includes(job.status);
-export const isOpen = (job) => !["LOST", "CANCELLED"].includes(job.status);
+export const isOpen = (job) => !isCalledOff(job.status);
 
 export function jobSpan(job) {
   const start = toMinutes(job.preferredTime) ?? 9 * 60;

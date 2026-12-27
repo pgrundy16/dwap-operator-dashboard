@@ -2,6 +2,7 @@ import { memo } from "react";
 import { Icon } from "./icons";
 import { formatCurrency } from "../lib/formatters";
 import { paymentEvidence } from "../lib/paymentStatus";
+import { SectionTitle } from "./SectionTitle";
 
 const has = (value) => value !== null && value !== undefined && value !== "";
 
@@ -31,10 +32,7 @@ function stepsFor(job) {
 export const PaymentTimeline = memo(function PaymentTimeline({ job }) {
   return (
     <article className="detail-section pay-timeline-section">
-      <div className="detail-section__title-row">
-        <h3>Payment</h3>
-        <p>Square verified means provider evidence. Operator marked is your own record.</p>
-      </div>
+      <SectionTitle title="Payment">Square verified means provider evidence. Operator marked is your own record.</SectionTitle>
       <ol className="pay-timeline" aria-label="Payment timeline">
         {stepsFor(job).map(({ key, label, amount, chip }) => (
           <li key={key} className={`pay-step pay-step--${chip.tone}`}>

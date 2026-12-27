@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { layoutDay, nowPosition, torontoMinutes } from "../lib/dayStrip";
 import { conflictLevel } from "../lib/jobMetrics";
 import { Icon } from "./icons";
+import { isPhone } from "../lib/screen";
 
 // "Today" as a dispatch board: each confirmed or finished job as a block on a time axis. Selecting a block opens the
 // booking. On phones the axis drops away and the same blocks become a plain list in time order.
 export function TodayStrip({ jobs, selectedRequestId, onSelect, conflicts }) {
   const { items, ticks, lanes, start, end } = layoutDay(jobs);
   const [minutes, setMinutes] = useState(() => torontoMinutes());
-  const [open, setOpen] = useState(() => !window.matchMedia("(max-width: 45em)").matches);
+  const [open, setOpen] = useState(() => !isPhone());
   useEffect(() => {
     const timer = window.setInterval(() => setMinutes(torontoMinutes()), 60000);
     return () => window.clearInterval(timer);

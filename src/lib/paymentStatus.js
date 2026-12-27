@@ -1,5 +1,6 @@
 // Display-only reading of saved payment facts. "Square verified" appears only for provider evidence that
 // matches the current amounts; operator attestations are always labelled as such.
+import { isCalledOff } from "./stages.js";
 const REVIEW = ["REFUND_REVIEW", "RECONCILIATION_REQUIRED", "AMOUNT_MISMATCH"];
 const cents = (value) => Math.round(Number(value) * 100);
 
@@ -26,7 +27,7 @@ export function paymentStatus(job) {
   const evidence = paymentEvidence(job);
   if (evidence.needsReview) return { label: "Needs payment review", tone: "alert" };
   if (evidence.stale) return { label: "Amounts changed, reconcile", tone: "alert" };
-  if (["LOST", "CANCELLED"].includes(job.status)) {
+  if (isCalledOff(job.status)) {
     const review = job.terminalState?.financialReview;
     return review?.refundReviewRequired || review?.balanceReviewRequired || review?.invoiceReviewRequired
       ? { label: "Closed, review funds", tone: "alert" }

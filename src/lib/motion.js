@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
+import { prefersCalm } from "./screen.js";
 
 // Runs a state change inside a view transition when the browser supports it and the operator has not asked for
 // reduced motion. Otherwise it simply runs. The change always happens; the transition only explains it.
 export function withTransition(apply) {
   if (typeof document === "undefined" || !document.startViewTransition ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      prefersCalm()) {
     apply();
     return;
   }
@@ -22,7 +23,7 @@ export function openBooking(card, apply) {
   };
   const name = card?.querySelector(".job-card__name");
   if (!name?.isConnected || !document.startViewTransition ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      prefersCalm()) {
     return show();
   }
   name.style.viewTransitionName = "booking-name";
@@ -52,7 +53,7 @@ export function useStageGlide(root, jobs) {
     const was = before.current;
     before.current = now;
     const moved = [...now].filter(([id, to]) => was.get(id) && was.get(id).stage !== to.stage);
-    if (!moved.length || moved.length > 3 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!moved.length || moved.length > 3 || prefersCalm()) return;
     for (const [id, to] of now) {
       const from = was.get(id);
       if (!from?.width || !to.width || from.page !== to.page) continue;
@@ -77,7 +78,7 @@ export function useOrderGlide(root, order) {
     const now = new Map([...area.querySelectorAll("[data-stop]")].map((stop) => [stop.dataset.stop, { stop, y: stop.getBoundingClientRect().top - top }]));
     const was = before.current;
     before.current = now;
-    if (now.size !== was.size || [...now.keys()].some((id) => !was.has(id)) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (now.size !== was.size || [...now.keys()].some((id) => !was.has(id)) || prefersCalm()) return;
     for (const [id, { stop, y }] of now) {
       const from = was.get(id).y - y;
       if (Math.abs(from) >= 1) stop.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
@@ -92,7 +93,7 @@ export function useSlideIn(selector, value) {
     if (last.current === value) return;
     const from = value > last.current ? 28 : -28;
     last.current = value;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (prefersCalm()) return;
     for (const el of document.querySelectorAll(selector)) {
       el.animate?.([{ transform: `translateX(${from}px)`, opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
     }
@@ -103,7 +104,7 @@ export function useSlideIn(selector, value) {
 // browser carries each one across. `pieces()` lists [name, element] and is asked once before and once after.
 // Names are borrowed for the length of the move. Without support, or with reduced motion, the change just happens.
 function carry(kind, pieces, apply) {
-  const usable = typeof document !== "undefined" && document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const usable = typeof document !== "undefined" && document.startViewTransition && !prefersCalm();
   if (!usable) { apply(); return; }
   let named = [];
   const release = () => { named.forEach((el) => el.style.removeProperty("view-transition-name")); named = []; };

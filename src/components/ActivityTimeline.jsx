@@ -2,6 +2,7 @@ import { memo } from "react";
 import { buildActivity } from "../lib/activity";
 import { formatDateTime } from "../lib/formatters";
 import { Icon } from "./icons";
+import { SectionTitle } from "./SectionTitle";
 
 const TONE_ICON = { verified: "connected", noted: "edit", alert: "alert", neutral: "check" };
 const TONE_TEXT = { verified: "Square verified", noted: "Operator marked" };
@@ -11,7 +12,7 @@ export const ActivityTimeline = memo(function ActivityTimeline({ job, onTab }) {
   const events = buildActivity(job);
   return (
     <article className="detail-section">
-      <div className="detail-section__title-row"><h3>Booking activity</h3><p>{events.length} {events.length === 1 ? "event" : "events"}, oldest first. Times are Toronto time.</p></div>
+      <SectionTitle title="Booking activity">{events.length} {events.length === 1 ? "event" : "events"}, oldest first. Times are Toronto time.</SectionTitle>
       <ol className="timeline" role="list">
         {events.map((event) => (
           <li key={event.key} className={`timeline__item timeline__item--${event.tone}`} style={{ "--i": Math.min(event.number - 1, 8) }}>

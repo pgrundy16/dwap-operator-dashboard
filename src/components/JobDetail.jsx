@@ -13,8 +13,11 @@ import { ActivityTimeline } from "./ActivityTimeline";
 import { Icon } from "./icons";
 import { RouteMap } from "./RouteMap";
 import { DEPOT, driveKm, driveMinutes, minutesLabel, place } from "../lib/schedule";
-import { paymentStatus } from "../lib/paymentStatus";
+import { PaymentLabel } from "./PaymentLabel";
 import { conflictLevel, findConflicts, isDepositUnpaid, owesBalance } from "../lib/jobMetrics";
+import { prefersCalm } from "../lib/screen";
+import { isCalledOff } from "../lib/stages";
+import { SectionTitle } from "./SectionTitle";
 
 // A recorded quote still has to reach the customer; that is a message the operator sends by hand.
 const needsQuoteMessage = (job) => job.status === "DEPOSIT_SENT" && isDepositUnpaid(job) && !(job.communications?.history || []).some((item) => item.kind === "QUOTE_DEPOSIT");
@@ -48,7 +51,7 @@ function focusTerminalPanel() {
   window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
     const field = document.querySelector(".terminal-panel select, .terminal-panel textarea");
     if (!field) return;
-    field.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+    field.scrollIntoView({ block: "center", behavior: prefersCalm() ? "instant" : "smooth" });
     field.focus({ preventScroll: true });
   }));
 }
@@ -120,8 +123,7 @@ export function JobDetail({
     job.stairsInvolved ? "Stairs involved" : "No stairs",
   ];
 
-  const payment = paymentStatus(job);
-  const closed = ["LOST", "CANCELLED"].includes(job.status);
+  const closed = isCalledOff(job.status);
   const nextAction = { NEW: "quote", DEPOSIT_SENT: "confirm", CONFIRMED: "done" }[job.status];
   // Say why lifecycle actions are unavailable instead of leaving them silently disabled.
   const lockHint = isReadOnly ? "Read-only: changes are turned off in this view."
@@ -276,7 +278,7 @@ export function JobDetail({
         </div>
         <div className="job-fact">
           <span>Payment</span>
-          <strong className={`payment payment--${payment.tone}`}>{payment.label}</strong>
+          <PaymentLabel as="strong" job={job} />
           <dl>
             <div><dt>Quote</dt><dd>{formatCurrency(job.quoteTotal)}</dd></div>
             <div><dt>{closed ? "Recorded balance" : "Balance"}</dt><dd>{formatCurrency(job.balanceDue)}</dd></div>
@@ -297,7 +299,7 @@ export function JobDetail({
 
       <div {...panel("overview")}>
         <article className="detail-section">
-          <div className="detail-section__title-row"><h3>Customer</h3></div>
+          <SectionTitle title="Customer" />
           <div className="detail-meta-grid">
             <div className="detail-field detail-field--card"><span>Phone</span><strong>{phoneHref(job.phone) ? <a href={phoneHref(job.phone)}>{job.phone}</a> : job.phone || "Not set"}</strong></div>
             <div className="detail-field detail-field--card"><span>Email</span><strong>{emailHref(job.email) ? <a href={emailHref(job.email)}>{job.email}</a> : job.email || "Not set"}</strong></div>
@@ -310,7 +312,7 @@ export function JobDetail({
         </article>
 
         <article className="detail-section">
-          <div className="detail-section__title-row"><h3>Scope and Notes</h3></div>
+          <SectionTitle title="Scope and Notes" />
           <div className="flag-list">
             {job.riskFlags?.length ? job.riskFlags.map((flag) => <span key={flag}>{flag}</span>) : <span>No special risks flagged</span>}
           </div>
@@ -334,7 +336,7 @@ export function JobDetail({
 
       <div {...panel("schedule")}>
         <article className="detail-section">
-          <div className="detail-section__title-row"><h3>Booking schedule</h3><p>Toronto time. Changes apply when saved.</p></div>
+          <SectionTitle title="Booking schedule">Toronto time. Changes apply when saved.</SectionTitle>
           {conflicts.length ? (
             <div className={`conflict-callout conflict-callout--${conflictTone}`} role="status">
               <p><Icon name="alert" size={16} /><strong>{conflictTone === "hard" ? "This time is already taken." : "Another request wants this time."}</strong> {conflictTone === "hard" ? "A confirmed booking overlaps it." : "Nothing is confirmed there yet."}</p>
@@ -377,10 +379,7 @@ export function JobDetail({
           {needsQuoteMessage(job) ? <button type="button" className="button button--ghost" data-nav="tab" onClick={() => showTab("messages")}>Open Messages</button> : null}</p>
         <PaymentTimeline job={job} />
         <article className="detail-section detail-section--quote">
-          <div className="detail-section__title-row">
-            <h3>Quote and Deposit</h3>
-            <p>Record details prepared outside the dashboard.</p>
-          </div>
+          <SectionTitle title="Quote and Deposit">Record details prepared outside the dashboard.</SectionTitle>
           <div className="quote-grid">
             <label>
               Quote Total (CAD)
@@ -427,7 +426,7 @@ export function JobDetail({
             <input type="text" value={savedPaymentId || paymentId} onChange={(event) => setPaymentId(event.target.value)} maxLength={128} disabled={isSaving || isReadOnly || pendingTerminal || Boolean(savedPaymentId) || Boolean(job.squareBilling?.intent)} />
           </label>
           <div className="quote-actions">
-            <button className="button button--secondary" type="button" onClick={() => onVerifyDeposit((savedPaymentId || paymentId).trim())} disabled={isSaving || isReadOnly || (pendingTerminal && !savedPaymentId) || Boolean(job.squareBilling?.intent) || (!["DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status) && !(["LOST", "CANCELLED"].includes(job.status) && Boolean(savedPaymentId))) || !(job.depositAmount > 0) || !/^[A-Za-z0-9_-]{1,128}$/.test((savedPaymentId || paymentId).trim())}>
+            <button className="button button--secondary" type="button" onClick={() => onVerifyDeposit((savedPaymentId || paymentId).trim())} disabled={isSaving || isReadOnly || (pendingTerminal && !savedPaymentId) || Boolean(job.squareBilling?.intent) || (!["DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status) && !(isCalledOff(job.status) && Boolean(savedPaymentId))) || !(job.depositAmount > 0) || !/^[A-Za-z0-9_-]{1,128}$/.test((savedPaymentId || paymentId).trim())}>
               Check Square Sandbox deposit
             </button>
           </div>
@@ -474,7 +473,7 @@ function RoutePanel({ job }) {
   const approach = driveMinutes(DEPOT, from);
   return (
     <article className="detail-section route-panel">
-      <div className="detail-section__title-row"><h3>Route</h3><p>Best driving route, pickup to dropoff.</p></div>
+      <SectionTitle title="Route">Best driving route, pickup to dropoff.</SectionTitle>
       <p className="route-note"><span className="demo-flag">Estimates only</span> The map, drive time and distance are estimates from sample coordinates.</p>
       <RouteMap stops={stops} path={to ? [from, to] : [from]} label={hasDrop ? `Route from ${job.pickupAddress} to ${job.dropoffAddress}` : `Pickup at ${job.pickupAddress}`} />
       <dl className="route-facts">

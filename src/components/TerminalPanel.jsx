@@ -2,6 +2,8 @@ import { memo, useEffect, useState } from "react";
 import { bookingLines, formatCurrency, formatDateTime } from "../lib/formatters";
 import { useConfirm } from "./ConfirmSheet";
 import { useOperator } from "../lib/operatorContext";
+import { isCalledOff } from "../lib/stages";
+import { SectionTitle } from "./SectionTitle";
 
 const LOST_REASONS = [["PRICE", "Price"], ["NO_RESPONSE", "No response"], ["SCHEDULE", "Schedule"], ["SERVICE_FIT", "Service fit"], ["OTHER", "Other"]];
 const STATUS_WORD = { LOST: "Lost", CANCELLED: "Cancelled" };
@@ -17,7 +19,7 @@ export const TerminalPanel = memo(function TerminalPanel({ job, isSaving, isRead
   const confirm = useConfirm();
   const isAdmin = useOperator().role === "admin";
   const pending = job.terminalState?.pending;
-  const terminal = ["LOST", "CANCELLED"].includes(job.status);
+  const terminal = isCalledOff(job.status);
   const action = pending?.target === "LOST" || (!pending && ["NEW", "DEPOSIT_SENT", "LOST"].includes(job.status)) ? "markLost" : "cancelBooking";
   const choices = action === "markLost" ? LOST_REASONS : CANCEL_REASONS;
   const last = job.terminalState?.history?.at(-1);
@@ -48,7 +50,7 @@ export const TerminalPanel = memo(function TerminalPanel({ job, isSaving, isRead
     await onAction(operation, displayedReasonCode, displayedReasonNote.trim());
   }
   return <article className="detail-section terminal-panel">
-    <div className="detail-section__title-row"><h3>Lost and cancellation</h3><p>Close work that will not go ahead. Its history and payment records are kept.</p></div>
+    <SectionTitle title="Lost and cancellation">Close work that will not go ahead. Its history and payment records are kept.</SectionTitle>
     <p>Lost closes an unconfirmed lead. Cancelled closes a confirmed booking and frees its Jobs calendar time. Neither changes Square payments or messages the customer.</p>
     {pending && <p role="alert">{pending.target === "LOST" ? "Marking this lead lost" : "Cancelling this booking"} started {formatDateTime(pending.startedAt)} and has not finished. Check the calendar and the sheet, then retry with the saved reason.</p>}
     {terminal && <p><strong>{STATUS_WORD[job.status]}</strong> recorded {sentenceEnd(formatDateTime(last?.at))} The dashboard sign-in is shared, so it cannot say who did this. You can correct the reason. A closed booking cannot be reopened here.</p>}

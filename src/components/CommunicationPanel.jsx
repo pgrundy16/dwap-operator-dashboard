@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { formatCurrency } from "../lib/formatters";
 import { COMPANY_NAME } from "../lib/brand";
 import { useConfirm } from "./ConfirmSheet";
+import { SectionTitle } from "./SectionTitle";
 
 const KINDS = [
   ["QUOTE_DEPOSIT", "Quote and deposit", "Devis et dépôt"], ["CONFIRMATION", "Booking confirmation", "Confirmation de réservation"],
@@ -102,7 +103,7 @@ export const CommunicationPanel = memo(function CommunicationPanel({ job, isSavi
     if (updated && approved?.id === item.id) setApproved(null);
   }
   return <article className="detail-section communication-panel">
-    <div className="detail-section__title-row"><h3>Customer communication</h3><p>Preview, approve, send manually, then record the outcome.</p></div>
+    <SectionTitle title="Customer communication">Preview, approve, send manually, then record the outcome.</SectionTitle>
     <div className="communication-controls">
       <label>Message type<select value={kind} onChange={e => { setKind(e.target.value); setApproved(null); }}>{KINDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Channel<select value={channel} onChange={e => { setChannel(e.target.value); setApproved(null); }}><option value="EMAIL">Email</option><option value="QUO">Quo (manual copy)</option></select></label>

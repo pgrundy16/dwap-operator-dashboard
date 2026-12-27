@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { prefersCalm } from "../lib/screen";
 
 // Eases between saved values. It only ever animates toward a figure the app already holds.
 export function AnimatedNumber({ value, format = String }) {
@@ -7,7 +8,7 @@ export function AnimatedNumber({ value, format = String }) {
   useEffect(() => {
     const from = previous.current;
     previous.current = value;
-    if (from === value || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (from === value || prefersCalm()) {
       setShown(value);
       return undefined;
     }

@@ -36,6 +36,8 @@ import { useBookingDraft } from "./lib/useBookingDraft";
 import { useJobActions } from "./lib/useJobActions";
 import { usePlace } from "./lib/usePlace";
 import { matchesSearch } from "./lib/search";
+import { isPhone, prefersCalm } from "./lib/screen";
+import { isFinished } from "./lib/stages";
 
 const isDemoMode = new URLSearchParams(window.location.search).get("demo") === "1";
 
@@ -125,7 +127,7 @@ export default function App() {
   // Only an initial load may choose a default. Never replace an explicit target, even one that has gone missing.
   useEffect(() => {
     if (!isUnlocked || selectedRequestId || isLoading || dataError) return;
-    const first = jobs.filter((job) => !["LOST", "CANCELLED", "DONE"].includes(job.status)).sort(compareQueue)[0];
+    const first = jobs.filter((job) => !isFinished(job.status)).sort(compareQueue)[0];
     if (first) selection.select(first.requestId);
   }, [isUnlocked, selectedRequestId, isLoading, dataError, jobs, selection]);
 
@@ -136,7 +138,7 @@ export default function App() {
       today: (job) => isScheduledToday(job), conflict: (job) => conflicts.has(job.requestId),
     }[quickFilter];
     const matches = quick || ((job) => statusFilter === "all" ||
-      (statusFilter === "closed" ? ["LOST", "CANCELLED", "DONE"].includes(job.status) : owesBalance(job) || !["LOST", "CANCELLED", "DONE"].includes(job.status)));
+      (statusFilter === "closed" ? isFinished(job.status) : owesBalance(job) || !isFinished(job.status)));
     return jobs.filter(matches).sort(compareQueue);
   }, [jobs, statusFilter, quickFilter, conflicts]);
   // Keep the selection across reloads within this tab and session only.
@@ -228,7 +230,7 @@ export default function App() {
   const selectJob = useStableCallback(async (requestId, destination = "operations", card) => {
     if (!requestId || isSaving || isLoading || dataError || !selectBooking(jobs, requestId)) return false;
     if (requestId !== selectedRequestId && !await allowDiscard()) return false;
-    const mobile = destination === "operations" && window.matchMedia("(max-width: 45em)").matches;
+    const mobile = destination === "operations" && isPhone();
     const apply = () => {
       if (requestId !== selectedRequestId) {
         actions.clearError();
@@ -317,7 +319,7 @@ export default function App() {
   const boardHeight = useRef(0);
   useLayoutEffect(() => { if (boardRef.current?.offsetHeight) boardHeight.current = boardRef.current.offsetHeight; });
 
-  const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }), []);
+  const goHome = useCallback(() => window.scrollTo({ top: 0, behavior: prefersCalm() ? "instant" : "smooth" }), []);
   const setView = useCallback((next, fromPalette = false) => {
     withTransition(() => {
       if (viewRef.current === next && next === "operations") goHome();
