@@ -76,7 +76,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
   const orderedJobs = shown ? shown.rows : [];
   // Pins carry the job's number from the list beside the map: a circle where it is picked up, a square where it goes.
   const stops = orderedJobs.flatMap(({ job }, i) => dayStops([job]).map((s) => ({ ...s, n: i + 1 })));
-  const pathPts = [DEPOT, ...stops, DEPOT];
+  const pathPts = [{ ...DEPOT, kind: "depot" }, ...stops, { ...DEPOT, kind: "depot" }];
   const moved = best ? best.rows.filter((r) => r.moved).length : 0;
   useOrderGlide(".route-list", mode);
   const span = shown ? shown.home - shown.leave : 0;
@@ -88,7 +88,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
         {strip.map((d, index) => {
           const count = (byDate.get(d) || []).length;
           return (
-            <button type="button" key={d} className="daypick__day"
+            <button type="button" key={d} className="daypick__day" data-busy={count > 0 || undefined}
               tabIndex={d === (strip.includes(date) ? date : today) ? 0 : -1}
               onKeyDown={(event) => chooseDay(event, index)} aria-pressed={d === date} onClick={() => setDate(d)}>
               <span>{d === today ? "Today" : fmtDay(d, { weekday: "short" })}</span>

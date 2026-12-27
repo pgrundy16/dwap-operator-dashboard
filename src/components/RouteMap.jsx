@@ -35,6 +35,9 @@ export function RouteMap({ stops = [], path, label, aspect = 1.9, showLabels = t
     ro.observe(svg); return () => ro.disconnect();
   }, []);
   const pts = path || stops;
+  // A leg is loaded from a job's pickup to its dropoff. Points with no kind (one job on its own) are that leg.
+  const legs = pts.slice(1).map((to, i) => ({ d: routeSegments([pts[i], to]), empty: Boolean(to.kind) && !(pts[i].kind === "pickup" && to.kind === "dropoff") }));
+  const hasEmpty = legs.some((leg) => leg.empty);
   const xs = pts.map((p) => p.x); const ys = pts.map((p) => p.y);
   const minX = Math.min(...xs, 500); const maxX = Math.max(...xs, 500);
   const minY = Math.min(...ys, 330); const maxY = Math.max(...ys, 330);
@@ -59,7 +62,8 @@ export function RouteMap({ stops = [], path, label, aspect = 1.9, showLabels = t
         {backdrop()}
         {hasPts ? <>
           <path className="map__casing" d={routeSegments(pts)} style={{ strokeWidth: 11 * scale }} />
-          <path className="map__route" d={routeSegments(pts)} style={{ strokeWidth: 4.5 * scale }} />
+          {legs.filter((leg) => leg.empty).map((leg) => <path key={leg.d} className="map__route map__route--empty" d={leg.d} style={{ strokeWidth: 3.5 * scale, strokeDasharray: `${9 * scale} ${9 * scale}` }} />)}
+          {legs.filter((leg) => !leg.empty).map((leg) => <path key={leg.d} className="map__route" d={leg.d} style={{ strokeWidth: 5 * scale }} />)}
         </> : null}
         <g className="map__depot" transform={`translate(${500} ${330})`}>
           <circle r={Math.max(9 * scale, 8 * u)} /><circle r={Math.max(3 * scale, 3 * u)} />
@@ -73,7 +77,7 @@ export function RouteMap({ stops = [], path, label, aspect = 1.9, showLabels = t
           </g>
         ))}
       </svg>
-      <figcaption className="route-map__note">Demo map. Streets and times are estimates.</figcaption>
+      <figcaption className="route-map__note">Demo map. Streets and times are estimates.{hasEmpty ? " Dashed lines are driven empty." : ""}</figcaption>
     </figure>
   );
 }
