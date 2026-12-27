@@ -1,0 +1,585 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T01:22:40Z",
+  "title": "Design System: DWAP Operator Dashboard",
+  "extensions": {
+    "colorMeta": {
+      "board": {
+        "role": "surface",
+        "displayName": "Petrol board",
+        "canonical": "#0f2a31",
+        "tonalRamp": [
+          "#1a2d32",
+          "#265764",
+          "#357b8d",
+          "#46a1b9",
+          "#6fb6c8",
+          "#9bccd9",
+          "#c4e1e9",
+          "#eef5f6"
+        ]
+      },
+      "board-raised": {
+        "role": "board",
+        "displayName": "Board raised",
+        "canonical": "#1a3a42",
+        "tonalRamp": [
+          "#1c2c30",
+          "#2b545e",
+          "#3d7685",
+          "#509caf",
+          "#77b2c0",
+          "#a1c9d4",
+          "#c7dfe5",
+          "#eff4f6"
+        ]
+      },
+      "board-text": {
+        "role": "board",
+        "displayName": "Board text",
+        "canonical": "#f3f7f7",
+        "tonalRamp": [
+          "#222b2b",
+          "#395151",
+          "#507171",
+          "#6a9595",
+          "#8bacac",
+          "#aec6c6",
+          "#cfdddd",
+          "#f1f4f4"
+        ]
+      },
+      "desk": {
+        "role": "neutral",
+        "displayName": "Desk",
+        "canonical": "#e9eeee",
+        "tonalRamp": [
+          "#232929",
+          "#3d4c4c",
+          "#566b6b",
+          "#728d8d",
+          "#91a6a6",
+          "#b3c2c2",
+          "#d2dbdb",
+          "#f1f3f3"
+        ]
+      },
+      "surface": {
+        "role": "surface",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#454545",
+          "#616161",
+          "#808080",
+          "#9c9c9c",
+          "#bababa",
+          "#d6d6d6",
+          "#f2f2f2"
+        ]
+      },
+      "surface-2": {
+        "role": "surface",
+        "displayName": "Surface 2",
+        "canonical": "#f3f6f6",
+        "tonalRamp": [
+          "#232a2a",
+          "#3c4d4d",
+          "#556d6d",
+          "#708f8f",
+          "#8fa8a8",
+          "#b2c3c3",
+          "#d1dbdb",
+          "#f1f3f3"
+        ]
+      },
+      "line": {
+        "role": "line",
+        "displayName": "Line",
+        "canonical": "#d6dede",
+        "tonalRamp": [
+          "#242929",
+          "#3f4b4b",
+          "#586a6a",
+          "#748b8b",
+          "#92a5a5",
+          "#b4c0c0",
+          "#d2dada",
+          "#f1f3f3"
+        ]
+      },
+      "line-strong": {
+        "role": "line",
+        "displayName": "Line strong",
+        "canonical": "#aebcbd",
+        "tonalRamp": [
+          "#242829",
+          "#3f4a4b",
+          "#586869",
+          "#74898b",
+          "#93a3a4",
+          "#b4bfc0",
+          "#d3d9da",
+          "#f1f3f3"
+        ]
+      },
+      "field-border": {
+        "role": "field",
+        "displayName": "Field border",
+        "canonical": "#74868a",
+        "tonalRamp": [
+          "#242828",
+          "#40484a",
+          "#5a6568",
+          "#768589",
+          "#94a0a3",
+          "#b5bdbf",
+          "#d3d8d9",
+          "#f2f3f3"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#12262b",
+        "tonalRamp": [
+          "#1d2c30",
+          "#2d535d",
+          "#3f7583",
+          "#539aac",
+          "#79b0be",
+          "#a2c9d2",
+          "#c8dfe4",
+          "#eff4f5"
+        ]
+      },
+      "soft": {
+        "role": "soft",
+        "displayName": "Soft",
+        "canonical": "#2f454b",
+        "tonalRamp": [
+          "#21292c",
+          "#374d52",
+          "#4e6c74",
+          "#678e98",
+          "#88a7af",
+          "#adc2c8",
+          "#cedbde",
+          "#f0f3f4"
+        ]
+      },
+      "muted": {
+        "role": "muted",
+        "displayName": "Muted",
+        "canonical": "#4f6267",
+        "tonalRamp": [
+          "#232829",
+          "#3d494d",
+          "#56676c",
+          "#71888e",
+          "#90a2a7",
+          "#b2bfc2",
+          "#d2d9db",
+          "#f1f3f3"
+        ]
+      },
+      "gold": {
+        "role": "primary",
+        "displayName": "Act-here gold",
+        "canonical": "#f5bf1f",
+        "tonalRamp": [
+          "#3b3111",
+          "#7a5f0f",
+          "#ac8616",
+          "#e3b11c",
+          "#e9c24e",
+          "#f0d585",
+          "#f6e6b6",
+          "#f9f6eb"
+        ]
+      },
+      "gold-hover": {
+        "role": "gold",
+        "displayName": "Gold hover",
+        "canonical": "#ffd047",
+        "tonalRamp": [
+          "#3d310f",
+          "#7f610a",
+          "#b3890f",
+          "#ecb513",
+          "#f0c547",
+          "#f5d780",
+          "#f9e7b4",
+          "#faf6eb"
+        ]
+      },
+      "gold-ink": {
+        "role": "gold",
+        "displayName": "Gold ink",
+        "canonical": "#1b1602",
+        "tonalRamp": [
+          "#3a3212",
+          "#776312",
+          "#a88c1a",
+          "#ddb822",
+          "#e4c753",
+          "#edd888",
+          "#f4e8b8",
+          "#f9f6ec"
+        ]
+      },
+      "gold-text": {
+        "role": "gold",
+        "displayName": "Gold text",
+        "canonical": "#6f4d00",
+        "tonalRamp": [
+          "#3d2f0f",
+          "#7f5c0a",
+          "#b3810f",
+          "#eca913",
+          "#f0bc47",
+          "#f5d180",
+          "#f9e4b4",
+          "#faf5eb"
+        ]
+      },
+      "gold-soft": {
+        "role": "gold",
+        "displayName": "Gold soft",
+        "canonical": "#fcf0c8",
+        "tonalRamp": [
+          "#3b3112",
+          "#796110",
+          "#ab8917",
+          "#e1b41e",
+          "#e7c450",
+          "#efd686",
+          "#f5e7b7",
+          "#f9f6eb"
+        ]
+      },
+      "green": {
+        "role": "confirmed",
+        "displayName": "Settled green",
+        "canonical": "#17683f",
+        "tonalRamp": [
+          "#183526",
+          "#206a44",
+          "#2c9560",
+          "#3ac57f",
+          "#66d19b",
+          "#95dfba",
+          "#c0ecd6",
+          "#edf7f2"
+        ]
+      },
+      "green-fill": {
+        "role": "green",
+        "displayName": "Green fill",
+        "canonical": "#2b9a61",
+        "tonalRamp": [
+          "#193326",
+          "#246644",
+          "#328f60",
+          "#42bd7e",
+          "#6ccb9a",
+          "#99dbb9",
+          "#c3ead6",
+          "#eef7f2"
+        ]
+      },
+      "green-soft": {
+        "role": "green",
+        "displayName": "Green soft",
+        "canonical": "#dcefe4",
+        "tonalRamp": [
+          "#1e2f25",
+          "#2f5b41",
+          "#42805c",
+          "#57a879",
+          "#7cbb97",
+          "#a4d0b7",
+          "#c9e3d4",
+          "#eff5f2"
+        ]
+      },
+      "blue": {
+        "role": "waiting",
+        "displayName": "Waiting blue",
+        "canonical": "#1d549f",
+        "tonalRamp": [
+          "#162436",
+          "#1c3f6d",
+          "#28589a",
+          "#3574ca",
+          "#6193d6",
+          "#92b4e3",
+          "#bed3ee",
+          "#edf1f8"
+        ]
+      },
+      "blue-fill": {
+        "role": "blue",
+        "displayName": "Blue fill",
+        "canonical": "#3176d6",
+        "tonalRamp": [
+          "#172436",
+          "#1e3e6c",
+          "#2a5898",
+          "#3774c8",
+          "#6392d4",
+          "#93b4e1",
+          "#bfd2ed",
+          "#edf1f7"
+        ]
+      },
+      "blue-soft": {
+        "role": "blue",
+        "displayName": "Blue soft",
+        "canonical": "#dfe9f8",
+        "tonalRamp": [
+          "#182335",
+          "#1f3d6a",
+          "#2c5696",
+          "#3a72c5",
+          "#6591d2",
+          "#95b3e0",
+          "#c0d2ec",
+          "#edf1f7"
+        ]
+      },
+      "red": {
+        "role": "error",
+        "displayName": "Conflict red",
+        "canonical": "#a5261c",
+        "tonalRamp": [
+          "#371816",
+          "#6e211b",
+          "#9b2f26",
+          "#cc3e33",
+          "#d86860",
+          "#e49791",
+          "#efc1be",
+          "#f8eeed"
+        ]
+      },
+      "red-soft": {
+        "role": "red",
+        "displayName": "Red soft",
+        "canonical": "#fae3e0",
+        "tonalRamp": [
+          "#371916",
+          "#6f241b",
+          "#9c3325",
+          "#ce4331",
+          "#d96d5e",
+          "#e49a90",
+          "#efc3bd",
+          "#f8eeed"
+        ]
+      },
+      "focus": {
+        "role": "focus",
+        "displayName": "Focus",
+        "canonical": "#0f5c6e",
+        "tonalRamp": [
+          "#153138",
+          "#186071",
+          "#22889f",
+          "#2db3d2",
+          "#5bc3dc",
+          "#8ed6e7",
+          "#bce7f1",
+          "#ecf6f8"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Figures",
+        "purpose": "Headline figures on the board."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Customer name and page headings."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings and names in lists."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Everything read as a sentence or a field."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Labels and supporting lines."
+      },
+      "identifier": {
+        "displayName": "Identifier",
+        "purpose": "Identifiers and recorded timestamps only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 8px 24px var(--shadow)",
+        "purpose": "The bottom dock and the floating message."
+      },
+      {
+        "name": "stage-edge",
+        "value": "inset var(--stage-edge) 0 0 var(--stage)",
+        "purpose": "The stage colour on a job. An edge, not depth."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "The one curve."
+      },
+      {
+        "name": "fast",
+        "value": "120ms",
+        "purpose": "Hover and tab changes."
+      },
+      {
+        "name": "medium",
+        "value": "200ms",
+        "purpose": "State changes."
+      },
+      {
+        "name": "draw",
+        "value": "420ms",
+        "purpose": "A drawn stroke."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "dock-below",
+        "value": "68.6875em"
+      },
+      {
+        "name": "week-list",
+        "value": "56em"
+      },
+      {
+        "name": "touch",
+        "value": "860px"
+      },
+      {
+        "name": "phone",
+        "value": "45em"
+      },
+      {
+        "name": "short-window",
+        "value": "31.25em (max-height)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one next action on a booking.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Mark Confirmed</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;min-height:38px;padding:4px 1rem;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--text);font:500 1rem var(--sans);cursor:pointer}.ds-btn:hover{border-color:var(--text);background:var(--surface-2)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-btn:active{background:var(--line)}.ds-btn-primary{border-color:var(--gold);background:var(--gold);color:var(--gold-ink);font-weight:600}.ds-btn-primary:hover{border-color:var(--gold-hover);background:var(--gold-hover)}"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Any other action.",
+      "html": "<button class=\"ds-btn\">Save booking edits</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;min-height:38px;padding:4px 1rem;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--text);font:500 1rem var(--sans);cursor:pointer}.ds-btn:hover{border-color:var(--text);background:var(--surface-2)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-btn:active{background:var(--line)}"
+    },
+    {
+      "name": "Quiet button",
+      "kind": "button",
+      "description": "Cancel, Discard, Clear.",
+      "html": "<button class=\"ds-btn ds-btn-ghost\">Discard</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;min-height:38px;padding:4px 1rem;border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--text);font:500 1rem var(--sans);cursor:pointer}.ds-btn:hover{border-color:var(--text);background:var(--surface-2)}.ds-btn:focus-visible{outline:2px solid var(--focus);outline-offset:2px}.ds-btn:active{background:var(--line)}.ds-btn-ghost{border-color:transparent;background:transparent}.ds-btn-ghost:hover{border-color:transparent;background:var(--hover-wash)}"
+    },
+    {
+      "name": "Status pill",
+      "kind": "chip",
+      "refersTo": "status-confirmed",
+      "description": "A stage, always as a word.",
+      "html": "<span class=\"ds-pill ds-new\">New</span> <span class=\"ds-pill ds-quoted\">Quote recorded</span> <span class=\"ds-pill ds-confirmed\">Confirmed</span>",
+      "css": ".ds-pill{display:inline-flex;align-items:center;min-height:1.6em;padding:0 .6em;border-radius:var(--radius-sm);font:600 .8rem var(--sans)}.ds-new{background:var(--gold-soft);color:var(--gold-text)}.ds-quoted{background:var(--blue-soft);color:var(--blue)}.ds-confirmed{background:var(--green-soft);color:var(--green)}"
+    },
+    {
+      "name": "Search field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Queue and Pipeline search.",
+      "html": "<label class=\"ds-search\"><input type=\"search\" aria-label=\"Search bookings\" placeholder=\"Search bookings\"></label>",
+      "css": ".ds-search{display:flex;align-items:center;min-height:38px;padding:0 .75rem;border:1px solid var(--field-border);border-radius:var(--radius);background:var(--surface)}.ds-search:hover{border-color:var(--text)}.ds-search:focus-within{border-color:var(--focus);box-shadow:inset 0 0 0 1px var(--focus)}.ds-search input{width:100%;border:0;outline:0;background:none;color:var(--text);font:400 1rem var(--sans)}"
+    },
+    {
+      "name": "Queue row",
+      "kind": "card",
+      "description": "A job with its stage colour on the left edge.",
+      "html": "<button class=\"ds-row\"><strong>Sample customer</strong><span>Thu, Dec 31, 9:00 a.m.</span></button>",
+      "css": ".ds-row{display:grid;gap:2px;width:100%;padding:.75rem 1rem;border:0;border-bottom:1px solid var(--line);background:var(--surface);box-shadow:inset var(--stage-edge) 0 0 var(--green-fill);color:var(--text);font:400 .9333rem var(--sans);text-align:left;cursor:pointer}.ds-row strong{font:600 1.2rem var(--condensed)}.ds-row:hover{background:var(--surface-2)}.ds-row:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}.ds-row:active{background:var(--line)}"
+    },
+    {
+      "name": "Journey line",
+      "kind": "custom",
+      "description": "Four stretches filled to where the booking has got to.",
+      "html": "<ol class=\"ds-journey\"><li class=\"on\">New</li><li class=\"on\">Quote recorded</li><li>Confirmed</li><li>Done</li></ol>",
+      "css": ".ds-journey{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin:0;padding:0;list-style:none;color:var(--muted);font:400 .9333rem var(--sans)}.ds-journey li::before{content:\"\";display:block;height:5px;margin-bottom:5px;background:var(--line)}.ds-journey li.on::before{background:var(--blue-fill)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The board and the desk",
+    "overview": "**Creative North Star: \"The board and the desk.\"** A dispatcher looks up at a board to see the day, then down at a desk to do the paperwork. Every page is built from those two surfaces.\n\n- **The board** is a dark petrol band, edge to edge at the top of the page. It holds what is glanced at: the header, the dock, today's schedule and the headline figures.\n- **The desk** is the bright area below. It holds what is read and edited: the queue, the booking, the lanes, the tables.\n\nIn the light look, the selected booking, the open Pipeline card, pressed filters, today, the dock and the sign-in panel are the same dark material as the board.\n\n**Two looks.** Light is the petrol board over a bright desk. Dark is the dashboard's original graphite on the same layout: what is selected is tinted gold instead. The sun or moon button in the header switches them. The first visit follows the device's own setting, then the choice is remembered in that browser (`dashboard-theme` in localStorage) and never sent anywhere. `public/theme.js` applies it before the first paint and `src/lib/useTheme.js` changes it.",
+    "keyCharacteristics": [],
+    "rules": [
+      {
+        "name": "The One Gold Rule",
+        "body": "One gold button per booking. If two are gold, one is wrong.",
+        "section": "colors"
+      },
+      {
+        "name": "The Evidence Rule",
+        "body": "Square verified and operator marked always look different and are always written out.",
+        "section": "colors"
+      },
+      {
+        "name": "The Nothing Disappears Rule",
+        "body": "A short window, such as a phone on its side or a laptop zoomed to 200%, gets the same content on fewer lines. Supporting detail may shorten, such as a drive estimate; figures, schedules and controls stay. Revenue and completed jobs are left off phones on purpose.",
+        "section": "layout"
+      },
+      {
+        "name": "The Calm Rule",
+        "body": "With reduced motion everything arrives at once and nothing is lost. Scripts ask `prefersCalm()` first; the route player steps from stop to stop instead of playing.",
+        "section": "motion"
+      }
+    ],
+    "dos": [
+      "**Do** keep all colours in `src/tokens.css`. No raw hex or rgba in the other sheets.",
+      "**Do** write every status and payment state as words as well as colour.",
+      "**Do** say what a step will and will not do before it writes.",
+      "**Do** keep text at full strength. Say that something is off in words; do not fade it.",
+      "**Do** cap long lists and offer \"Show more\".",
+      "**Do** check new work at 200% zoom, with reduced motion, in both looks and in high contrast."
+    ],
+    "donts": [
+      "**Don't** use gold for decoration, or put two gold buttons on one booking.",
+      "**Don't** add all-caps labels, side stripes other than the stage edge, gradient text, glass, or boxes inside boxes.",
+      "**Don't** put sentences in mono.",
+      "**Don't** claim a payment is verified unless Square evidence matches the saved amounts.",
+      "**Don't** preselect an answer that goes on the record.",
+      "**Don't** cover a field or button with a message.",
+      "**Don't** hide content to fit a short or zoomed window."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "da6a0fac3d30f3af1d2f8291e53cd826461083603db42ae736db17ee99409730"
+  }
+}

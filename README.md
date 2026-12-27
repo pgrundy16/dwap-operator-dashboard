@@ -27,7 +27,7 @@ React and Vite serve the interface. A same-origin Vercel API validates the opera
 
 M6 is accepted on the isolated stack. M6.5 is in progress. Individual identity, security and reliability code (M6.5.7–6.5.9) is implemented and locally verified; external provider setup, isolated acceptance and production readiness remain open.
 
-[Architecture](docs/architecture.md) · [Testing](docs/TESTING.md) · [Roadmap](docs/ROADMAP.md) · [Design system](DESIGN.md) · [Synthetic fixtures](test-fixtures/README.md)
+[Architecture](docs/architecture.md) · [Testing](docs/TESTING.md) · [Roadmap](docs/ROADMAP.md) · [Design system](DESIGN.md) · [Latest design round](docs/design/refinement.md) · [Synthetic fixtures](test-fixtures/README.md)
 
 ## Server configuration
 
