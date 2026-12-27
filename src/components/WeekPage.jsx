@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
 import { StatusPill } from "./StatusPill";
-import { useSlideIn } from "../lib/motion";
+import { openDayFrom, useSlideIn } from "../lib/motion";
 import { formatCurrency } from "../lib/formatters";
 import { conflictLevel, conflictMap } from "../lib/jobMetrics";
 import { paymentStatus } from "../lib/paymentStatus";
@@ -51,7 +51,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
   const [anchor, setAnchor] = useState(weekStart(today));
   const [day, setDay] = useState(null);
   const lastDay = useRef(null);
-  const openDay = (d, trigger) => { if (d) lastDay.current = trigger; setDay(d); };
+  const openDay = (d, trigger) => { if (d) lastDay.current = trigger; openDayFrom(d || day, () => setDay(d)); };
   const wasDay = useRef(false);
   useEffect(() => {
     // Back from a day returns focus to the day button that opened it.
@@ -104,7 +104,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
           const timeline = dayTimeline(list);
           const isToday = d === today;
           return (
-            <div key={d} className={`week__day${isToday ? " is-today" : ""}${list.length ? "" : " is-empty"}`}>
+            <div key={d} data-day-open={d} className={`week__day${isToday ? " is-today" : ""}${list.length ? "" : " is-empty"}`}>
               <button type="button" className="week__head" id={`week-header-${d}`} onClick={(event) => openDay(d, event.currentTarget.id)} data-day={d}>
                 <span className="week__dow">{fmtDay(d, { weekday: "short" })}</span>{" "}
                 <span className="week__date">{fmtDay(d, { day: "numeric" })}</span>{" "}
@@ -122,7 +122,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
                   const payment = paymentStatus(job);
                   const height = Math.max(((end - start) / 60) * px - 3, 34);
                   return (
-                    <button type="button" key={job.requestId} id={`week-block-${job.requestId}`} title={`${job.customerName}, ${clockShort(start)} to ${clockShort(end)}`} onClick={(event) => openDay(d, event.currentTarget.id)}
+                    <button type="button" key={job.requestId} data-day-job={job.requestId} id={`week-block-${job.requestId}`} title={`${job.customerName}, ${clockShort(start)} to ${clockShort(end)}`} onClick={(event) => openDay(d, event.currentTarget.id)}
                       data-stage={job.status} className={`wblock wblock--${job.status.toLowerCase()}${isCommitted(job) ? " is-committed" : " is-open"}${height < 84 ? " is-compact" : ""}${lanes > 1 ? " is-narrow" : ""}`}
                       style={{ top: `${((start - axis.start) / 60) * px}px`, height: `${height}px`, left: `calc(${(lane / lanes) * 100}% + 4px)`, width: `calc(${100 / lanes}% - 8px)`, right: "auto" }}>
                       <span className="wblock__time">{clockShort(start)}{lanes > 1 ? null : <> – {clockShort(end)}</>}</span>
@@ -143,13 +143,13 @@ function WeekPageContent({ jobs, onOpenJob }) {
         {days.map((d) => {
           const list = byDate.get(d) || [];
           return (
-            <section key={d} className={`agenda-day${d === today ? " is-today" : ""}`}>
+            <section key={d} data-day-open={d} className={`agenda-day${d === today ? " is-today" : ""}`}>
               <button type="button" className="agenda-day__head" id={`week-agenda-${d}`} onClick={(event) => openDay(d, event.currentTarget.id)}>
                 <span><strong>{fmtDay(d, { weekday: "long" })}</strong> {fmtDay(d, { month: "short", day: "numeric" })}</span>
                 <span>{list.length ? `${list.length} ${list.length === 1 ? "job" : "jobs"}` : "Open"}<Icon name="chevronRight" size={16} /></span>
               </button>
               {list.map((job) => { const { start, end } = jobSpan(job); return (
-                <button type="button" key={job.requestId} id={`week-row-${job.requestId}`} onClick={(event) => openDay(d, event.currentTarget.id)} data-stage={job.status} className={`agenda-job ${isCommitted(job) ? "is-committed" : "is-open"} agenda-job--${job.status.toLowerCase()}`}>
+                <button type="button" key={job.requestId} data-day-job={job.requestId} id={`week-row-${job.requestId}`} onClick={(event) => openDay(d, event.currentTarget.id)} data-stage={job.status} className={`agenda-job ${isCommitted(job) ? "is-committed" : "is-open"} agenda-job--${job.status.toLowerCase()}`}>
                   <span className="agenda-job__time">{clockShort(start)}<br />{clockShort(end)}</span>
                   <span className="agenda-job__main"><strong>{job.customerName}</strong><span>{job.serviceType}</span>{conflicts.has(job.requestId) ? <span className={`conflict-flag conflict-flag--${conflictLevel(conflicts.get(job.requestId))}`}><Icon name="alert" size={14} />{conflictLevel(conflicts.get(job.requestId)) === "hard" ? "Time conflict" : "Overlaps another request"}</span> : null}</span>
                   <Commit job={job} />
@@ -183,7 +183,7 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
     return () => document.removeEventListener("keydown", onKey);
   }, [onBack]);
   return (
-    <section className="page day" aria-label={`Schedule for ${long}`}>
+    <section className="page day" data-day-open={date} aria-label={`Schedule for ${long}`}>
       <div className="board ink">
       <div className="page-head">
         <div>
@@ -215,7 +215,7 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
             <div className="tl__track">
               {date === today && now >= axis.start && now <= axis.end ? <i className="tl__now" style={{ left: pos(now) }} aria-hidden="true"><b>Now</b></i> : null}
               {timeline.jobs.map(({ job, start, end }) => (
-                <button type="button" key={job.requestId} onClick={() => onOpenJob(job.requestId)} title="Open booking"
+                <button type="button" key={job.requestId} data-day-job={job.requestId} onClick={() => onOpenJob(job.requestId)} title="Open booking"
                   data-stage={job.status} className={`tblock tblock--job ${isCommitted(job) ? "is-committed" : "is-open"} tblock--${job.status.toLowerCase()}`} style={{ left: pos(start), width: wid(start, end) }}>
                   <span className="tblock__time">{clockShort(start)} – {clockShort(end)}</span>
                   <span className="tblock__name">{job.customerName}</span>

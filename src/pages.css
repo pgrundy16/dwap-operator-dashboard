@@ -483,3 +483,20 @@
 .route-list__stop[data-here] .route-card::before { outline-color: var(--gold); }
 @media (pointer: coarse) { .player input[type="range"] { height: var(--target-touch); } }
 @media print { .player { display: none; } }
+
+/* ---------- A day opens out of its week, a sheet out of its button ---------- */
+:root:is([data-carry="day-open"], [data-carry="day-close"]) :is(.week, .day) { view-transition-name: none; }
+:root:is([data-carry="day-open"], [data-carry="day-close"])::view-transition-group(*) { animation-duration: 380ms; }
+:root:is([data-carry="sheet-open"], [data-carry="sheet-close"])::view-transition-group(sheet) { z-index: 100; animation-duration: 260ms; }
+:root[data-carry="sheet-close"]::view-transition-group(sheet) { animation-duration: 200ms; }
+/* The paper sits on the group: the two pictures blend by adding light, so a white one behind them would wash them out. */
+::view-transition-group(day-open), ::view-transition-group(sheet) { overflow: clip; background: var(--surface); }
+::view-transition-group(sheet) { border-radius: var(--radius-lg); }
+/* The large side fills the frame. The small side keeps its own size, so its words fade without being blown up. */
+::view-transition-old(day-open), ::view-transition-new(day-open), ::view-transition-old(sheet), ::view-transition-new(sheet) { width: 100%; height: 100%; object-fit: cover; object-position: top center; animation-duration: 180ms; }
+::view-transition-old(day-open), ::view-transition-new(day-open) { object-position: top left; }
+:root[data-carry="day-open"]::view-transition-old(day-open), :root[data-carry="day-close"]::view-transition-new(day-open) { object-fit: none; object-position: top left; }
+:root[data-carry="sheet-open"]::view-transition-old(sheet), :root[data-carry="sheet-close"]::view-transition-new(sheet) { object-fit: none; object-position: center; }
+/* One picture for everything behind the sheet, so the dimming covers all of it from the start. */
+:root:is([data-carry="sheet-open"], [data-carry="sheet-close"]) body * { view-transition-name: none; }
+:root[data-carry="sheet-open"] .confirm-sheet[open] { animation: none; }

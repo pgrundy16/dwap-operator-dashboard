@@ -1,6 +1,7 @@
 import { Icon } from "./icons";
+import { growFrom } from "../lib/motion";
 import { rememberOpener } from "../lib/focusReturn";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 // One confirmation surface for every action that changes records or money.
 // `ask({ title, question, details, will, willNot, confirmLabel })` resolves true or false.
@@ -23,26 +24,31 @@ export function ConfirmProvider({ children }) {
   const dialogRef = useRef(null);
   const cancelRef = useRef(null);
   const opener = useRef(null);
+  const pending = useRef(null); // resolves the question on screen
 
   const ask = useCallback((options) => new Promise((resolve) => {
     opener.current = document.activeElement;
     rememberOpener(opener.current);
-    setRequest((current) => {
-      current?.resolve(false);
-      return { options, resolve };
-    });
+    pending.current?.(false);
+    pending.current = resolve;
+    const dialog = dialogRef.current;
+    if (dialog?.open) { setRequest({ options }); return; }
+    growFrom(opener.current, dialog, () => setRequest({ options }));
   }), []);
 
   const settle = useCallback((answer) => {
-    setRequest((current) => {
-      current?.resolve(answer);
-      return null;
+    // The answer goes out first. Folding the sheet away never holds up a save.
+    pending.current?.(answer);
+    pending.current = null;
+    growFrom(opener.current, dialogRef.current, () => {
+      setRequest(null);
+      dialogRef.current?.open && dialogRef.current.close();
+      opener.current?.focus?.();
     });
-    dialogRef.current?.open && dialogRef.current.close();
-    opener.current?.focus?.();
   }, []);
 
-  useEffect(() => {
+  // Opened before paint, so the sheet is already there when the browser looks for where the button went.
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (request && dialog && !dialog.open) {
       dialog.showModal();

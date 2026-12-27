@@ -98,3 +98,44 @@ export function useSlideIn(selector, value) {
     }
   }, [selector, value]);
 }
+
+// Names the pieces on screen, runs the change, then gives the same names to the pieces that took their place, so the
+// browser carries each one across. `pieces()` lists [name, element] and is asked once before and once after.
+// Names are borrowed for the length of the move. Without support, or with reduced motion, the change just happens.
+function carry(kind, pieces, apply) {
+  const usable = typeof document !== "undefined" && document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!usable) { apply(); return; }
+  let named = [];
+  const release = () => { named.forEach((el) => el.style.removeProperty("view-transition-name")); named = []; };
+  const name = () => {
+    for (const [key, el] of pieces()) {
+      const box = el?.getBoundingClientRect?.();
+      if (!box?.width || box.bottom < 0 || box.top > window.innerHeight) continue;
+      el.style.setProperty("view-transition-name", key);
+      named.push(el);
+    }
+  };
+  name();
+  document.documentElement.dataset.carry = kind;
+  const move = document.startViewTransition(() => { release(); flushSync(apply); name(); });
+  move.ready.catch(() => {});
+  move.finished.catch(() => {}).then(() => { release(); if (document.documentElement.dataset.carry === kind) delete document.documentElement.dataset.carry; });
+}
+
+// A day in the week grows into its own page: the column becomes the page and each job flies to its place on the
+// timeline. Going back runs the same move the other way.
+export function openDayFrom(date, apply) {
+  carry(document.querySelector(".day") ? "day-close" : "day-open", () => {
+    const shown = (el) => el.getClientRects().length > 0;
+    const root = [...document.querySelectorAll(`[data-day-open="${date}"]`)].find(shown);
+    if (!root) return [];
+    const jobs = [...root.querySelectorAll("[data-day-job]")].filter(shown);
+    return [["day-open", root], ...jobs.map((el) => [`day-job-${el.dataset.dayJob.replace(/[^\w-]/g, "_")}`, el])];
+  }, apply);
+}
+
+// A confirmation grows out of the button that asked for it and folds back into it.
+export function growFrom(button, dialog, apply) {
+  let opened = Boolean(dialog?.open);
+  carry(opened ? "sheet-close" : "sheet-open", () => { const el = opened ? dialog : button; opened = !opened; return el?.isConnected ? [["sheet", el]] : []; }, apply);
+}
