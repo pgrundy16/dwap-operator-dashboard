@@ -38,7 +38,7 @@ try {
     await note("suspend"); console.log("Suspended; sessions revoked. Also block the user in the identity provider.");
   } else if (command === "reinstate") {
     await store.reinstate({ operatorId: args[0] ?? "", scopeId: args[1] ?? scopeId, by: null, now });
-    await note("reinstate"); console.log("Reinstated. Reset the factor in the identity provider first; sign-in still requires fresh MFA.");
+    await note("reinstate"); console.log("Reinstated. Reset their password (and second factor, if used) at the identity provider first.");
   } else if (command === "revoke-sessions") {
     console.log("Revoked", await store.revokeOperatorSessions(args[0] ?? "", "cli_revoked", now), "session(s).");
     await note("revoke-sessions");

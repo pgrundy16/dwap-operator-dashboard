@@ -91,7 +91,7 @@ export function useSession({ demo = false, onRestore } = {}) {
     }
   }, []);
 
-  // Fresh multi-factor confirmation before an administrator override. Leaves the page; the person repeats the action on return.
+  // Fresh sign-in before an administrator override. Leaves the page; the person repeats the action on return.
   const stepUp = useCallback(async () => { await startStepUp(); }, []);
   const hasFreshFactor = useCallback(() => Date.now() / 1000 < stepUpUntil, [stepUpUntil]);
 

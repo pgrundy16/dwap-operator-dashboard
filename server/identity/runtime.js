@@ -18,6 +18,13 @@ function longSecret(value, min = 32) {
   return value;
 }
 
+/** The second factor is optional for now (roadmap: "Second factor"). Only an exact "true" turns it on, and a typo fails closed. @param {string | undefined} value */
+function requireMfa(value) {
+  if (value === undefined || value === "" || value === "false") return false;
+  if (value === "true") return true;
+  throw Error("OIDC_REQUIRE_MFA must be true or false.");
+}
+
 /** Fails closed: any missing or weak setting throws and the handler answers SERVICE_CONFIGURATION. @returns {Runtime} */
 export function getRuntime() {
   if (current) return current;
@@ -36,7 +43,7 @@ export function getRuntime() {
   };
   current = {
     store: createStore(connectPostgres(identityDatabaseUrl(longSecret(env.IDENTITY_DATABASE_URL, 12), { production: env.NODE_ENV === "production" || env.VERCEL_ENV === "production" || env.VERCEL_ENV === "preview" }))),
-    oidc: createOidc({ issuer: longSecret(env.OIDC_ISSUER, 12), clientId: longSecret(env.OIDC_CLIENT_ID, 8), clientSecret: longSecret(env.OIDC_CLIENT_SECRET, 16), redirectUri: longSecret(env.OIDC_REDIRECT_URI, 12) }),
+    oidc: createOidc({ issuer: longSecret(env.OIDC_ISSUER, 12), clientId: longSecret(env.OIDC_CLIENT_ID, 8), clientSecret: longSecret(env.OIDC_CLIENT_SECRET, 16), redirectUri: longSecret(env.OIDC_REDIRECT_URI, 12), requireMfa: requireMfa(env.OIDC_REQUIRE_MFA) }),
     now: () => Date.now(), config,
   };
   return current;

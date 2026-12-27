@@ -21,6 +21,7 @@ export const ENV_MATRIX = Object.freeze([
   { name: "OIDC_CLIENT_SECRET", where: "Vercel", kind: "secret", owner: "operator", targets: ["preview", "production"], min: 16 },
   { name: "OIDC_REDIRECT_URI", where: "Vercel", kind: "config", owner: "operator", targets: ["preview", "production"] },
   { name: "OIDC_SUBJECT_PREFIX", where: "Vercel", kind: "config", owner: "operator", targets: ["production"] },
+  { name: "OIDC_REQUIRE_MFA", where: "Vercel", kind: "config", owner: "operator", targets: ["preview", "production"], optional: true },
   { name: "SQUARE_ENVIRONMENT", where: "Vercel+Script", kind: "config", owner: "operator", targets: ["preview", "production"] },
   { name: "SQUARE_SANDBOX_MERCHANT_ID", where: "Vercel", kind: "config", owner: "operator", targets: ["preview", "production"] },
   { name: "SQUARE_WEBHOOK_SIGNATURE_KEY", where: "Vercel", kind: "secret", owner: "operator", targets: ["preview", "production"], min: 16 },
@@ -70,6 +71,7 @@ export function checkEnvironment(env, target) {
   if (origins.some(unsafe)) problems.push("DASHBOARD_ORIGINS: every origin must be a valid https origin that is not localhost");
   if (target === "production" && origins.some(o => /\.vercel\.app$/.test(safeHost(o)) && /-git-|-[a-z0-9]{9}-/.test(safeHost(o)))) problems.push("DASHBOARD_ORIGINS: production lists a preview-style hostname");
   if (env.SQUARE_ENVIRONMENT && env.SQUARE_ENVIRONMENT !== "sandbox") problems.push("SQUARE_ENVIRONMENT: only sandbox is supported; live Square needs a separate approved change");
+  if (env.OIDC_REQUIRE_MFA && !["true", "false"].includes(env.OIDC_REQUIRE_MFA)) problems.push("OIDC_REQUIRE_MFA: must be true, false or empty");
   if (env.OIDC_ISSUER && !/^https:\/\//.test(env.OIDC_ISSUER)) problems.push("OIDC_ISSUER: must be https");
   if (env.DASHBOARD_APPS_SCRIPT_URL && !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(env.DASHBOARD_APPS_SCRIPT_URL)) problems.push("DASHBOARD_APPS_SCRIPT_URL: not a Web App /exec URL");
   if (target === "production" && !env.OIDC_SUBJECT_PREFIX) problems.push("OIDC_SUBJECT_PREFIX: required in production");

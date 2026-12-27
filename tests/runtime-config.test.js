@@ -35,3 +35,32 @@ test("a deployment configured with a plaintext identity database fails closed at
     for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
   }
 });
+
+test("the second factor is off unless OIDC_REQUIRE_MFA is exactly true, and a typo fails closed", async () => {
+  const settings = {
+    DASHBOARD_ORIGINS: "https://dashboard.example.test", DASHBOARD_RELAY_KEY: "synthetic-relay-key-at-least-32-characters-long",
+    DASHBOARD_SESSION_SECRET: "synthetic-session-secret-at-least-32-characters", OIDC_ISSUER: "https://issuer.example.test/", OIDC_CLIENT_ID: "synthetic-client",
+    OIDC_CLIENT_SECRET: "synthetic-client-secret", OIDC_REDIRECT_URI: "https://dashboard.example.test/api/auth/callback",
+    IDENTITY_DATABASE_URL: "postgres://app:synthetic@db.example.test:5432/identity?sslmode=verify-full", OIDC_REQUIRE_MFA: "",
+  };
+  const saved = Object.fromEntries(Object.keys(settings).map(name => [name, process.env[name]]));
+  const originalFetch = globalThis.fetch;
+  const issuer = "https://issuer.example.test";
+  globalThis.fetch = async () => Response.json({ issuer: issuer + "/", authorization_endpoint: issuer + "/authorize", token_endpoint: issuer + "/token", jwks_uri: issuer + "/jwks" });
+  const asksForFactor = async (/** @type {string | undefined} */ value) => {
+    if (value === undefined) delete process.env.OIDC_REQUIRE_MFA; else process.env.OIDC_REQUIRE_MFA = value;
+    setRuntime(null);
+    const { oidc } = getRuntime();
+    return new URL(await oidc.authorizationUrl(oidc.newTransaction())).searchParams.has("acr_values");
+  };
+  try {
+    Object.assign(process.env, settings);
+    for (const off of [undefined, "", "false"]) assert.equal(await asksForFactor(off), false, String(off));
+    assert.equal(await asksForFactor("true"), true);
+    for (const typo of ["TRUE", "yes", "1", "ture"]) await assert.rejects(asksForFactor(typo), /OIDC_REQUIRE_MFA/, typo);
+  } finally {
+    setRuntime(null);
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+  }
+});

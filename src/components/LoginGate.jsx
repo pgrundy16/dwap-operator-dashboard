@@ -15,7 +15,7 @@ function BoardDrawing() {
   );
 }
 
-// Sign-in is hosted by the identity provider (individual account, password and a second factor). This screen only starts it.
+// Sign-in is hosted by the identity provider (individual account). This screen only starts it.
 export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false }) {
   const [isPending, setIsPending] = useState(false);
   const pendingRef = useRef(false);
@@ -56,7 +56,7 @@ export function LoginGate({ onUnlock, errorMessage, isCheckingSession = false })
               </p>
             ) : (
               <>
-                <p className="auth__prompt">Use your own account. You will confirm with a second factor.</p>
+                <p className="auth__prompt">Use your own account to continue.</p>
                 {errorMessage && !isPending ? (
                   <p className="auth__error" id="auth-error" role="alert">{errorMessage}</p>
                 ) : null}

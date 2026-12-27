@@ -71,6 +71,7 @@ export async function identityHarness({ requireMfa = true, live = false } = {}) 
     if (start.code !== 200) return { start, callback: null, session: null };
     const url = new URL(start.body.redirect);
     provider.nonce = url.searchParams.get("nonce");
+    provider.acr = url.searchParams.get("acr_values");
     provider.claims = claims;
     const tx = cookieOf(start, "dwap_auth_tx");
     const callback = await send(callbackHandler, { url: `/api/auth/callback?code=synthetic-code&state=${url.searchParams.get("state")}`, headers: headers({ cookie: tx }) });

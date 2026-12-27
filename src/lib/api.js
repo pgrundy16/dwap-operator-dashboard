@@ -76,7 +76,7 @@ async function beginProviderRedirect(action) {
 
 /** Hosted sign-in with the identity provider. The browser never sees a password, token or provider credential. */
 export const startSignIn = () => beginProviderRedirect("start");
-/** Fresh multi-factor confirmation for administrator overrides. */
+/** Fresh sign-in for administrator overrides. */
 export const startStepUp = () => beginProviderRedirect("stepUp");
 
 export async function logout() {

@@ -31,7 +31,7 @@ M6 is accepted on the isolated stack. M6.5 is in progress. Individual identity, 
 
 ## Server configuration
 
-The Vercel API routes are the only path from the browser to Apps Script. They require an individual, MFA-verified server-side session before reading customer records or writing job updates, authorize each action by role, and send Apps Script a short-lived signed assertion naming the actor. The Apps Script URL must be an HTTPS deployment URL in the `script.google.com/macros/s/<deployment-id>/exec` form; the gateway rejects other hosts, query strings, and URL credentials.
+The Vercel API routes are the only path from the browser to Apps Script. They require an individual server-side session before reading customer records or writing job updates, authorize each action by role, and send Apps Script a short-lived signed assertion naming the actor. The Apps Script URL must be an HTTPS deployment URL in the `script.google.com/macros/s/<deployment-id>/exec` form; the gateway rejects other hosts, query strings, and URL credentials.
 
 Set these values in Vercel **server** environment settings. For local full-stack development, create an ignored `.env.local` from [the template](.env.example) and use `vercel dev`. `npm run dev` serves the Vite frontend. Provider setup, onboarding and the account-level checklist are in [the M6.5.7–6.5.9 operator guide](docs/m6.5/OPERATOR-ACTIONS.md).
 
