@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
-import { RouteMap } from "./RouteMap";
+import { RoutePlayer } from "./RoutePlayer";
 import { useOrderGlide } from "../lib/motion";
 import { formatCurrency } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
@@ -59,6 +59,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
   const byDate = useMemo(() => jobsByDate(jobs), [jobs]);
   const [date, setDate] = useState(() => { for (let i = 0; i < 14; i += 1) { if (byDate.has(addDays(today, i))) return addDays(today, i); } return today; });
   const [mode, setMode] = useState("booked");
+  const [stop, setStop] = useState(""); // where the truck on the map is, or is heading
   const list = useMemo(() => byDate.get(date) || [], [byDate, date]);
   const booked = useMemo(() => plan(list, true), [list]);
   const best = useMemo(() => plan(optimise(list), false), [list]);
@@ -123,7 +124,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
             <ol className="route-list">
               <li className="route-list__depot"><span className="route-list__pin">D</span><span><strong>Leave depot</strong>{clockShort(shown.leave)}</span></li>
               {shown.rows.map(({ job, leg, legKm, start, end, moved: isMoved, tight }, i) => (
-                <li key={job.requestId} className="route-list__stop" data-stop={job.requestId}>
+                <li key={job.requestId} className="route-list__stop" data-here={stop === job.requestId || undefined} data-stop={job.requestId}>
                   <p className="route-list__leg"><Icon name="route" size={14} /> Drive {minutesLabel(leg)} · {legKm} km{tight ? <span className="route-list__tight">Tight</span> : null}</p>
                   <button type="button" data-stage={job.status} className={`route-card ${isCommitted(job) ? "is-committed" : "is-open"}`} onClick={() => onOpenJob(job.requestId)}>
                     <span className="route-card__n">{i + 1}</span>
@@ -141,7 +142,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
               ))}
               <li className="route-list__depot"><p className="route-list__leg"><Icon name="route" size={14} /> Drive {minutesLabel(shown.back)} · {shown.backKm} km</p><span className="route-list__pin">D</span><span><strong>Back at depot</strong>{clockShort(shown.home)}</span></li>
             </ol>
-            <div className="dispatch__map"><RouteMap stops={stops} path={pathPts} aspect={1.5} label={`Route for ${fmtDay(date, { weekday: "long", month: "long", day: "numeric" })}`} /></div>
+            <div className="dispatch__map"><RoutePlayer rows={shown.rows} leave={shown.leave} home={shown.home} back={shown.back} isToday={date === today} onStop={setStop} stops={stops} path={pathPts} aspect={1.5} label={`Route for ${fmtDay(date, { weekday: "long", month: "long", day: "numeric" })}`} /></div>
           </div>
         </>
       )}

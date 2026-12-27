@@ -24,7 +24,7 @@ export function routeSegments(points) {
   }).join(" ");
 }
 
-export function RouteMap({ stops = [], path, label, aspect = 1.9, showLabels = true }) {
+export function RouteMap({ stops = [], path, label, aspect = 1.9, showLabels = true, trail, truck, children }) {
   const id = useId().replace(/:/g, "");
   const figRef = useRef(null);
   const [box, setBox] = useState({ w: 640, h: 340 });
@@ -64,6 +64,7 @@ export function RouteMap({ stops = [], path, label, aspect = 1.9, showLabels = t
           <path className="map__casing" d={routeSegments(pts)} style={{ strokeWidth: 11 * scale }} />
           {legs.filter((leg) => leg.empty).map((leg) => <path key={leg.d} className="map__route map__route--empty" d={leg.d} style={{ strokeWidth: 3.5 * scale, strokeDasharray: `${9 * scale} ${9 * scale}` }} />)}
           {legs.filter((leg) => !leg.empty).map((leg) => <path key={leg.d} className="map__route" d={leg.d} style={{ strokeWidth: 5 * scale }} />)}
+          {trail ? <path ref={trail} className="map__trail" d={routeSegments(pts).replace(/ M[^L]*/g, " ")} style={{ strokeWidth: 5 * scale }} /> : null}
         </> : null}
         <g className="map__depot" transform={`translate(${500} ${330})`}>
           <circle r={Math.max(9 * scale, 8 * u)} /><circle r={Math.max(3 * scale, 3 * u)} />
@@ -76,8 +77,14 @@ export function RouteMap({ stops = [], path, label, aspect = 1.9, showLabels = t
             {showLabels && s.tag ? <text className="map__tag" x={14 * u} y={-12 * u} style={{ fontSize: 12.5 * u }}>{s.tag}</text> : null}
           </g>
         ))}
+        {truck ? <g ref={truck} className="map__truck" aria-hidden="true"><g data-side="right"><g transform={`scale(${1.05 * u})`}>
+          <circle r="19" />
+          <path className="map__truck-box" d="M-12.5 -8 h14 v12 h-14z" /><path className="map__truck-cab" d="M1.5 -4 h5.5 l4.5 4.5 v3.5 h-10z" />
+          <circle className="map__truck-wheel" cx="-6.5" cy="5.5" r="3" /><circle className="map__truck-wheel" cx="6" cy="5.5" r="3" />
+        </g></g></g> : null}
       </svg>
-      <figcaption className="route-map__note">Demo map. Streets and times are estimates.{hasEmpty ? " Dashed lines are driven empty." : ""}</figcaption>
+      {children}
+      <figcaption className="route-map__note">Demo map. Streets and times are estimates{truck ? ", and the truck is where the plan puts it, not tracked" : ""}.{hasEmpty ? " Dashed lines are driven empty." : ""}</figcaption>
     </figure>
   );
 }

@@ -196,7 +196,7 @@
 .daypick__jump { flex: none; align-content: center; margin-left: auto; padding: 2px var(--space-2); }
 .dispatch__split { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); align-items: start; gap: var(--space-5); }
 .dispatch__map { position: sticky; top: var(--space-4); }
-.dispatch__map .route-map svg { aspect-ratio: 1.5; max-height: calc(100vh - 2 * var(--space-4) - var(--dock-clear)); }
+.dispatch__map .route-map svg { aspect-ratio: 1.5; max-height: calc(100vh - 8rem - var(--dock-clear)); }
 /* The run sheet: one line down the left from depot to depot, with every stop hanging off it. */
 .route-list { position: relative; display: grid; padding: 0; list-style: none; }
 .route-list::before { content: ""; position: absolute; top: 14px; bottom: 26px; left: 11px; width: 2px; background: var(--line-strong); }
@@ -461,3 +461,25 @@
   .overview .stat-card__value { font-size: var(--text-xl); }
 }
 .week__travel.is-clash::before { content: none; }
+
+/* ---------- The day, played on the map ---------- */
+.map__trail { fill: none; stroke: var(--gold); stroke-linejoin: round; stroke-linecap: round; }
+.map__truck > g > g > circle:first-child { fill: var(--gold); stroke: var(--pin-edge); stroke-width: 2; }
+.map__truck [data-side="left"] { transform: scaleX(-1); }
+.map__truck-box { fill: var(--gold-ink); }
+.map__truck-cab { fill: none; stroke: var(--gold-ink); stroke-width: 2.4; stroke-linejoin: round; }
+.map__truck-wheel { fill: var(--gold-ink); stroke: var(--gold); stroke-width: 1.6; }
+.player { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-3); padding-top: var(--space-3); }
+.player__play { width: var(--target-touch); height: var(--target-touch); border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); }
+.player__now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-3); min-height: 1.5em; }
+.player__now strong { min-width: 5.4rem; font-family: var(--condensed); font-size: var(--text-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.player__now span { color: var(--soft); }
+.player input[type="range"] { appearance: none; display: block; width: 100%; height: 28px; margin: 0; padding: 0; background: linear-gradient(to right, var(--gold) var(--at), var(--line-strong) var(--at)) center / 100% 4px no-repeat; cursor: grab; }
+.player input[type="range"]:active { cursor: grabbing; }
+.player input[type="range"]::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border: 2px solid var(--pin-edge); border-radius: 50%; background: var(--gold); }
+.player input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border: 2px solid var(--pin-edge); border-radius: 50%; background: var(--gold); }
+.player input[type="range"]:focus-visible { outline-offset: 0; border-radius: var(--radius); }
+.route-list__stop .route-card::before { transition: outline-color var(--medium); outline: 2px solid transparent; outline-offset: 1px; }
+.route-list__stop[data-here] .route-card::before { outline-color: var(--gold); }
+@media (pointer: coarse) { .player input[type="range"] { height: var(--target-touch); } }
+@media print { .player { display: none; } }
