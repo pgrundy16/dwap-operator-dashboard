@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
 import { StatusPill } from "./StatusPill";
+import { useSlideIn } from "../lib/motion";
 import { formatCurrency } from "../lib/formatters";
 import { conflictLevel, conflictMap } from "../lib/jobMetrics";
 import { paymentStatus } from "../lib/paymentStatus";
@@ -57,6 +58,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
     if (!day && wasDay.current && lastDay.current) document.getElementById(lastDay.current)?.focus();
     wasDay.current = Boolean(day);
   }, [day]);
+  useSlideIn(".week__body, .week-agenda", anchor);
   const byDate = useMemo(() => jobsByDate(jobs), [jobs]);
   const days = weekDays(anchor);
   const weekJobs = days.flatMap((d) => byDate.get(d) || []);

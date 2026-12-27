@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
 import { RouteMap } from "./RouteMap";
+import { useOrderGlide } from "../lib/motion";
 import { formatCurrency } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
 import {
@@ -77,6 +78,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
   const stops = orderedJobs.flatMap(({ job }, i) => dayStops([job]).map((s) => ({ ...s, n: i + 1 })));
   const pathPts = [DEPOT, ...stops, DEPOT];
   const moved = best ? best.rows.filter((r) => r.moved).length : 0;
+  useOrderGlide(".route-list", mode);
   const span = shown ? shown.home - shown.leave : 0;
   return (
     <section className="page dispatch" aria-label="Dispatch">
@@ -121,7 +123,7 @@ function DispatchPageContent({ jobs, onOpenJob }) {
             <ol className="route-list">
               <li className="route-list__depot"><span className="route-list__pin">D</span><span><strong>Leave depot</strong>{clockShort(shown.leave)}</span></li>
               {shown.rows.map(({ job, leg, legKm, start, end, moved: isMoved, tight }, i) => (
-                <li key={job.requestId} className="route-list__stop">
+                <li key={job.requestId} className="route-list__stop" data-stop={job.requestId}>
                   <p className="route-list__leg"><Icon name="route" size={14} /> Drive {minutesLabel(leg)} · {legKm} km{tight ? <span className="route-list__tight">Tight</span> : null}</p>
                   <button type="button" data-stage={job.status} className={`route-card ${isCommitted(job) ? "is-committed" : "is-open"}`} onClick={() => onOpenJob(job.requestId)}>
                     <span className="route-card__n">{i + 1}</span>

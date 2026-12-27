@@ -66,3 +66,35 @@ export function useStageGlide(root, jobs) {
     }
   }, [root, jobs]);
 }
+
+// The stops in a route list trade places when the order changes, so the operator sees which customer moved where.
+export function useOrderGlide(root, order) {
+  const before = useRef(new Map());
+  useLayoutEffect(() => {
+    const area = document.querySelector(root);
+    if (!area || typeof area.animate !== "function") return;
+    const top = area.getBoundingClientRect().top;
+    const now = new Map([...area.querySelectorAll("[data-stop]")].map((stop) => [stop.dataset.stop, { stop, y: stop.getBoundingClientRect().top - top }]));
+    const was = before.current;
+    before.current = now;
+    if (now.size !== was.size || [...now.keys()].some((id) => !was.has(id)) || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const [id, { stop, y }] of now) {
+      const from = was.get(id).y - y;
+      if (Math.abs(from) >= 1) stop.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    }
+  }, [root, order]);
+}
+
+// A new week arrives from the side it lies on: later weeks from the right, earlier ones from the left.
+export function useSlideIn(selector, value) {
+  const last = useRef(value);
+  useLayoutEffect(() => {
+    if (last.current === value) return;
+    const from = value > last.current ? 28 : -28;
+    last.current = value;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const el of document.querySelectorAll(selector)) {
+      el.animate?.([{ transform: `translateX(${from}px)`, opacity: 0.4 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    }
+  }, [selector, value]);
+}
