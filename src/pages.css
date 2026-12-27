@@ -500,3 +500,16 @@
 /* One picture for everything behind the sheet, so the dimming covers all of it from the start. */
 :root:is([data-carry="sheet-open"], [data-carry="sheet-close"]) body * { view-transition-name: none; }
 :root[data-carry="sheet-open"] .confirm-sheet[open] { animation: none; }
+
+/* ---------- Small rewards ---------- */
+.detail-panel__settled.is-done { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--green); }
+.detail-panel__settled svg { flex: none; }
+/* The truck in the header drives while the bookings are being fetched. */
+.is-driving { animation: truck-idle 320ms ease-in-out infinite alternate; }
+.is-driving .mark-wheel { stroke-dasharray: 48 15; animation: wheel-turn 700ms linear infinite; }
+@keyframes truck-idle { from { transform: translateY(0); } to { transform: translateY(-1.5px); } }
+@keyframes wheel-turn { to { stroke-dashoffset: -251; } }
+@media (prefers-reduced-motion: no-preference) { .is-done path { stroke-dasharray: 24; animation: tick 420ms var(--ease-out) 120ms both; } }
+@media (prefers-reduced-motion: reduce) { .is-driving, .is-driving .mark-wheel { animation: none; } }
+/* A press during a move still reaches the page. */
+::view-transition { pointer-events: none; }

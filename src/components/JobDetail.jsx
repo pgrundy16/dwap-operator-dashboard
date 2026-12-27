@@ -232,7 +232,7 @@ export function JobDetail({
         <div className="detail-panel__next">
           {nextAction ? actionButton(nextAction, quoteInHand ? "button--secondary" : "button--primary") : owesBalance(job) ? (
             <button type="button" className="button button--primary" data-nav="tab" onClick={() => { showTab("billing"); window.requestAnimationFrame(() => document.getElementById("balance-collected")?.focus()); }}>Record balance…</button>
-          ) : <p className="detail-panel__settled">{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
+          ) : <p className={`detail-panel__settled${job.status === "DONE" ? " is-done" : ""}`}>{job.status === "DONE" ? <><Icon name="check" size={18} /> {job.balanceCollected ? "Job complete, nothing left to collect" : "Job complete"}</> : "No further action"}</p>}
           {onToggleFocus ? (
             <button type="button" className="icon-button button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-tip={isFocused ? "Exit focus mode" : "Focus mode"} data-key={shortcutsOn ? "F" : undefined}>
               <Icon name={isFocused ? "unfocus" : "focus"} />

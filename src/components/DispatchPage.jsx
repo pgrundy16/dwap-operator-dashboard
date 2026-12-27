@@ -89,8 +89,8 @@ function DispatchPageContent({ jobs, onOpenJob }) {
         {strip.map((d, index) => {
           const count = (byDate.get(d) || []).length;
           return (
-            <button type="button" key={d} className="daypick__day" data-busy={count > 0 || undefined}
-              tabIndex={d === (strip.includes(date) ? date : today) ? 0 : -1}
+            <button type="button" key={d} className="daypick__day"
+              tabIndex={d === (strip.includes(date) ? date : today) ? 0 : -1} data-busy={count > 0 || undefined}
               onKeyDown={(event) => chooseDay(event, index)} aria-pressed={d === date} onClick={() => setDate(d)}>
               <span>{d === today ? "Today" : fmtDay(d, { weekday: "short" })}</span>
               <strong>{fmtDay(d, { day: "numeric" })}</strong>

@@ -31,7 +31,7 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
   return (
     <header className="app-header ink">
       <div className="app-header__brand">
-        <BrandMark className="app-header__mark" />
+        <BrandMark className={`app-header__mark${isBusy ? " is-driving" : ""}`} />
         <div>
           <h1>{title || BRAND.productName}</h1>
           <p className="app-header__company">{BRAND.companyName}</p>
