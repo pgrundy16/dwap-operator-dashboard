@@ -141,7 +141,7 @@ export default function App() {
 
   const stats = useMemo(() => calculateJobMetrics(jobs), [jobs]);
   const toggleQuick = (name) => setQuickFilter((current) => (current === name ? "" : name));
-  const QUICK_FILTERS = [["new", "New requests"], ["awaiting", "Awaiting deposit"], ["deposit", "Deposit not paid"], ["today", "Jobs today"], ["conflict", "Conflicts"]];
+  const QUICK_FILTERS = [["new", "New requests"], ["awaiting", "Awaiting deposit"], ["deposit", "Deposits due"], ["today", "Jobs today"], ["conflict", "Conflicts"]];
   const quickLabel = Object.fromEntries(QUICK_FILTERS)[quickFilter];
 
   const todayJobs = useMemo(() => jobs.filter((job) => isScheduledToday(job)), [jobs]);
@@ -461,14 +461,14 @@ export default function App() {
 
       {/* The board keeps its place while the list loads, so nothing below it jumps when the numbers arrive. */}
       {isLoading && view === "operations" ? <section className="overview overview--loading ink" aria-hidden="true" data-mobile={mobileView} style={{ minHeight: boardHeight.current || undefined }}>
-        <div className="stats-grid">{["Jobs today", "New requests", "Deposit not paid", "To collect today"].map((label) => <article key={label} className="stat-card"><div className="stat-card__button"><span className="stat-card__label">{label}</span><strong className="stat-card__value"><i className="ghost" /></strong></div></article>)}</div>
+        <div className="stats-grid">{["Jobs today", "New requests", "Deposits due", "To collect today"].map((label) => <article key={label} className="stat-card"><div className="stat-card__button"><span className="stat-card__label">{label}</span><strong className="stat-card__value"><i className="ghost" /></strong></div></article>)}</div>
         <div className="today-strip today-strip--loading" />
       </section> : null}
       {complete && <section ref={boardRef} className="overview ink" aria-label="Today" data-mobile={mobileView} hidden={view !== "operations"}>
         <div className="stats-grid">
           <StatCard label="Jobs today" value={<AnimatedNumber value={todayStats.jobsToday} />} helper="Confirmed or done today" pressed={quickFilter === "today"} onToggle={() => toggleQuick("today")} />
           <StatCard label="New requests" value={<AnimatedNumber value={stats.pending} />} helper="Needs quote and deposit" accent={stats.pending ? "gold" : ""} pressed={quickFilter === "new"} onToggle={() => toggleQuick("new")} />
-          <StatCard label="Deposit not paid" value={<AnimatedNumber value={todayStats.depositUnpaid} />} helper="Deposit not yet verified or marked" accent={todayStats.depositUnpaid ? "gold" : ""} pressed={quickFilter === "deposit"} onToggle={() => toggleQuick("deposit")} />
+          <StatCard label="Deposits due" value={<AnimatedNumber value={todayStats.depositUnpaid} />} helper="Deposit not yet verified or marked" accent={todayStats.depositUnpaid ? "gold" : ""} pressed={quickFilter === "deposit"} onToggle={() => toggleQuick("deposit")} />
           <StatCard label="To collect today" value={<AnimatedNumber value={todayStats.collectToday} format={formatCurrency} />} helper="Balance on today's jobs" pressed={quickFilter === "today"} onToggle={() => toggleQuick("today")} />
         </div>
         <TodayStrip jobs={todayJobs} selectedRequestId={selectedJob?.requestId} onSelect={selectFromStrip} conflicts={conflicts} />

@@ -96,7 +96,9 @@
 .wblock__pay { font-size: var(--text-xs); }
 .wblock:is(.is-compact, .is-narrow) :is(.wblock__service, .wblock__pay) { display: none; }
 .wblock.is-narrow { padding-inline: 9px 4px; }
-.wblock > * { overflow-wrap: normal; }
+/* A name wraps between words or is cut with an ellipsis. It never breaks inside a word. */
+.week .wblock > * { overflow-wrap: normal; }
+.wblock__name { overflow: hidden; text-overflow: ellipsis; }
 .wblock.is-narrow .commit { flex-wrap: wrap; font-size: var(--text-xs); }
 .wblock.is-narrow .commit svg { display: none; }
 .week-agenda { display: none; }

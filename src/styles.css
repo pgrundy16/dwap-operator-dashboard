@@ -678,7 +678,8 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 /* ---------- Large text and small screens ---------- */
 .dashboard-notices .notice--verified .button { flex: none; pointer-events: auto; white-space: nowrap; }
 @media (max-width: 45em) {
-  #root :is(input:not([type="checkbox"]), select, textarea, .job-filters button) { font-size: 1.0667rem; } /* phones zoom the page into anything smaller */
+  .app-header__company { display: none; } /* a cut-off company name says less than none */
+  #root :is(input:not([type="checkbox"]), select, textarea, .job-filters button) { font-size: var(--text-field); }
   .stats-grid > * { min-width: 0; }
 }
 @media (max-width: 24em) {
