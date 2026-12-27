@@ -89,6 +89,25 @@ function PipelinePageContent({ jobs, selectedRequestId, onSelect, detail, onOpen
     window.addEventListener("resize", place);
     return () => { window.removeEventListener("scroll", place); window.removeEventListener("resize", place); };
   }, [open]);
+  useEffect(() => {
+    // Where the drawer covers most of the page, nothing behind it takes focus or a tap.
+    if (!open) return undefined;
+    const narrow = window.matchMedia("(max-width: 68.6875em)");
+    const phone = window.matchMedia("(max-width: 45em)");
+    const shell = sectionRef.current?.closest(".app-shell");
+    const board = [...(sectionRef.current?.children || [])].filter((el) => !el.classList.contains("pipe-drawer"));
+    const around = [...(shell?.querySelectorAll(":scope > .app-header, :scope > .skip-link") || [])];
+    const apply = () => {
+      board.forEach((el) => { el.inert = narrow.matches; });
+      around.forEach((el) => { el.inert = phone.matches; });
+    };
+    apply();
+    narrow.addEventListener("change", apply); phone.addEventListener("change", apply);
+    return () => {
+      narrow.removeEventListener("change", apply); phone.removeEventListener("change", apply);
+      [...board, ...around].forEach((el) => { el.inert = false; });
+    };
+  }, [open]);
   const job = jobs.find((item) => item.requestId === selectedRequestId);
   return (
     <section ref={sectionRef} className={`page pipe${open && detail ? " pipe--open" : ""}`} aria-label="Pipeline">

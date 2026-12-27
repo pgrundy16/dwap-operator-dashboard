@@ -5,10 +5,11 @@ import {
   recordCommunication, markLost, cancelBooking, correctTerminalReason, updateBooking,
 } from "./api";
 import { messageFor } from "../components/CommunicationPanel";
+import { torontoToday } from "./schedule";
 import { bookingLines, formatCurrency, formatJobTime } from "./formatters";
 import { confirmedMessage, doneMessage } from "./outcomes";
 import { findConflicts, isDepositUnpaid } from "./jobMetrics";
-import { paymentStatus } from "./paymentStatus";
+import { paymentEvidence, paymentStatus } from "./paymentStatus";
 import {
   hasCommunicationOutcome, hasConfirmedCalendarEvent, hasPersistedActionReceipt, hasRecoveredInvoice,
   matchesExpectedFields, recoverSavedJob,
@@ -148,7 +149,7 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
       title: "Save booking changes",
       details: [...bookingLines(selectedJob)],
       will: ["Update the operator record with the values shown", ...(selectedJob.status === "CONFIRMED" ? ["Reschedule its calendar event"] : [])],
-      willNot: ["Message the customer"],
+      willNot: [...(selectedJob.status === "NEW" && (draft.quoteTotal !== "" || draft.depositAmount !== "") ? ["Record the quote. The booking stays New until you choose Record Quote and Deposit"] : []), "Message the customer"],
       confirmLabel: "Save changes",
     })) return;
     if (confirmSave && !approvedFormHolds(draft)) { s.setError(CHANGED); return; }
@@ -436,11 +437,13 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
   async function runComplete(s) {
     if (selectedJob.status !== "CONFIRMED") return;
     if (!draft.actualDurationHours || Number(draft.actualDurationHours) <= 0) return s.setError("Enter the actual hours worked (more than 0) before completing.");
+    const ahead = draft.preferredDate > torontoToday();
+    const owing = paymentEvidence(selectedJob).balanceVerified || selectedJob.balanceCollected ? 0 : Number(selectedJob.balanceDue || 0);
     if (!await confirm({
       title: "Mark job done",
       question: "Verify job completion and outstanding payment separately.",
-      details: [...bookingLines(selectedJob), ["Actual duration", `${draft.actualDurationHours} h`]],
-      will: ["Set the status to Done", "Update the calendar event's title and colour"],
+      details: [...bookingLines(selectedJob), ["Scheduled", formatJobTime(draft.preferredDate, draft.preferredTime) + (ahead ? ", still ahead" : ""), ahead ? "warn" : undefined], ["Actual duration", `${draft.actualDurationHours} h`], ["Balance still owed", owing ? formatCurrency(owing) : "None", owing ? "warn" : undefined]],
+      will: ["Set the status to Done. It cannot be set back from here", "Update the calendar event's title and colour"],
       willNot: ["Reconcile or collect payment", "Message the customer"],
       confirmLabel: "Mark done",
     })) return;

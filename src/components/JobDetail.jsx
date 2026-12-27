@@ -175,6 +175,14 @@ export function JobDetail({
     },
   };
 
+  // While a new booking's quote is being typed, the button that records it stays in reach, and Enter means the same thing.
+  const quoteInHand = job.status === "NEW" && currentTab === "billing";
+  const enterRecords = (event) => {
+    if (event.key !== "Enter" || job.status !== "NEW" || editsDisabled) return;
+    event.preventDefault();
+    actions.quote.onClick();
+  };
+
   function actionButton(name, className) {
     const { label, disabled, onClick } = actions[name];
     const state = activeAction === name && saveState !== "idle" ? saveState : "ready";
@@ -209,7 +217,7 @@ export function JobDetail({
           </div>
         </div>
         <div className="detail-panel__next">
-          {nextAction ? actionButton(nextAction, "button--primary") : <p className="detail-panel__settled">{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
+          {nextAction ? actionButton(nextAction, quoteInHand ? "button--secondary" : "button--primary") : <p className="detail-panel__settled">{job.status === "DONE" ? "Job complete" : "No further action"}</p>}
           {onToggleFocus ? (
             <button type="button" className="icon-button button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-tip={isFocused ? "Exit focus mode" : "Focus mode"} data-key={shortcutsOn ? "F" : undefined}>
               <Icon name={isFocused ? "unfocus" : "focus"} />
@@ -355,7 +363,7 @@ export function JobDetail({
           <div className="quote-grid">
             <label>
               Quote Total (CAD)
-              <input type="number" step="0.01" inputMode="decimal" value={quoteDraft.quoteTotal}
+              <input type="number" step="0.01" inputMode="decimal" value={quoteDraft.quoteTotal} onKeyDown={enterRecords}
                 onChange={(event) => onQuoteChange("quoteTotal", event.target.value)}
                 onBlur={() => setTouched((current) => ({ ...current, quote: true }))}
                 aria-invalid={Boolean(touched.quote && quoteError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="" />
@@ -363,7 +371,7 @@ export function JobDetail({
             </label>
             <label>
               Deposit Amount (CAD)
-              <input type="number" step="0.01" inputMode="decimal" value={quoteDraft.depositAmount}
+              <input type="number" step="0.01" inputMode="decimal" value={quoteDraft.depositAmount} onKeyDown={enterRecords}
                 onChange={(event) => onQuoteChange("depositAmount", event.target.value)}
                 onBlur={() => setTouched((current) => ({ ...current, deposit: true }))}
                 aria-invalid={Boolean(touched.deposit && depositError)} disabled={editsDisabled || Boolean(job.squareBilling?.intent)} placeholder="" />
@@ -426,6 +434,7 @@ export function JobDetail({
           </button>
         ) : null}
         {actionButton("save", "button--secondary")}
+        {quoteInHand ? actionButton("quote", "button--primary") : null}
       </div>
     </section>
   );

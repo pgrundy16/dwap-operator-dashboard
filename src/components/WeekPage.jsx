@@ -84,7 +84,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
       <div className="page-summary">
         <p><strong>{weekJobs.length}</strong> {weekJobs.length === 1 ? "job" : "jobs"} this week</p>
         <p><strong>{weekJobs.filter(isCommitted).length}</strong> booked in</p>
-        <p><strong>{formatCurrency(weekValue)}</strong> booked value</p>
+        <p className="page-summary__value"><strong>{formatCurrency(weekValue)}</strong> booked value</p>
       </div>
       </div>
       <Legend />
@@ -111,7 +111,7 @@ function WeekPageContent({ jobs, onOpenJob }) {
                 {isToday && now >= axis.start && now <= axis.end ? <i className="week__now" style={{ top: `${((now - axis.start) / 60) * px}px` }} aria-hidden="true" /> : null}
                 {timeline.gaps.filter((g) => g.kind === "travel" && g.label === "Drive to next job").map((g, i) => (
                   <span key={`t${i}`} className={`week__travel${g.tight ? " is-tight" : ""}`} style={{ top: `${((g.start - axis.start) / 60) * px}px`, "--drive": `${Math.max(((g.end - g.start) / 60) * px, 4)}px` }}>
-                    {g.tight ? <Icon name="alert" size={12} /> : null}{minutesLabel(g.minutes)} drive{g.tight ? ", tight" : ""}
+                    {g.tight ? <Icon name="alert" size={12} /> : null}{g.clash ? "Time conflict" : `${minutesLabel(g.minutes)} drive${g.tight ? ", tight" : ""}`}
                   </span>
                 ))}
                 {overlapLanes(list).map(({ job, start, end, lane, lanes }) => {
@@ -226,7 +226,7 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
               {timeline.gaps.map((g, i) => (
                 <span key={i} className={`tblock tblock--${g.kind}${g.tight ? " is-tight" : ""}`} style={{ left: pos(g.start), width: wid(g.start, g.end) }} title={`${g.label}: ${minutesLabel(g.minutes)}`}>
                   <span className="tblock__time">{g.kind === "travel" ? "Drive" : "Idle"} {minutesLabel(g.kind === "travel" ? g.minutes : g.minutes)}</span>
-                  {g.tight ? <span className="tblock__warn">Tight</span> : null}
+                  {g.tight ? <span className="tblock__warn">{g.clash ? "Conflict" : "Tight"}</span> : null}
                 </span>
               ))}
             </div>

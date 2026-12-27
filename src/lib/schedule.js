@@ -90,7 +90,7 @@ export function dayTimeline(list) {
     } else {
       const free = item.start - prev.end;
       const travel = Math.min(drive, Math.max(free, 0));
-      gaps.push({ kind: "travel", start: prev.end, end: prev.end + travel, minutes: drive, label: "Drive to next job", tight: drive > free });
+      gaps.push({ kind: "travel", start: prev.end, end: prev.end + travel, minutes: drive, label: "Drive to next job", tight: drive > free, clash: free < 0 });
       if (free > drive) { gaps.push({ kind: "idle", start: prev.end + drive, end: item.start, minutes: free - drive, label: "Downtime" }); idleTotal += free - drive; }
       driveTotal += drive;
     }

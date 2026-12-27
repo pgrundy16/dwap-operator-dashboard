@@ -65,7 +65,10 @@ export default function App() {
   // What just happened, in the product's own terms, with the next step when there is one. Fades after a while.
   const [outcome, setOutcome] = useState("");
   const [statusFilter, setStatusFilterRaw] = useState("active");
-  const [quickFilter, setQuickFilter] = useState("");
+  const [quickFilter, setQuickFilterRaw] = useState("");
+  // The booking an action just finished on stays open even when its new status takes it out of the filter.
+  const [keptId, setKeptId] = useState("");
+  const setQuickFilter = (value) => { setKeptId(""); setQuickFilterRaw(value); };
   // Phones show the queue or one booking, not both stacked.
   const [mobileView, setMobileView] = useState("list");
   const setStatusFilter = (value) => { setQuickFilter(""); setStatusFilterRaw(value); };
@@ -146,7 +149,7 @@ export default function App() {
 
   const actions = useJobActions({
     session, store, selectedJob, jobs, draft: quoteDraft, getDraft: () => draftRef.current, confirm, demo: isDemoMode,
-    onOutcome: setOutcome, onClosed: () => setStatusFilter("closed"),
+    onOutcome: (message) => { setOutcome(message); setKeptId(selectedRequestId); }, onClosed: () => setStatusFilter("closed"),
   });
   const { isSaving, actionError } = actions;
   const draftRef = useRef(quoteDraft);
@@ -238,6 +241,11 @@ export default function App() {
     });
   }
 
+  // The palette closes over whatever had focus, so put the reader at the booking they asked for.
+  async function openFromPalette(requestId) {
+    if (await selectJob(requestId)) window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.querySelector(".detail-panel h2")?.focus({ preventScroll: true })));
+  }
+
   function selectFromStrip(job) { return selectJob(job.requestId); }
 
   // Shortcuts only navigate. Nothing that writes is bound to a key.
@@ -272,14 +280,6 @@ export default function App() {
   // Ctrl/Cmd+K toggles the jump palette once the dashboard is unlocked.
   useJumpShortcut(isUnlocked, useCallback(() => setPaletteOpen((value) => !value), []));
 
-  // Actions the palette offers beyond jumping. They navigate or reload; none of them writes a record.
-  const paletteCommands = useMemo(() => [
-    ...(!isSaving && !isLoading ? [{ id: "refresh", label: "Refresh jobs", hint: "R", run: () => refresh() }] : []),
-    ...(view === "operations" && visibleJobs.includes(selectedJob) ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
-    ...(view === "operations" && !isFocused && mobileView === "list" ? [{ id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) }] : []),
-    { id: "help", label: "How this works and shortcuts", hint: "?", run: () => window.requestAnimationFrame(openHelp) },
-  ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading, view, visibleJobs, mobileView, refresh, openHelp]);
-
   const boardRef = useRef(null);
   const boardHeight = useRef(0);
   useLayoutEffect(() => { if (boardRef.current?.offsetHeight) boardHeight.current = boardRef.current.offsetHeight; });
@@ -294,6 +294,15 @@ export default function App() {
       setMobileView("list");
     });
   }, [goHome]);
+  // Actions the palette offers beyond jumping. They navigate or reload; none of them writes a record.
+  const paletteCommands = useMemo(() => [
+    ...(!isSaving && !isLoading ? [{ id: "refresh", label: "Refresh jobs", hint: "R", run: () => refresh() }] : []),
+    ...(view === "operations" && visibleJobs.includes(selectedJob) ? [{ id: "focus", label: isFocused ? "Leave focus mode" : "Open focus mode", hint: "F", run: toggleFocus }] : []),
+    ...(view === "operations" && !isFocused && mobileView === "list" ? [{ id: "search", label: "Search bookings", hint: "/", run: () => window.requestAnimationFrame(() => searchRef.current?.focus()) }] : []),
+    ...WORKSPACES.map((page) => ({ id: `page-${page.id}`, kind: "page", label: `Go to ${page.name}`, hint: `G ${page.name[0]}`, run: () => setView(page.id) })),
+    { id: "help", label: "How this works and shortcuts", hint: "?", run: () => window.requestAnimationFrame(openHelp) },
+  ], [selectedJob, isFocused, toggleFocus, isSaving, isLoading, view, visibleJobs, mobileView, refresh, openHelp, setView]);
+
   // "g" then a letter jumps between workspaces, like the other shortcuts it only navigates.
   useEffect(() => {
     if (!isUnlocked || !shortcutsOn) return undefined;
@@ -364,9 +373,9 @@ export default function App() {
   const saveState = feedback.requestId === selectedJob?.requestId ? feedback.state : "idle";
 
   const query = search.trim();
-  const hiddenBySearch = view === "operations" && Boolean(query) && Boolean(selectedJob) && !visibleJobs.some((job) => job.requestId === selectedJob.requestId);
+  const hiddenBySearch = view === "operations" && selectedJob?.requestId !== keptId && Boolean(query) && Boolean(selectedJob) && !visibleJobs.some((job) => job.requestId === selectedJob.requestId);
   const selectionUnavailable = selectedRequestId && !selectedJob && !isLoading && !dataError;
-  const hiddenByFilter = view === "operations" && showDetail && !filteredJobs.includes(selectedJob);
+  const hiddenByFilter = view === "operations" && showDetail && !filteredJobs.includes(selectedJob) && selectedJob.requestId !== keptId;
   const detailEl = selectionUnavailable || hiddenByFilter ? (
     <section className="detail-panel detail-panel--hidden" aria-label="Selected booking">
       <p role="status">{selectionUnavailable ? "This booking is unavailable. Refresh or select another booking." : "Your current filter hides the selected booking. Pick another booking or show all."}</p>
@@ -437,7 +446,7 @@ export default function App() {
       {!complete || view === "pipeline" || view === "finances" ? null : <NextUp jobs={jobs} onOpen={openInOperations} skipToday={view === "operations"} />}
       <div className={`scan ink${isLoading || isSaving ? " scan--on" : ""}`} aria-hidden="true" />
 
-      <CommandPalette open={paletteOpen} jobs={available ? jobs : []} commands={paletteCommands} onClose={() => setPaletteOpen(false)} onSelectJob={selectJob} onTab={(tab) => { setActiveTab(tab); if (selectedJob) selectJob(selectedJob.requestId); }} />
+      <CommandPalette open={paletteOpen} jobs={available ? jobs : []} commands={paletteCommands} onClose={() => setPaletteOpen(false)} onSelectJob={openFromPalette} onTab={(tab) => { setActiveTab(tab); if (selectedJob) openFromPalette(selectedJob.requestId); }} />
       <HelpDialog open={helpOpen} onClose={closeHelp} shortcutsOn={shortcutsOn} />
       <div className="dashboard-notices ink">
         {malformedCount ? <p role="alert">Partial list. Changes are disabled. Skipped {malformedCount} malformed booking record{malformedCount === 1 ? "" : "s"}; check the source sheet mapping.</p> : null}
@@ -483,7 +492,7 @@ export default function App() {
           <label className="search" data-key={shortcutsOn ? "/" : undefined}>
             <Icon name="search" size={16} />
             <span className="visually-hidden">Search bookings</span>
-            <input ref={searchRef} type="search" placeholder="Search bookings" value={search} onChange={(event) => setSearch(event.target.value)}
+            <input ref={searchRef} type="search" placeholder="Search bookings" value={search} onChange={(event) => { setKeptId(""); setSearch(event.target.value); }}
               onKeyDown={(event) => { if (event.key === "Escape" && search) { event.preventDefault(); setSearch(""); } }} />
           </label>
 

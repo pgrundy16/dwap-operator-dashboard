@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { JOB_TABS } from "./JobDetail";
 import { StatusPill } from "./StatusPill";
 
-const GROUPS = { job: "Bookings", command: "Actions", tab: "Tabs in the open booking" };
+const GROUPS = { job: "Bookings", command: "Actions", page: "Pages", tab: "Tabs in the open booking" };
 
 // Ctrl/Cmd+K: jump to a booking or a tab by typing. Navigation only; nothing here writes a record.
 export function CommandPalette({ open, jobs, commands = [], onClose, onSelectJob, onTab }) {
@@ -15,11 +15,11 @@ export function CommandPalette({ open, jobs, commands = [], onClose, onSelectJob
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();
     const tabs = JOB_TABS.map(([id, label]) => ({ kind: "tab", id, label: `Open ${label} tab`, hay: `${label} tab` }));
-    const matches = [...jobs].sort((a, b) => Number(["LOST", "CANCELLED", "DONE"].includes(a.status)) - Number(["LOST", "CANCELLED", "DONE"].includes(b.status))).map((job) => ({ kind: "job", id: job.requestId, job, hay: `${job.customerName} ${job.requestId} ${job.serviceType}`.toLowerCase() }));
-    const actions = commands.map((command) => ({ kind: "command", id: command.id, label: command.label, hint: command.hint, run: command.run, hay: command.label.toLowerCase() }));
+    const matches = [...jobs].sort((a, b) => Number(["LOST", "CANCELLED", "DONE"].includes(a.status)) - Number(["LOST", "CANCELLED", "DONE"].includes(b.status))).map((job) => ({ kind: "job", id: job.requestId, job, hay: [job.customerName, job.jobId, job.requestId, job.serviceType, job.phone, job.email, job.pickupAddress, job.dropoffAddress].filter(Boolean).join(" ").toLowerCase() }));
+    const actions = commands.map((command) => ({ kind: command.kind || "command", id: command.id, label: command.label, hint: command.hint, run: command.run, hay: command.label.toLowerCase() }));
     // Each kind keeps its own room, so a long list of bookings never pushes the tabs or actions out.
     const find = (items, most) => items.filter((item) => !needle || item.hay.toLowerCase().includes(needle)).slice(0, most);
-    return [...find(matches, needle ? 8 : 5), ...find(actions, 6), ...find(tabs, 6)];
+    return [...find(matches, needle ? 8 : 5), ...find(actions.filter((item) => item.kind === "command"), 6), ...find(actions.filter((item) => item.kind === "page"), 6), ...find(tabs, 6)];
   }, [jobs, commands, query]);
 
   useEffect(() => {
@@ -46,7 +46,7 @@ export function CommandPalette({ open, jobs, commands = [], onClose, onSelectJob
   function choose(item) {
     if (!item) return;
     if (item.kind === "job") onSelectJob(item.id);
-    else if (item.kind === "command") { onClose(); item.run(); return; }
+    else if (item.kind === "command" || item.kind === "page") { onClose(); item.run(); return; }
     else onTab(item.id);
     onClose();
   }

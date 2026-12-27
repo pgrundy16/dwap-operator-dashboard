@@ -29,8 +29,8 @@ export const TerminalPanel = memo(function TerminalPanel({ job, isSaving, isRead
   async function submit() {
     const operation = terminal && !pending ? "correctTerminalReason" : action;
     const copy = {
-      markLost: { title: "Mark lead lost", will: ["Close this unconfirmed lead as Lost", "Remove its lead calendar event"], confirmLabel: "Mark lead lost" },
-      cancelBooking: { title: "Cancel confirmed booking", will: ["Close this booking as Cancelled", "Release its Jobs calendar time"], confirmLabel: "Cancel booking" },
+      markLost: { title: "Mark lead lost", will: ["Close this unconfirmed lead as Lost. It cannot be reopened here", "Remove its lead calendar event"], confirmLabel: "Mark lead lost" },
+      cancelBooking: { title: "Cancel confirmed booking", will: ["Close this booking as Cancelled. It cannot be reopened here", "Release its Jobs calendar time"], confirmLabel: "Cancel booking" },
       correctTerminalReason: { title: "Correct the recorded reason", will: ["Add a reason correction to the history"], confirmLabel: "Save correction" },
     }[operation];
     if (!await confirm({
