@@ -148,7 +148,7 @@ export function useJobActions({ session, store, selectedJob, jobs, draft, getDra
     if (confirmSave && !await confirm({
       title: "Save booking changes",
       details: [...bookingLines(selectedJob)],
-      will: ["Update the operator record with the values shown", ...(selectedJob.status === "CONFIRMED" ? ["Reschedule its calendar event"] : [])],
+      will: [...(draft.balanceCollected && !selectedJob.balanceCollected ? [`Mark the ${formatCurrency(selectedJob.balanceDue)} balance as collected, on your word (operator marked)`] : []), "Update the operator record with the values shown", ...(selectedJob.status === "CONFIRMED" ? ["Reschedule its calendar event"] : [])],
       willNot: [...(selectedJob.status === "NEW" && (draft.quoteTotal !== "" || draft.depositAmount !== "") ? ["Record the quote. The booking stays New until you choose Record Quote and Deposit"] : []), "Message the customer"],
       confirmLabel: "Save changes",
     })) return;

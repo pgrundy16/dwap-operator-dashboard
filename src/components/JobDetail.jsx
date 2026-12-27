@@ -151,10 +151,13 @@ export function JobDetail({
   const headRef = useRef(null);
   const lastStatus = useRef(job.status);
   useEffect(() => {
-    if (lastStatus.current === job.status) return;
+    if (lastStatus.current === job.status) return undefined;
     lastStatus.current = job.status;
-    const top = headRef.current?.getBoundingClientRect().top;
-    if (top < 0) headRef.current.scrollIntoView({ block: "start", behavior: "instant" });
+    // After focus has gone back to the field that was used, which would otherwise pull the page down again.
+    const timer = window.setTimeout(() => {
+      if (headRef.current?.getBoundingClientRect().top < 0) headRef.current.scrollIntoView({ block: "start", behavior: "instant" });
+    }, 80);
+    return () => window.clearTimeout(timer);
   }, [job.status]);
 
   const actions = {
@@ -179,7 +182,7 @@ export function JobDetail({
       },
     },
     save: {
-      label: "Save booking edits",
+      label: owesBalance(job) && quoteDraft.balanceCollected ? "Record balance" : "Save booking edits",
       disabled: editsDisabled || !["NEW", "DEPOSIT_SENT", "CONFIRMED", "DONE"].includes(job.status),
       onClick: () => run("save", onSave),
     },
@@ -445,7 +448,7 @@ export function JobDetail({
             {job.status === "CONFIRMED" ? "Cancel booking…" : "Mark lead lost…"}
           </button>
         ) : null}
-        {actionButton("save", "button--secondary")}
+        {actionButton("save", owesBalance(job) && quoteDraft.balanceCollected ? "button--primary" : "button--secondary")}
         {quoteInHand ? actionButton("quote", "button--primary") : null}
       </div>
     </section>
