@@ -84,3 +84,11 @@ it("a booking cannot be closed without a chosen reason, and unsaved edits are se
   expect(document.querySelector("dialog[open]")).toBeNull();
   expect(onAction).not.toHaveBeenCalled();
 });
+
+it("moving around still works where the browser refuses history changes", () => {
+  window.history.replaceState(null, "", "/?demo=1");
+  const hook = renderHook(({ place }) => usePlace(true, place, () => {}), { initialProps: { place: { view: "operations" } } });
+  const push = vi.spyOn(window.history, "pushState").mockImplementation(() => { throw new DOMException("refused", "SecurityError"); });
+  expect(() => hook.rerender({ place: { view: "week" } })).not.toThrow();
+  push.mockRestore();
+});
