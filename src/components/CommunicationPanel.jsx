@@ -1,8 +1,13 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { formatCurrency } from "../lib/formatters";
+import { formatCurrency, formatDateTime } from "../lib/formatters";
 import { COMPANY_NAME } from "../lib/brand";
 import { useConfirm } from "./ConfirmSheet";
 import { SectionTitle } from "./SectionTitle";
+
+const CHANNEL_WORDS = { EMAIL: "Email", QUO: "Quo" };
+const LANGUAGE_WORDS = { en: "English", fr: "French" };
+const OUTCOME_WORDS = { SENT: "Sent", FAILED: "Not delivered", PENDING_EXTERNAL: "Waiting for you to record the outcome" };
+const when = (label, at) => <>{label} <time dateTime={at}>{formatDateTime(at)}</time></>;
 
 const KINDS = [
   ["QUOTE_DEPOSIT", "Quote and deposit", "Devis et dépôt"], ["CONFIRMATION", "Booking confirmation", "Confirmation de réservation"],
@@ -119,6 +124,7 @@ export const CommunicationPanel = memo(function CommunicationPanel({ job, isSavi
     {approved && !pending && <div className="communication-approved"><p>Approved for {approved.destination}. Before sending, verify the recipient, message facts, your business contact details, and any required unsubscribe wording in the external account. Approval alone does not prove delivery.</p><pre>{approved.subject}{"\n\n"}{approved.body}</pre><button type="button" className="button button--secondary" onClick={copyMessage}>Copy approved message</button>{approved.channel === "EMAIL" && <a className="button button--ghost" href={`mailto:${encodeURIComponent(approved.destination)}?subject=${encodeURIComponent(approved.subject)}&body=${encodeURIComponent(approved.body)}`}>Open email draft</a>}</div>}
     {localError && <p role="status">{localError}</p>}
     <h4>History</h4>
-    {history.length === 0 ? <p>No communication approvals recorded.</p> : <ol className="communication-history">{[...history].reverse().map(item => <li key={item.id}><strong>{KINDS.find(([value]) => value === item.kind)?.[1] || item.kind}</strong> · {item.channel} · {item.language} · {item.status.replaceAll("_", " ")} · {item.approvedAt}{item.resolvedAt && ` · resolved ${item.resolvedAt}`}{item.status === "PENDING_EXTERNAL" && !isReadOnly && !pending && <div className="quote-actions"><button type="button" disabled={isSaving} onClick={() => resolve(item, "SENT")}>Record sent</button><button type="button" disabled={isSaving} onClick={() => resolve(item, "FAILED")}>Record failed</button></div>}</li>)}</ol>}
+    {history.length === 0 ? <p>No communication approvals recorded.</p> : <ol className="communication-history">{[...history].reverse().map(item => <li key={item.id}><strong>{KINDS.find(([value]) => value === item.kind)?.[1] || item.kind}</strong> · {CHANNEL_WORDS[item.channel] || item.channel} · {LANGUAGE_WORDS[item.language] || item.language} · {OUTCOME_WORDS[item.status] || item.status.replaceAll("_", " ")}
+      <span className="communication-history__when">{item.approvedAt ? when("Approved", item.approvedAt) : null}{item.resolvedAt ? <> · {when("Outcome recorded", item.resolvedAt)}</> : null}</span>{item.status === "PENDING_EXTERNAL" && !isReadOnly && !pending && <div className="quote-actions"><button type="button" disabled={isSaving} onClick={() => resolve(item, "SENT")}>Record sent</button><button type="button" disabled={isSaving} onClick={() => resolve(item, "FAILED")}>Record failed</button></div>}</li>)}</ol>}
   </article>;
 });

@@ -46,12 +46,18 @@ const NEXT_STEP_HINT = {
   done: "Mark done after the work, with the actual duration entered.",
 };
 
-// Moves the reader to the cancel / lost-lead form after the Activity tab opens.
+// After a tab opens, brings the part the reader asked for into view. Waits two frames so the tab is on the page.
+function afterPaint(run) {
+  window.requestAnimationFrame(() => window.requestAnimationFrame(run));
+}
+const scrollHow = () => (prefersCalm() ? "instant" : "smooth");
+
+// Moves the reader to the cancel / lost-lead form after the Overview tab opens.
 function focusTerminalPanel() {
   window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
     const field = document.querySelector(".terminal-panel select, .terminal-panel textarea");
     if (!field) return;
-    field.scrollIntoView({ block: "center", behavior: prefersCalm() ? "instant" : "smooth" });
+    field.scrollIntoView({ block: "center", behavior: scrollHow() });
     field.focus({ preventScroll: true });
   }));
 }
@@ -91,7 +97,32 @@ export function JobDetail({
   const [touched, setTouched] = useState({});
   const [requiredAction, setRequiredAction] = useState("");
   const [paymentId, setPaymentId] = useState("");
-  useEffect(() => { setTouched({}); setRequiredAction(""); setPaymentId(""); }, [job.requestId]);
+  // The balance checkbox is marked out after "Record balance", until it is ticked or another booking opens.
+  const [pointBalance, setPointBalance] = useState(false);
+  const panelRef = useRef(null);
+  useEffect(() => { setTouched({}); setRequiredAction(""); setPaymentId(""); setPointBalance(false); }, [job.requestId]);
+
+  function showConflicts() {
+    showTab("schedule");
+    // On a small screen the callout opens below the fold, so bring the tabs and the schedule up to it.
+    afterPaint(() => {
+      const callout = panelRef.current?.querySelector(".conflict-callout");
+      if (!callout) return;
+      const box = callout.getBoundingClientRect();
+      if (box.top >= 0 && box.bottom <= window.innerHeight * 0.75) return;
+      panelRef.current.querySelector(".tabs")?.scrollIntoView({ block: "start", behavior: scrollHow() });
+    });
+  }
+
+  function recordBalance() {
+    showTab("billing");
+    setPointBalance(true);
+    afterPaint(() => {
+      const box = panelRef.current?.querySelector("#balance-collected");
+      box?.focus({ preventScroll: true });
+      box?.closest("label")?.scrollIntoView({ block: "center", behavior: scrollHow() });
+    });
+  }
   const pendingTerminal = Boolean(job.terminalState?.pending);
   const editsDisabled = isSaving || isReadOnly || pendingTerminal;
   const evidence = job.squareDepositEvidence;
@@ -127,7 +158,7 @@ export function JobDetail({
   const nextAction = { NEW: "quote", DEPOSIT_SENT: "confirm", CONFIRMED: "done" }[job.status];
   // Say why lifecycle actions are unavailable instead of leaving them silently disabled.
   const lockHint = isReadOnly ? "Read-only: changes are turned off in this view."
-    : pendingTerminal ? "A lost or cancelled change is waiting to finish. Retry it from the Activity tab."
+    : pendingTerminal ? "A lost or cancelled change is waiting to finish. Retry it from the Overview tab."
     : closed ? "This booking is closed. Its status can no longer change."
     : job.status === "NEW" ? "Record the quote to confirm the booking. Only confirmed jobs can be marked done."
     : job.status === "DEPOSIT_SENT" ? "Confirm the booking first. Then it can be marked done."
@@ -204,6 +235,10 @@ export function JobDetail({
     actions.quote.onClick();
   };
 
+  // On a phone the bar stays out of the way until there is an edit, a result, a lock or a quote to record.
+  const saveInPlay = unsaved || (activeAction === "save" && saveState !== "idle");
+  const barQuiet = barState === "idle" && !quoteInHand && !(isReadOnly || pendingTerminal || closed);
+
   function actionButton(name, className) {
     const { label, disabled, onClick } = actions[name];
     const state = activeAction === name && saveState !== "idle" ? saveState : "ready";
@@ -227,7 +262,7 @@ export function JobDetail({
   const panel = (key) => ({ role: "tabpanel", id: `panel-${key}`, "aria-labelledby": `tab-${key}`, hidden: currentTab !== key, className: `tab-panel tab-panel--${key}` });
 
   return (
-    <section className="detail-panel" data-save={saveState} aria-label="Selected booking">
+    <section className="detail-panel" ref={panelRef} data-save={saveState} aria-label="Selected booking">
       <div className="detail-panel__header" ref={headRef}>
         <div className="detail-panel__who">
           {onBack ? <button type="button" className="back-to-queue" onClick={onBack}><Icon name="arrowLeft" size={16} /> Bookings</button> : null}
@@ -239,7 +274,7 @@ export function JobDetail({
         </div>
         <div className="detail-panel__next">
           {nextAction ? actionButton(nextAction, quoteInHand ? "button--secondary" : "button--primary") : owesBalance(job) ? (
-            <button type="button" className="button button--primary" data-nav="tab" onClick={() => { showTab("billing"); window.requestAnimationFrame(() => document.getElementById("balance-collected")?.focus()); }}>Record balance…</button>
+            <button type="button" className="button button--primary" data-nav="tab" onClick={recordBalance}>Record balance…</button>
           ) : <p className={`detail-panel__settled${job.status === "DONE" ? " is-done" : ""}`}>{job.status === "DONE" ? <><Icon name="check" size={18} /> {job.balanceCollected ? "Job complete, nothing left to collect" : "Job complete"}</> : "No further action"}</p>}
           {onToggleFocus ? (
             <button type="button" className="icon-button button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-tip={isFocused ? "Exit focus mode" : "Focus mode"} data-key={shortcutsOn ? "F" : undefined}>
@@ -255,7 +290,7 @@ export function JobDetail({
       {pendingTerminal ? (
         <div className="detail-panel__alert">
           <span>{job.terminalState.pending.target === "LOST" ? "Marking this lead lost" : "Cancelling this booking"} has not finished. Other changes are paused.</span>
-          <button type="button" className="button button--ghost" onClick={() => showTab("activity")}>Review in Activity</button>
+          <button type="button" className="button button--ghost" onClick={() => { showTab("overview"); focusTerminalPanel(); }}>Review in Overview</button>
         </div>
       ) : null}
 
@@ -263,7 +298,7 @@ export function JobDetail({
         <div className="job-fact">
           <span>Scheduled</span>
           <h3>{formatJobTime(job.preferredDate, job.preferredTime)}</h3>
-          {conflictTone ? <button type="button" data-nav="tab" className={`conflict-flag conflict-flag--${conflictTone}`} onClick={() => showTab("schedule")}><Icon name="alert" size={14} />{conflictTone === "hard" ? "Time conflict" : "Overlaps another request"}. See Schedule</button> : null}
+          {conflictTone ? <button type="button" data-nav="tab" className={`conflict-flag conflict-flag--${conflictTone}`} onClick={showConflicts}><Icon name="alert" size={14} />{conflictTone === "hard" ? "Time conflict" : "Overlaps another request"}. See Schedule</button> : null}
         </div>
         <div className="job-fact">
           <span>Service</span>
@@ -292,7 +327,7 @@ export function JobDetail({
             className="tab" onClick={() => showTab(key)} data-key={shortcutsOn ? String(index + 1) : undefined}>
             {name}
             {key === "map" ? <em>Soon</em> : null}
-            {(key === "messages" && pendingMessage) || (key === "activity" && pendingTerminal) ? <i className="tab__flag" aria-label="needs attention" role="img" /> : null}
+            {(key === "messages" && pendingMessage) || (key === "overview" && pendingTerminal) ? <i className="tab__flag" aria-label="needs attention" role="img" /> : null}
           </button>
         ))}
       </div>
@@ -332,6 +367,9 @@ export function JobDetail({
             ))}
           </div>
         </article>
+
+        {/* Closing work that will not go ahead sits last, under everything about the booking. */}
+        <TerminalPanel key={`terminal-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onTerminalAction} isDirty={isDirty} onDiscard={onDiscard} />
       </div>
 
       <div {...panel("schedule")}>
@@ -405,7 +443,7 @@ export function JobDetail({
               Deposit Link
               <input type="url" value={quoteDraft.depositLink} onChange={(event) => onQuoteChange("depositLink", event.target.value)} disabled={editsDisabled} placeholder="https://square.link/..." />
             </label>
-            <label className="quote-grid__wide quote-grid__check">
+            <label className="quote-grid__wide quote-grid__check" data-point={pointBalance && !quoteDraft.balanceCollected && job.status === "DONE" || undefined}>
               <input type="checkbox" id="balance-collected" checked={quoteDraft.balanceCollected} onChange={(e) => onQuoteChange("balanceCollected", e.target.checked)} disabled={editsDisabled || job.status !== "DONE"} />
               <span>Balance collected (operator-verified; not Square verified){job.status !== "DONE" ? <em className="field-hint">Available once the job is marked done.</em> : null}</span>
             </label>
@@ -441,20 +479,19 @@ export function JobDetail({
 
       <div {...panel("activity")}>
         <ActivityTimeline job={job} onTab={showTab} />
-        <TerminalPanel key={`terminal-${job.requestId}`} job={job} isSaving={isSaving} isReadOnly={isReadOnly} onAction={onTerminalAction} isDirty={isDirty} onDiscard={onDiscard} />
       </div>
 
-      <div className="action-bar">
+      <div className="action-bar" data-quiet={barQuiet || undefined}>
         <p className={`action-bar__state action-bar__state--${barState}`} data-lock={isReadOnly || pendingTerminal || closed || undefined} role="status">
           {outcome && saveState !== "saving" && saveState !== "error" ? <span className="notice__text"><Icon name="check" size={16} />{outcome}</span> : saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved and verified" : saveState === "error" ? `Not saved${actionError ? `: ${actionError}` : ". See the message at the top."}` : unsaved ? "Unsaved changes" : lockHint}
         </p>
-        {!closed && job.status !== "DONE" && currentTab !== "activity" ? (
-          <button type="button" className="button button--ghost" data-nav="tab" onClick={() => { showTab("activity"); focusTerminalPanel(); }}>
+        {!closed && job.status !== "DONE" ? (
+          <button type="button" className="button button--ghost action-bar__close" data-nav="tab" onClick={() => { showTab("overview"); focusTerminalPanel(); }}>
             {job.status === "CONFIRMED" ? "Cancel booking…" : "Mark lead lost…"}
           </button>
         ) : null}
         {unsaved ? <button type="button" className="button button--ghost" onClick={onDiscard} disabled={isSaving}>Discard</button> : null}
-        {actionButton("save", owesBalance(job) && quoteDraft.balanceCollected ? "button--primary" : "button--secondary")}
+        {actionButton("save", `${owesBalance(job) && quoteDraft.balanceCollected ? "button--primary" : "button--secondary"}${saveInPlay ? "" : " action-bar__idle-save"}`)}
         {quoteInHand ? actionButton("quote", "button--primary") : null}
       </div>
     </section>

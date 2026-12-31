@@ -21,6 +21,8 @@ const renamedLines = {
   "Keep the booking, payment evidence and event identities for review.": "Close work that will not go ahead. Its history and payment records are kept.",
   "LOST closes an unconfirmed lead. CANCELLED closes a confirmed booking and releases its Jobs calendar time. Neither changes Square payment facts or sends a customer message.": "Lost closes an unconfirmed lead. Cancelled closes a confirmed booking and frees its Jobs calendar time. Neither changes Square payments or messages the customer.",
   "Terminal history": "Closing history",
+  // Message history reads in words, and its raw timestamp is now shown as a date and time.
+  "· EMAIL · en · PENDING EXTERNAL · 2030-02-04T16:00:00Z": "· Email · English · Waiting for you to record the outcome",
   "recorded Feb 5, 10:00 a.m.. Individual attribution is unavailable with the shared dashboard session. Use a reason correction for mistakes; reopening requires a new reviewed workflow.": "recorded Feb 5, 10:00 a.m. The dashboard sign-in is shared, so it cannot say who did this. You can correct the reason. A closed booking cannot be reopened here.",
   LOST: "Lost", CANCELLED: "Cancelled",
   "LOST · PRICE · Synthetic reason · Feb 5, 10:00 a.m. · authenticated shared session": "Lost · Price · Synthetic reason · Feb 5, 10:00 a.m. · shared sign-in",

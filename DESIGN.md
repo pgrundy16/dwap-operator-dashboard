@@ -176,6 +176,7 @@ Motion explains a change; it never decorates and never delays a save. The answer
 - State changes take 120 to 220ms (`--fast`, `--medium`) on the one `--ease-out` curve.
 - A drawn stroke takes 420ms (`--draw`): a journey stretch, the tick on finished work.
 - Moves that carry something from one place to another take 200 to 380ms: a day growing out of its week, a confirmation growing out of its button, cards trading places when an order or stage changes.
+- **Small screens move less.** A day grows out of its week on every screen. Its jobs fly to their places only on a desktop, not on phones or tablets. Another day on Dispatch slides in from the side it lies on.
 - **The Calm Rule.** With reduced motion everything arrives at once and nothing is lost. Scripts ask `prefersCalm()` first; the route player steps from stop to stop instead of playing.
 - Prefer transform and opacity. Never animate layout properties.
 
@@ -194,7 +195,13 @@ A row, not a card: name and waiting age, date, service and helpers, route, payme
 Name, identifier and status on the left, the one next action on the right with a sentence on what it does and does not do. Below it: the four-step journey, the facts (Scheduled, Service, Route, Payment), then six tabs. Number keys switch tabs. A done and paid booking shows a drawn tick and "Job complete, nothing left to collect" in place of a next action.
 
 ### Save bar
-Stays at the bottom of the booking. It carries, in this order: what is happening or just happened, "Unsaved changes" with a Discard button, or why a step is not available yet. Results are said here so they never cover a field. The floating message is only for when the open booking is not on the page.
+Stays at the bottom of the booking. On phones it has no standing buttons: Save and Discard appear with an unsaved edit, and the bar is gone when it has nothing to say. It carries, in this order: what is happening or just happened, "Unsaved changes" with a Discard button, or why a step is not available yet. Results are said here so they never cover a field. The floating message is only for when the open booking is not on the page.
+
+### Closing work and help
+Lost and cancellation sits at the end of the booking's Overview, not in Activity. How this works covers it too, and its buttons carry a question mark in a gold ring.
+
+### Phone folds
+On phones the week's date controls and Dispatch's four day figures sit behind a button, closed until asked for. The month's figures in the header are left off phones and tablets.
 
 ### Journey line
 Four stretches filled to where the booking has got to, in its stage colour. It draws from the start when a booking opens or first scrolls into view. When a booking moves on, only the newly reached stretch draws, with one soft pulse. Reduced motion shows it already filled.

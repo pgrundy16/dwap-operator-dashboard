@@ -107,7 +107,7 @@ export function buildActivity(job) {
   if (terminal.pending) {
     add({
       key: "closed-pending", title: `${terminal.pending.target === "LOST" ? "Lost" : "Cancellation"} pending`, tone: "alert", at: terminal.pending.startedAt || null,
-      detail: "Started but not finished. Retry it from the form below.",
+      detail: "Started but not finished. Retry it from the Overview tab.",
     });
   }
 

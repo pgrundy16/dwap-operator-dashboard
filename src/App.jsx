@@ -563,7 +563,7 @@ export default function App() {
               ? <p className="queue-clear" role="status"><Icon name="check" size={14} /> Nothing is waiting on a quote or a deposit.</p> : null}
             {!isLoading && !dataError ? <QueueList jobs={visibleJobs} selectedRequestId={selectedJob?.requestId} onSelect={selectJob} conflicts={conflicts} /> : null}
           </div>
-          {complete ? <button type="button" className="button button--ghost queue-help" onClick={openHelp}>How this works</button> : null}
+          {complete ? <button type="button" className="button button--secondary queue-help" onClick={openHelp}><span className="help-mark" aria-hidden="true">?</span>How this works</button> : null}
         </section>
 
         {available ? detailEl : null}

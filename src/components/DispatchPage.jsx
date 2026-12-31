@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
 import { RoutePlayer } from "./RoutePlayer";
-import { useOrderGlide } from "../lib/motion";
+import { useOrderGlide, useSlideIn } from "../lib/motion";
 import { formatCurrency } from "../lib/formatters";
 import { StatusPill } from "./StatusPill";
 import {
@@ -60,6 +60,9 @@ function DispatchPageContent({ jobs, onOpenJob }) {
   const [date, setDate] = useState(() => { for (let i = 0; i < 14; i += 1) { if (byDate.has(addDays(today, i))) return addDays(today, i); } return today; });
   const [mode, setMode] = useState("booked");
   const [stop, setStop] = useState(""); // where the truck on the map is, or is heading
+  const [showSummary, setShowSummary] = useState(false); // phones only; wider screens always show the figures
+  // Another day arrives from the side it lies on, like another week does.
+  useSlideIn(".dispatch .tiles, .dispatch__split, .dispatch > .page-note", date);
   const list = useMemo(() => byDate.get(date) || [], [byDate, date]);
   const booked = useMemo(() => plan(list, true), [list]);
   const best = useMemo(() => plan(optimise(list), false), [list]);
@@ -102,12 +105,17 @@ function DispatchPageContent({ jobs, onOpenJob }) {
       </div>
 
       {shown ? (
-          <div className="tiles">
+        <>
+          <button type="button" className="phone-toggle" aria-expanded={showSummary} aria-controls="dispatch-summary" onClick={() => setShowSummary((v) => !v)}>
+            <span>Day summary</span><Icon name="chevronDown" size={16} />
+          </button>
+          <div className="tiles phone-fold" id="dispatch-summary" data-open={showSummary}>
             <div className="tile"><span>Jobs</span><strong>{list.length}</strong><em>{list.filter(isCommitted).length} booked in</em></div>
             <div className="tile"><span>Estimated driving</span><strong>{minutesLabel(shown.drive)}</strong><em>{shown.km} km with depot legs</em></div>
             <div className="tile"><span>Downtime</span><strong>{minutesLabel(shown.idle)}</strong><em>{mode === "booked" ? "gaps between jobs" : "none after reordering"}</em></div>
             <div className="tile"><span>Day length</span><strong>{minutesLabel(span)}</strong><em>{clockShort(shown.leave)} to {clockShort(shown.home)}</em></div>
           </div>
+        </>
       ) : null}
       </div>
 

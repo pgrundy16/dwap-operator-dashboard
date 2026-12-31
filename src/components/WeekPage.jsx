@@ -51,6 +51,7 @@ function WeekPageContent({ jobs, onOpenJob, day: heldDay, onDay, anchor: heldAnc
   // The app keeps the day and the week, so Back returns to them. Without it the page keeps its own.
   const [ownDay, setOwnDay] = useState(null);
   const [ownAnchor, setOwnAnchor] = useState(null);
+  const [showDates, setShowDates] = useState(false); // phones only; wider screens always show the date controls
   const day = onDay ? heldDay : ownDay;
   const setDay = onDay || setOwnDay;
   const anchor = (onAnchor ? heldAnchor : ownAnchor) || weekStart(today);
@@ -70,7 +71,7 @@ function WeekPageContent({ jobs, onOpenJob, day: heldDay, onDay, anchor: heldAnc
   const spans = weekJobs.map(jobSpan);
   const axis = axisFor(spans, 7 * 60, 18 * 60);
   const [now] = useState(() => torontoMinutes());
-  const goto = (key) => { if (key) { setAnchor(weekStart(key)); } };
+  const goto = (key) => { if (key) { setAnchor(weekStart(key)); setShowDates(false); } };
 
   if (day) {
     return <DayFocus date={day} list={byDate.get(day) || []} today={today} onBack={() => openDay(null)} onDay={setDay} onOpenJob={onOpenJob} />;
@@ -86,8 +87,13 @@ function WeekPageContent({ jobs, onOpenJob, day: heldDay, onDay, anchor: heldAnc
           <button type="button" className="icon-button" aria-label="Previous week" onClick={() => setAnchor(addDays(anchor, -7))}><Icon name="chevronLeft" /></button>
           <strong className="week__range">{weekLabel(anchor)}</strong>
           <button type="button" className="icon-button" aria-label="Next week" onClick={() => setAnchor(addDays(anchor, 7))}><Icon name="chevronRight" /></button>
-          <button type="button" className="button button--secondary" onClick={() => setAnchor(weekStart(today))} disabled={anchor === weekStart(today)}>This week</button>
-          <label className="week__jump">Go to date<input type="date" value="" onChange={(e) => goto(e.target.value)} aria-label="Go to any date" /></label>
+          <button type="button" className="phone-toggle week__more-toggle" aria-expanded={showDates} aria-controls="week-dates" aria-label="Other dates" onClick={() => setShowDates((v) => !v)}>
+            <Icon name="week" /><Icon name="chevronDown" size={14} />
+          </button>
+          <div className="week__more phone-fold" id="week-dates" data-open={showDates}>
+            <button type="button" className="button button--secondary" onClick={() => { setAnchor(weekStart(today)); setShowDates(false); }} disabled={anchor === weekStart(today)}>This week</button>
+            <label className="week__jump">Go to date<input type="date" value="" onChange={(e) => goto(e.target.value)} aria-label="Go to any date" /></label>
+          </div>
         </div>
       </div>
       <div className="page-summary">

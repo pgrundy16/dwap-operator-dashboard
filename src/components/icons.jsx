@@ -2,6 +2,7 @@ const PATHS = {
   week: <><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2M12 14h2M16 14h.1M8 17h2M12 17h2" /></>,
   route: <><circle cx="6" cy="6" r="2" /><rect x="16" y="16" width="4" height="4" /><path d="M8 6h6a3 3 0 0 1 0 6h-4a3 3 0 0 0 0 6h5" /></>,
   lock: <><rect x="5" y="11" width="14" height="9" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
+  chevronDown: <path d="m6 10 6 6 6-6" />,
   chevronLeft: <path d="m14 6-6 6 6 6" />,
   chevronRight: <path d="m10 6 6 6-6 6" />,
   play: <path d="M8 5.5v13l10.5-6.5z" />,

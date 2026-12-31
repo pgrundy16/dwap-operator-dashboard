@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { prefersCalm } from "./screen.js";
+import { prefersCalm, isHandheld } from "./screen.js";
 
 // Runs a state change inside a view transition when the browser supports it and the operator has not asked for
 // reduced motion. Otherwise it simply runs. The change always happens; the transition only explains it.
@@ -123,14 +123,15 @@ function carry(kind, pieces, apply) {
   move.finished.catch(() => {}).then(() => { release(); if (document.documentElement.dataset.carry === kind) delete document.documentElement.dataset.carry; });
 }
 
-// A day in the week grows into its own page: the column becomes the page and each job flies to its place on the
-// timeline. Going back runs the same move the other way.
+// A day in the week grows into its own page: the column becomes the page and, on a desktop, each job flies to its
+// place on the timeline. Going back runs the same move the other way.
 export function openDayFrom(date, apply) {
   carry(document.querySelector(".day") ? "day-close" : "day-open", () => {
     const shown = (el) => el.getClientRects().length > 0;
     const root = [...document.querySelectorAll(`[data-day-open="${date}"]`)].find(shown);
     if (!root) return [];
-    const jobs = [...root.querySelectorAll("[data-day-job]")].filter(shown);
+    // Phones and tablets grow the day only: jobs flying to a sideways timeline reads as clutter there.
+    const jobs = isHandheld() ? [] : [...root.querySelectorAll("[data-day-job]")].filter(shown);
     return [["day-open", root], ...jobs.map((el) => [`day-job-${el.dataset.dayJob.replace(/[^\w-]/g, "_")}`, el])];
   }, apply);
 }

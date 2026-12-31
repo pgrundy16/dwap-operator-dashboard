@@ -68,7 +68,7 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
             </button>
             <div className="profile__menu" hidden={!isMenuOpen}>
               {identity ? <p className="profile__who">{identity.name} · {identity.role === "admin" ? "Administrator" : "Operator"}</p> : null}
-              {onOpenHelp ? <button type="button" onClick={() => { setIsMenuOpen(false); menuRef.current.querySelector("button").focus(); onOpenHelp(); }}>How this works</button> : null}
+              {onOpenHelp ? <button type="button" onClick={() => { setIsMenuOpen(false); menuRef.current.querySelector("button").focus(); onOpenHelp(); }}><span className="help-mark" aria-hidden="true">?</span>How this works</button> : null}
               <button type="button" onClick={onToggleShortcuts} aria-pressed={shortcutsOn}>Keyboard shortcuts: {shortcutsOn ? "on" : "off"}</button>
               {onSignOut ? <button type="button" onClick={onSignOut}>Sign out</button> : null}
             </div>

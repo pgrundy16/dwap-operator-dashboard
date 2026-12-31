@@ -29,6 +29,8 @@ export function HelpDialog({ open, onClose, shortcutsOn }) {
         <li data-stage="DEPOSIT_SENT"><strong>Send it yourself.</strong> Approve the message here, send it from email or Quo, then record the result.</li>
         <li data-stage="CONFIRMED"><strong>Confirm the booking.</strong> Check acceptance, payment and schedule first. Confirming creates the Jobs calendar event.</li>
         <li data-stage="DONE"><strong>Mark it done.</strong> Enter the hours worked, then record the balance once it is paid.</li>
+        <li data-stage="LOST"><strong>Mark a lead lost.</strong> If a request will not go ahead before it is confirmed, choose a reason at the end of its Overview. Its lead calendar event is removed.</li>
+        <li data-stage="CANCELLED"><strong>Cancel a booking.</strong> A confirmed booking is cancelled from the same place, which frees its Jobs calendar time. Refunds and customer messages are still yours to do.</li>
       </ol>
       <div className="help__keys" data-off={shortcutsOn ? undefined : true}>
         <h3>Keyboard shortcuts</h3>
