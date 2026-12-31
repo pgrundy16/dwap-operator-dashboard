@@ -269,6 +269,18 @@
 
 /* ---------- Finances ---------- */
 .fin .board { gap: var(--space-2); }
+.period__row { display: flex; align-items: center; gap: var(--space-2); }
+.period__row > .icon-button:first-child { margin-left: -10px; }
+.period__label { min-width: 14ch; text-align: center; font-family: var(--condensed); font-size: var(--text-xl); font-weight: 600; line-height: 1.2; }
+.fold-toggle { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--target); padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: transparent; color: var(--text); font-size: var(--text-sm); cursor: pointer; }
+.period__toggle { margin-left: var(--space-2); }
+.fold-toggle svg { transition: rotate var(--fast) var(--ease-out); }
+.fold-toggle[aria-expanded="true"] svg { rotate: 180deg; }
+.period__more:not([hidden]) { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3) var(--space-5); padding-block: var(--space-3) var(--space-2); }
+.period__presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.period__custom { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.period__custom label { display: grid; gap: 2px; color: var(--muted); font-size: var(--text-sm); }
+.period__custom input { width: 10.5rem; max-width: 100%; min-height: var(--target); padding: 4px 11px; border: 1px solid var(--field-border); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: var(--text-md); }
 /* Money in is green and money still owed is blue, in the figures, the bar under them and the charts. */
 .kpi--green .kpi__value { color: var(--green); }
 .kpi--blue .kpi__value { color: var(--blue); }
@@ -380,7 +392,7 @@
   .dispatch__map { position: static; order: -1; }
   .dispatch__map .route-map svg { aspect-ratio: 1.9; }
 }
-@media (max-width: 860px), (pointer: coarse) { .segmented button, .toggle-chip, .back-link, .week__jump input:not([type="checkbox"]), .daypick__jump input:not([type="checkbox"]) { min-height: var(--target-touch); } }
+@media (max-width: 860px), (pointer: coarse) { .fold-toggle, .period__custom input, .segmented button, .toggle-chip, .back-link, .week__jump input:not([type="checkbox"]), .daypick__jump input:not([type="checkbox"]) { min-height: var(--target-touch); } }
 /* Seven columns need a desk. Below that the week is a list of days, on tablets as on phones. */
 @media (max-width: 56em) {
   .week > .legend, .week__grid { display: none; }
@@ -412,6 +424,9 @@
   .phone-toggle svg { transition: rotate var(--fast) var(--ease-out); }
   .phone-toggle[aria-expanded="true"] svg { rotate: 180deg; }
   .phone-fold[data-open="false"] { display: none; }
+  .period__row > .period__label { flex: 1 1 0; min-width: 0; font-size: var(--text-lg); }
+  .period__toggle { margin-left: 0; }
+  .period__toggle span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .week__more-toggle { margin-left: auto; justify-content: center; gap: 2px; padding: 0 var(--space-2); }
   .week__nav .week__range { flex: 1 1 0; min-width: 0; text-align: center; font-size: var(--text-lg); }
   .week__more[data-open="true"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; }

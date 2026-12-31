@@ -62,10 +62,14 @@ test("each collected amount reconciles to included activity without invented pay
   const mixed = { status: "DONE", quoteTotal: 100, depositAmount: 30, balanceDue: 70, balanceCollected: true,
     squareBilling: { intent: { quoteCents: 10000, depositCents: 3000 }, depositOutcome: "VERIFIED" } };
   assert.equal(collected(mixed).source, "mixed");
-  const html = await render("FinancesPage", { jobs: demoJobs, isDemo: true });
+  // Finances opens on the month in progress, so date every record today to keep the check steady as the calendar moves.
+  const { torontoToday } = await import("../src/lib/schedule.js");
+  const thisMonth = demoJobs.map((job) => ({ ...job, preferredDate: torontoToday() }));
+  const html = await render("FinancesPage", { jobs: thisMonth, isDemo: true });
   assert.match(html, /Cancelled, excluded from Collected/);
   assert.match(html, /Payment dates are unavailable/);
-  assert.match(html, /<table>.*<th scope="col">Not booked yet.*\(sample\)/);
+  assert.match(html, /<table>.*<th scope="col">Not booked yet/);
+  assert.doesNotMatch(html, /\(sample\)|Sample history/);
   assert.doesNotMatch(html, /Newest first|class="spark/);
 });
 

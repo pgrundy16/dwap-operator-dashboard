@@ -1,7 +1,7 @@
 // Money readings for the Finances page. Display-only: nothing here writes a record. "Verified" means Square evidence
 // matches the saved amounts; everything else collected is an operator attestation and is labelled that way.
 import { paymentEvidence } from "./paymentStatus.js";
-import { addDays, isOpen, torontoToday, weekStart } from "./schedule.js";
+import { addDays, fmtDay, isOpen, torontoToday, weekStart } from "./schedule.js";
 
 const n = (v) => Number(v || 0);
 export const HST = 0.13;
@@ -57,21 +57,54 @@ export function receivables(jobs, today = torontoToday()) {
   return { rows: rows.map((r) => ({ ...r, age: days(r.job) })).sort((a, b) => b.age - a.age), buckets };
 }
 
-// Weekly bars. Weeks with no data use sample history only in demo mode, and say so.
-export function weeklyRevenue(jobs, isDemo, today = torontoToday(), back = 5, forward = 2) {
-  const start = weekStart(today);
-  const sample = [3180, 3620, 2940, 4010, 3470, 3890];
-  return Array.from({ length: back + forward + 1 }, (_, i) => {
-    const ws = addDays(start, (i - back) * 7); const we = addDays(ws, 6);
-    const inWeek = jobs.filter((j) => isOpen(j) && j.preferredDate >= ws && j.preferredDate <= we);
-    const booked = inWeek.filter((j) => ["CONFIRMED", "DONE"].includes(j.status));
+// Periods are read by each job's scheduled date, the one date every booking has; payment dates are not recorded.
+const pad = (v) => String(v).padStart(2, "0");
+export function monthRange(month) {
+  const [year, m] = month.split("-").map(Number);
+  return { kind: "month", from: `${month}-01`, to: `${month}-${pad(new Date(Date.UTC(year, m, 0)).getUTCDate())}` };
+}
+export function shiftMonth(month, by) {
+  const [year, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(year, m - 1 + by, 1)).toISOString().slice(0, 7);
+}
+export const lastMonth = (today = torontoToday()) => monthRange(shiftMonth(today.slice(0, 7), -1));
+export const inRange = (jobs, range) => (range.kind === "all" ? jobs : jobs.filter((j) => j.preferredDate >= range.from && j.preferredDate <= range.to));
+
+export function rangeLabel(range) {
+  if (range.kind === "all") return "All time";
+  if (range.kind === "month") return fmtDay(range.from, { month: "long", year: "numeric" });
+  const sameYear = range.from.slice(0, 4) === range.to.slice(0, 4);
+  return `${fmtDay(range.from, { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })} to ${fmtDay(range.to, { month: "short", day: "numeric", year: "numeric" })}`;
+}
+
+// Revenue bars for a period: by week up to about six months, by month beyond that.
+export function revenueBuckets(jobs, range, today = torontoToday()) {
+  const list = inRange(jobs, range);
+  const dated = list.map((j) => j.preferredDate).filter(Boolean).sort();
+  const from = range.kind === "all" ? dated[0] : range.from;
+  const to = range.kind === "all" ? dated.at(-1) : range.to;
+  if (!from || !to) return { unit: "week", buckets: [] };
+  const unit = (Date.parse(to) - Date.parse(from)) / 86400000 > 186 ? "month" : "week";
+  const buckets = [];
+  let start = unit === "week" ? weekStart(from) : `${from.slice(0, 7)}-01`;
+  while (start <= to) {
+    const next = unit === "week" ? addDays(start, 7) : `${shiftMonth(start.slice(0, 7), 1)}-01`;
+    const inside = list.filter((j) => isOpen(j) && j.preferredDate >= start && j.preferredDate < next);
+    const booked = inside.filter((j) => ["CONFIRMED", "DONE"].includes(j.status));
     const got = booked.reduce((s, j) => s + collected(j).total, 0);
     const value = booked.reduce((s, j) => s + n(j.quoteTotal), 0);
-    const tentative = inWeek.filter((j) => ["NEW", "DEPOSIT_SENT"].includes(j.status)).reduce((s, j) => s + n(j.quoteTotal), 0);
-    const isSample = isDemo && i < back && value === 0;
-    const base = isSample ? sample[i % sample.length] : 0;
-    return { start: ws, label: new Date(`${ws}T12:00:00Z`).toLocaleDateString("en-CA", { timeZone: "UTC", month: "short", day: "numeric" }), collected: isSample ? base : got, outstanding: isSample ? 0 : Math.max(value - got, 0), tentative, sample: isSample, current: ws === start };
-  });
+    const tentative = inside.filter((j) => ["NEW", "DEPOSIT_SENT"].includes(j.status)).reduce((s, j) => s + n(j.quoteTotal), 0);
+    const label = fmtDay(start, unit === "week" ? { month: "short", day: "numeric" } : { month: "short", year: "2-digit" });
+    buckets.push({ start, label, collected: got, outstanding: Math.max(value - got, 0), tentative, current: today >= start && today < next });
+    start = next;
+  }
+  return { unit, buckets };
+}
+
+// Balances on booked work for this week and the two after it, whatever period is on screen.
+export function cashAhead(jobs, today = torontoToday()) {
+  const range = { kind: "custom", from: weekStart(today), to: addDays(weekStart(today), 20) };
+  return revenueBuckets(jobs, range, today).buckets;
 }
 
 // Demo crew capacity: three crews working eight hours.

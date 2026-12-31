@@ -3,7 +3,7 @@ import { PageNote, BookingLoadState } from "./PageNote";
 import { Icon } from "./icons";
 import { AnimatedNumber } from "./AnimatedNumber";
 import { formatCurrency } from "../lib/formatters";
-import { activity, byService, capacity, margin, receivables, summarise, weeklyRevenue, CAPACITY_HOURS, HST } from "../lib/finance";
+import { activity, byService, capacity, cashAhead, inRange, lastMonth, margin, monthRange, rangeLabel, receivables, revenueBuckets, shiftMonth, summarise, CAPACITY_HOURS, HST } from "../lib/finance";
 import { addDays, dayTimeline, fmtDay, jobsByDate, torontoToday } from "../lib/schedule";
 
 const money = formatCurrency;
@@ -58,8 +58,7 @@ function WeeklyChart({ data }) {
   const bw = (W - L) / data.length;
   const y = (v) => T + (H - T - B) * (1 - v / top);
   return (
-    <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Revenue by week: collected, still owed, and not booked yet">
-      <defs><pattern id="hatchS" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" className="chart__hatch" /></pattern></defs>
+    <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Revenue over the period: collected, still owed, and not booked yet">
       {ticks.map((v) => <g key={v}><line className="chart__grid" x1={L} x2={W} y1={y(v)} y2={y(v)} /><text className="chart__tick chart__scale" x={L - 8} y={y(v) + 4} textAnchor="end">{compact(v)}</text></g>)}
       {data.map((d, i) => {
         const x = L + i * bw + bw * 0.18; const w = bw * 0.64;
@@ -67,8 +66,7 @@ function WeeklyChart({ data }) {
         const base = H - B;
         return (
           <g key={d.start} className={d.current ? "chart__col is-current" : "chart__col"}>
-            <rect className={d.sample ? "chart__bar chart__bar--sample" : "chart__bar chart__bar--collected"} x={x} y={base - hC} width={w} height={hC} />
-            {d.sample ? <rect fill="url(#hatchS)" x={x} y={base - hC} width={w} height={hC} /> : null}
+            <rect className="chart__bar chart__bar--collected" x={x} y={base - hC} width={w} height={hC} />
             <rect className="chart__bar chart__bar--owed" x={x} y={base - hC - hO} width={w} height={hO} />
             <rect className="chart__bar chart__bar--tentative" x={x} y={base - hC - hO - hT} width={w} height={hT} />
             {(data.length - 1 - i) % Math.max(1, Math.ceil(54 / bw)) === 0 ? <text className="chart__tick" x={i === data.length - 1 ? W - 2 : x + w / 2} y={H - 8} textAnchor={i === data.length - 1 ? "end" : "middle"}>{d.label}</text> : null}
@@ -103,6 +101,45 @@ function Capacity({ rows, today }) {
   );
 }
 
+// One compact row: step month by month. Other periods sit behind the Dates button.
+function Period({ range, onRange, today }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState({ from: "", to: "" });
+  const month = (range.kind === "all" ? today : range.from).slice(0, 7);
+  const thisMonth = today.slice(0, 7);
+  const show = (next) => { setDraft({ from: "", to: "" }); setOpen(false); onRange(next); };
+  function change(key, value) {
+    const next = { ...draft, [key]: value };
+    setDraft(next);
+    // The page follows as soon as both ends are filled in and in order.
+    if (next.from && next.to && next.from <= next.to) onRange({ kind: "custom", ...next });
+  }
+  const year = today.slice(0, 4);
+  const presets = [["This month", monthRange(thisMonth)], ["Last month", lastMonth(today)], ["This year", { kind: "custom", from: `${year}-01-01`, to: `${year}-12-31` }], ["All time", { kind: "all" }]];
+  return (
+    <div className="period">
+      <div className="period__row">
+        <button type="button" className="icon-button" aria-label="Previous month" onClick={() => show(monthRange(shiftMonth(month, -1)))}><Icon name="chevronLeft" /></button>
+        <strong className="period__label" role="status">{rangeLabel(range)}</strong>
+        <button type="button" className="icon-button" aria-label="Next month" onClick={() => show(monthRange(shiftMonth(month, 1)))}><Icon name="chevronRight" /></button>
+        <button type="button" className="fold-toggle period__toggle" aria-expanded={open} aria-controls="period-more" onClick={() => setOpen((v) => !v)}>
+          <span>Dates</span><Icon name="chevronDown" size={16} />
+        </button>
+      </div>
+      <div className="period__more" id="period-more" hidden={!open}>
+        <div className="period__presets" role="group" aria-label="Quick periods">
+          {presets.map(([name, value]) => <button type="button" key={name} className="toggle-chip" aria-pressed={range.kind === value.kind && range.from === value.from && range.to === value.to} onClick={() => show(value)}>{name}</button>)}
+        </div>
+        <div className="period__custom" role="group" aria-label="Custom range">
+          <label>From<input type="date" value={draft.from} max={draft.to || undefined} onChange={(e) => change("from", e.target.value)} /></label>
+          <label>To<input type="date" value={draft.to} min={draft.from || undefined} onChange={(e) => change("to", e.target.value)} /></label>
+        </div>
+        {draft.from && draft.to && draft.from > draft.to ? <p className="field-error" role="alert">The start date is after the end date.</p> : null}
+      </div>
+    </div>
+  );
+}
+
 export function FinancesPage(props) {
   if (props.isLoading || props.dataError) return <BookingLoadState {...props} />;
   return <FinancesPageContent {...props} />;
@@ -110,24 +147,28 @@ export function FinancesPage(props) {
 
 function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
   const today = torontoToday();
-  const s = useMemo(() => summarise(jobs), [jobs]);
-  const weekly = useMemo(() => weeklyRevenue(jobs, isDemo), [jobs, isDemo]);
+  // Opens on the month in progress.
+  const [range, setRange] = useState(() => monthRange(today.slice(0, 7)));
+  const period = useMemo(() => inRange(jobs, range), [jobs, range]);
+  const s = useMemo(() => summarise(period), [period]);
+  const revenue = useMemo(() => revenueBuckets(jobs, range), [jobs, range]);
+  // What is owed and what is coming are about today, so they ignore the period.
   const ar = useMemo(() => receivables(jobs, today), [jobs, today]);
-  const svc = useMemo(() => byService(jobs), [jobs]);
-  const feed = useMemo(() => activity(jobs), [jobs]);
+  const ahead = useMemo(() => cashAhead(jobs, today), [jobs, today]);
+  const svc = useMemo(() => byService(period), [period]);
+  const feed = useMemo(() => activity(period), [period]);
   const days = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(today, i)), [today]);
   const cap = useMemo(() => capacity(jobs, days), [jobs, days]);
-  const km = useMemo(() => { let total = 0; const by = jobsByDate(jobs); days.forEach((d) => { const l = by.get(d); if (l) total += dayTimeline(l).driveTotal * 0.55; }); return total; }, [jobs, days]);
-  const mg = useMemo(() => margin(jobs, km), [jobs, km]);
-  const forward = weekly.filter((w) => w.start >= weekly.find((x) => x.current).start);
+  const km = useMemo(() => { let total = 0; jobsByDate(period).forEach((list) => { total += dayTimeline(list).driveTotal * 0.55; }); return total; }, [period]);
+  const mg = useMemo(() => margin(period, km), [period, km]);
   const share = (value) => `${Math.round((Math.max(value, 0) / Math.max(s.collected + s.outstanding, 1)) * 100)}%`;
   const funnelMax = Math.max(...s.funnel.map((f) => f[1]), 1);
-  const todayLabel = fmtDay(today, { weekday: "long", month: "long", day: "numeric" });
   return (
     <section className="page fin" aria-label="Finances">
       <h2 className="visually-hidden">Finances</h2>
       <div className="board ink">
-      <p className="page-caption">As of {todayLabel}, in CAD.</p>
+      <Period range={range} onRange={setRange} today={today} />
+      <p className="page-caption">{period.length} {period.length === 1 ? "booking" : "bookings"} by scheduled date, in CAD.</p>
       <div className="kpis">
         <Kpi label="Booked value" value={s.bookedValue} note="Confirmed and done" />
         <Kpi label="Collected" value={s.collected} note="Confirmed and done only. Cancellations excluded." tone="green" />
@@ -147,31 +188,32 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
 
       <div className="fgrid">
         <div className="fgrid__main">
-        <Card title="Revenue by week" flag={isDemo ? "Hatched bars are samples" : undefined}>
-          <WeeklyChart data={weekly} />
-          <details className="finance-extra">
-            <summary>Weekly amounts in CAD</summary>
-            <div className="weekly-values" tabIndex={0} role="region" aria-label="Weekly revenue table">
-              <table>
-                <caption>Amounts by scheduled week</caption>
-                <thead><tr><th scope="col">Week of</th><th scope="col">Collected</th><th scope="col">Owed</th><th scope="col">Not booked yet</th></tr></thead>
-                <tbody>{weekly.map((week) => (
-                  <tr key={week.start}>
-                    <th scope="row">{week.start}{week.sample ? " (sample)" : ""}</th>
-                    <td>{money(week.collected)}</td><td>{money(week.outstanding)}</td><td>{money(week.tentative)}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          </details>
-          <ul className="legend legend--chart">
-            <li><i className="legend__swatch legend__swatch--collected" />Collected</li>
-            <li><i className="legend__swatch legend__swatch--owed" />Owed</li>
-            <li><i className="legend__swatch legend__swatch--tentative" />Not booked yet</li>
-            {isDemo ? <li><i className="legend__swatch legend__swatch--sample" />Sample history</li> : null}
-          </ul>
+        <Card title={revenue.unit === "month" ? "Revenue by month" : "Revenue by week"} sub={rangeLabel(range)}>
+          {revenue.buckets.some((b) => b.collected || b.outstanding || b.tentative) ? <>
+            <WeeklyChart data={revenue.buckets} />
+            <details className="finance-extra">
+              <summary>Amounts in CAD</summary>
+              <div className="weekly-values" tabIndex={0} role="region" aria-label="Revenue table">
+                <table>
+                  <caption>Amounts by scheduled {revenue.unit}</caption>
+                  <thead><tr><th scope="col">{revenue.unit === "month" ? "Month of" : "Week of"}</th><th scope="col">Collected</th><th scope="col">Owed</th><th scope="col">Not booked yet</th></tr></thead>
+                  <tbody>{revenue.buckets.map((b) => (
+                    <tr key={b.start}>
+                      <th scope="row">{b.start}</th>
+                      <td>{money(b.collected)}</td><td>{money(b.outstanding)}</td><td>{money(b.tentative)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </details>
+            <ul className="legend legend--chart">
+              <li><i className="legend__swatch legend__swatch--collected" />Collected</li>
+              <li><i className="legend__swatch legend__swatch--owed" />Owed</li>
+              <li><i className="legend__swatch legend__swatch--tentative" />Not booked yet</li>
+            </ul>
+          </> : <PageNote kind="empty">No revenue in this period.</PageNote>}
         </Card>
-        <Card title="What customers still owe" sub="Booked work, by age">
+        <Card title="What customers still owe" sub="All booked work as of today, by age">
           <div className="aging">
             {ar.buckets.map((b) => <div key={b.label} className={`aging__bucket${b.value ? "" : " is-zero"}`}><span>{b.label}</span><strong>{money(b.value)}</strong><em>{b.count} {b.count === 1 ? "job" : "jobs"}</em></div>)}
           </div>
@@ -194,7 +236,7 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
                 </button></li>
               ))}
             </ul>
-          ) : <PageNote kind="empty">No payments recorded yet.</PageNote>}
+          ) : <PageNote kind="empty">No payments recorded for work in this period.</PageNote>}
         </Card>
         </div>
         <div className="fgrid__side">
@@ -213,8 +255,8 @@ function FinancesPageContent({ jobs, onOpenJob, isDemo }) {
             ))}
           </ol>
         </Card>
-        <Card title="Cash still to come" sub="Balances on booked jobs, by week">
-          <HBars rows={forward.map((w) => ({ name: `Week of ${w.label}`, value: w.outstanding, tone: "blue" }))} />
+        <Card title="Cash still to come" sub="Balances on booked jobs, next three weeks">
+          <HBars rows={ahead.map((w) => ({ name: `Week of ${w.label}`, value: w.outstanding, tone: "blue" }))} />
           <p className="fcard__foot">Collect on the day or invoice through Square.</p>
         </Card>
         <Card title="Revenue by service" sub="Quoted value">

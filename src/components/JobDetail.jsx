@@ -228,16 +228,19 @@ export function JobDetail({
   const barState = saveState !== "idle" ? saveState : outcome ? "success" : unsaved ? "dirty" : "idle";
 
   // While a new booking's quote is being typed, the button that records it stays in reach, and Enter means the same thing.
-  const quoteInHand = job.status === "NEW" && currentTab === "billing";
+  const quoteInHand = job.status === "NEW" && currentTab === "billing" && isDirty;
   const enterRecords = (event) => {
     if (event.key !== "Enter" || job.status !== "NEW" || editsDisabled) return;
     event.preventDefault();
     actions.quote.onClick();
   };
 
-  // On a phone the bar stays out of the way until there is an edit, a result, a lock or a quote to record.
+  // The bar stays out of the way until there is an edit, a result or a lock. Phones also keep the next step in it.
   const saveInPlay = unsaved || (activeAction === "save" && saveState !== "idle");
-  const barQuiet = barState === "idle" && !quoteInHand && !(isReadOnly || pendingTerminal || closed);
+  const collectNext = !nextAction && owesBalance(job) && !quoteDraft.balanceCollected;
+  const hasNextBelow = !quoteInHand && (Boolean(nextAction) || collectNext);
+  // "wide" is quiet on a desk but still holds the next step on a phone.
+  const barQuiet = barState === "idle" && !quoteInHand && !(isReadOnly || pendingTerminal) ? (hasNextBelow ? "wide" : "all") : undefined;
 
   function actionButton(name, className) {
     const { label, disabled, onClick } = actions[name];
@@ -273,8 +276,8 @@ export function JobDetail({
           </div>
         </div>
         <div className="detail-panel__next">
-          {nextAction ? actionButton(nextAction, quoteInHand ? "button--secondary" : "button--primary") : owesBalance(job) ? (
-            <button type="button" className="button button--primary" data-nav="tab" onClick={recordBalance}>Record balance…</button>
+          {nextAction ? actionButton(nextAction, quoteInHand ? "button--secondary" : "button--primary has-twin") : owesBalance(job) ? (
+            <button type="button" className="button button--primary has-twin" data-nav="tab" onClick={recordBalance}>Record balance…</button>
           ) : <p className={`detail-panel__settled${job.status === "DONE" ? " is-done" : ""}`}>{job.status === "DONE" ? <><Icon name="check" size={18} /> {job.balanceCollected ? "Job complete, nothing left to collect" : "Job complete"}</> : "No further action"}</p>}
           {onToggleFocus ? (
             <button type="button" className="icon-button button--focus" onClick={onToggleFocus} aria-pressed={isFocused} data-tip={isFocused ? "Exit focus mode" : "Focus mode"} data-key={shortcutsOn ? "F" : undefined}>
@@ -282,7 +285,7 @@ export function JobDetail({
               <span className="visually-hidden">{isFocused ? "Exit focus mode" : "Focus mode"}</span>
             </button>
           ) : null}
-          {nextAction ? <p className="detail-panel__next-hint">{NEXT_STEP_HINT[nextAction]}</p> : null}
+          {nextAction ? <p className="detail-panel__next-hint">{NEXT_STEP_HINT[nextAction]}</p> : owesBalance(job) ? <p className="detail-panel__next-hint">Collect the balance, then record it under Billing.</p> : null}
         </div>
       </div>
       <JourneyLine job={job} />
@@ -481,18 +484,16 @@ export function JobDetail({
         <ActivityTimeline job={job} onTab={showTab} />
       </div>
 
-      <div className="action-bar" data-quiet={barQuiet || undefined}>
+      <div className="action-bar" data-quiet={barQuiet}>
         <p className={`action-bar__state action-bar__state--${barState}`} data-lock={isReadOnly || pendingTerminal || closed || undefined} role="status">
           {outcome && saveState !== "saving" && saveState !== "error" ? <span className="notice__text"><Icon name="check" size={16} />{outcome}</span> : saveState === "saving" ? "Saving…" : saveState === "success" ? "Saved and verified" : saveState === "error" ? `Not saved${actionError ? `: ${actionError}` : ". See the message at the top."}` : unsaved ? "Unsaved changes" : lockHint}
         </p>
-        {!closed && job.status !== "DONE" ? (
-          <button type="button" className="button button--ghost action-bar__close" data-nav="tab" onClick={() => { showTab("overview"); focusTerminalPanel(); }}>
-            {job.status === "CONFIRMED" ? "Cancel booking…" : "Mark lead lost…"}
-          </button>
-        ) : null}
         {unsaved ? <button type="button" className="button button--ghost" onClick={onDiscard} disabled={isSaving}>Discard</button> : null}
         {actionButton("save", `${owesBalance(job) && quoteDraft.balanceCollected ? "button--primary" : "button--secondary"}${saveInPlay ? "" : " action-bar__idle-save"}`)}
         {quoteInHand ? actionButton("quote", "button--primary") : null}
+        {/* The same next step as at the top, within thumb's reach. */}
+        {hasNextBelow && nextAction ? actionButton(nextAction, "button--primary action-bar__next") : null}
+        {hasNextBelow && collectNext ? <button type="button" className="button button--primary action-bar__next" data-nav="tab" onClick={recordBalance}>Record balance…</button> : null}
       </div>
     </section>
   );

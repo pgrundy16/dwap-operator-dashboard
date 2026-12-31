@@ -46,7 +46,7 @@ summary { min-height: var(--target-compact); padding-block: 6px; cursor: pointer
 .app-header__tools { display: flex; align-items: center; gap: var(--space-1); }
 
 /* A figure: small label, number under it. Used for the month, what is owed and nothing decorative. */
-.figures, .month { display: flex; align-items: center; gap: var(--space-4); }
+.figures { display: flex; align-items: center; gap: var(--space-4); }
 .figure { display: grid; justify-items: start; color: var(--muted); font-size: var(--text-xs); line-height: 1.25; text-align: left; white-space: nowrap; }
 .figure strong { color: var(--text); font-family: var(--condensed); font-size: var(--text-md); font-weight: 600; font-variant-numeric: tabular-nums; }
 .owed-chip { min-height: var(--target); padding: 0 var(--space-3); align-content: center; border: 1px solid var(--line-strong); border-radius: var(--radius); background: transparent; cursor: pointer; }
@@ -402,6 +402,9 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 
 .communication-history__when { display: block; color: var(--muted); font-size: var(--text-sm); }
 
+/* Save appears with an edit; with nothing to save or report there is no bar. */
+.action-bar .action-bar__idle-save, .action-bar .action-bar__next, .action-bar[data-quiet] { display: none; }
+
 /* Schedule conflicts */
 .conflict-callout { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius); }
 .conflict-callout--hard { background: var(--red-soft); }
@@ -563,7 +566,7 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 @media (min-width: 68.75em) and (max-width: 78.6875em) {
   .app-header { gap: var(--space-3); }
   .app-header__company, .demo-chip__more { display: none; }
-  .app-header__side, .figures, .month { gap: var(--space-3); }
+  .app-header__side, .figures { gap: var(--space-3); }
 }
 @media (max-width: 77.4375em) { .overview { grid-template-columns: minmax(0, 1fr); } }
 
@@ -623,7 +626,8 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .job-fact > :is(button, dl) { grid-column: 2; }
   .detail-panel__header { padding-block: var(--space-4) var(--space-3); }
   .back-to-queue { display: inline-flex; align-items: center; gap: 6px; min-height: var(--target-touch); margin: calc(-1 * var(--space-3)) 0 0; padding: 0; border: 0; background: transparent; color: var(--soft); font-weight: 500; cursor: pointer; }
-  .journey__step:hover .journey__tip { visibility: hidden; opacity: 0; }
+  /* Hidden tips still take room past the right edge and widen the page; Step details says the same. */
+  .journey__tip { display: none; }
   .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
   .tab { justify-content: center; }
   .tabs [data-key]::after { content: none; }
@@ -631,8 +635,10 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .action-bar__state { flex-basis: 100%; }
   /* The sentence under the main button already says this; only a lock or a result needs the room. */
   .action-bar__state:empty, .action-bar__state--idle:not([data-lock]) { display: none; }
-  /* No standing buttons on a phone: Save appears with an edit, and closing a booking is at the end of Overview. */
-  .action-bar .action-bar__close, .action-bar .action-bar__idle-save, .action-bar[data-quiet] { display: none; }
+  /* The next step stays in the bar; the same button at the top steps back to an outline so only one is gold. */
+  .action-bar[data-quiet="wide"] { display: flex; }
+  .action-bar .action-bar__next { display: inline-flex; justify-content: center; }
+  .detail-panel__next .button--primary.has-twin { border-color: var(--line-strong); background: var(--surface); color: var(--text); }
   .button--focus { display: none; }
   .action-bar .button { flex: 1 1 0; }
   .action-bar .button--primary { flex-basis: 100%; order: -1; }
@@ -688,8 +694,6 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 }
 
 @media (max-width: 68.6875em) { .app-header__company { display: none; } } /* a cut-off company name says less than none */
-/* Tablets have no room for the month's figures beside the page name. Finances carries them. */
-@media (max-width: 68.6875em) { .app-header .month { display: none; } }
 /* Tablets: the save bar is one row, so it takes the space of one. */
 @media (min-width: 45.0625em) and (max-width: 68.6875em) {
   .action-bar { flex-wrap: nowrap; }

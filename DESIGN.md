@@ -195,13 +195,16 @@ A row, not a card: name and waiting age, date, service and helpers, route, payme
 Name, identifier and status on the left, the one next action on the right with a sentence on what it does and does not do. Below it: the four-step journey, the facts (Scheduled, Service, Route, Payment), then six tabs. Number keys switch tabs. A done and paid booking shows a drawn tick and "Job complete, nothing left to collect" in place of a next action.
 
 ### Save bar
-Stays at the bottom of the booking. On phones it has no standing buttons: Save and Discard appear with an unsaved edit, and the bar is gone when it has nothing to say. It carries, in this order: what is happening or just happened, "Unsaved changes" with a Discard button, or why a step is not available yet. Results are said here so they never cover a field. The floating message is only for when the open booking is not on the page.
+Sits at the bottom of the booking only when there is something to save or report: an unsaved edit (Save and Discard), a save running or just finished, or why changes are paused. Results are said here so they never cover a field. The floating message is only for when the open booking is not on the page. On phones it also carries the booking's next step, such as Record Quote and Deposit, Mark Confirmed, Mark Done or Record balance, and the same button at the top steps back to an outline. On wider screens the next step and the sentence about it stay at the top of the booking.
 
 ### Closing work and help
 Lost and cancellation sits at the end of the booking's Overview, not in Activity. How this works covers it too, and its buttons carry a question mark in a gold ring.
 
 ### Phone folds
-On phones the week's date controls and Dispatch's four day figures sit behind a button, closed until asked for. The month's figures in the header are left off phones and tablets.
+On phones the week's date controls and the four day figures on Dispatch and on a day in Week sit behind a button, closed until asked for. The header carries no month figures; Finances holds them.
+
+### Finances period
+One row at the top: previous month, the period's name, next month, and a Dates button that opens quick periods and a custom range. It opens on the month in progress. A job belongs to a period by its scheduled date, because payment dates are not recorded. What customers still owe and cash still to come are always as of today.
 
 ### Journey line
 Four stretches filled to where the booking has got to, in its stage colour. It draws from the start when a booking opens or first scrolls into view. When a booking moves on, only the newly reached stretch draws, with one soft pulse. Reduced motion shows it already filled.
