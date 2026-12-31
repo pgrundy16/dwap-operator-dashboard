@@ -406,7 +406,6 @@ export default function App() {
       : dataError
         ? "Unable to load jobs"
         : partial ? "Incomplete booking list" : "Jobs loaded";
-  const monthName = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", month: "long" }).format(new Date());
   const showDetail = Boolean(selectedJob) && !isLoading && !dataError;
   const focused = view === "operations" && isFocused && showDetail && visibleJobs.includes(selectedJob);
   const saveState = feedback.requestId === selectedJob?.requestId ? feedback.state : "idle";
@@ -473,9 +472,6 @@ export default function App() {
         status={status}
         hasError={Boolean(dataError)}
         isBusy={isLoading || isSaving}
-        monthName={monthName}
-        monthRevenue={complete ? todayStats.monthRevenue : null}
-        monthCompleted={todayStats.monthCompleted}
         onRefresh={() => refresh()}
         isRefreshDisabled={isLoading || isSaving}
         onSignOut={isDemoMode ? null : handleLogout}

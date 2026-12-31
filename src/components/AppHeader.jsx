@@ -1,12 +1,11 @@
 import { BRAND } from "../lib/brand";
 import { useEffect, useRef, useState } from "react";
-import { AnimatedNumber } from "./AnimatedNumber";
 import { BrandMark } from "./BrandMark";
 import { Icon } from "./icons";
 import { formatCurrency } from "../lib/formatters";
 import { useTheme } from "../lib/useTheme";
 
-export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError, isBusy, monthName, monthRevenue, monthCompleted, onRefresh, isRefreshDisabled, onSignOut, shortcutsOn, onToggleShortcuts, onOpenPalette, onOpenHelp, demo, identity }) {
+export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError, isBusy, onRefresh, isRefreshDisabled, onSignOut, shortcutsOn, onToggleShortcuts, onOpenPalette, onOpenHelp, demo, identity }) {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const [theme, toggleTheme] = useTheme();
@@ -42,10 +41,6 @@ export function AppHeader({ dock, title, owed, onOpenFinances, status, hasError,
 
       <div className="app-header__side">
         <div className="figures">
-          {monthRevenue != null ? <p className="month" title="Quoted totals of jobs completed this month. This is not a record of collected payment.">
-            <span className="figure"><span>Done in {monthName}</span> <strong><AnimatedNumber value={monthRevenue} format={formatCurrency} /></strong></span>
-            <span className="figure"><span>Jobs done</span> <strong><AnimatedNumber value={monthCompleted} /></strong></span>
-          </p> : null}
           {onOpenFinances && owed > 0 ? <button type="button" className="figure owed-chip" onClick={onOpenFinances} data-tip="Open Finances"><span>Owed</span> <strong>{formatCurrency(owed)}</strong></button> : null}
         </div>
         <div className="app-header__tools">

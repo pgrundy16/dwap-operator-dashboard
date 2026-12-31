@@ -186,6 +186,7 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
   const long = fmtDay(date, { weekday: "long", month: "long", day: "numeric" });
   const committed = list.filter(isCommitted).length;
   const headingRef = useRef(null);
+  const [showSummary, setShowSummary] = useState(false); // phones only; wider screens always show the figures
   useEffect(() => { headingRef.current?.focus({ preventScroll: true }); }, [date]);
   useEffect(() => {
     const onKey = (event) => { if (event.key === "Escape" && !document.querySelector("dialog[open]") && !event.defaultPrevented) onBack(); };
@@ -206,7 +207,10 @@ function DayFocus({ date, list, today, onBack, onDay, onOpenJob }) {
           <button type="button" className="icon-button" aria-label="Next day" onClick={() => onDay(addDays(date, 1))}><Icon name="chevronRight" /></button>
         </div>
       </div>
-      <div className="tiles">
+      <button type="button" className="phone-toggle" aria-expanded={showSummary} aria-controls="day-summary" onClick={() => setShowSummary((v) => !v)}>
+        <span>Day summary</span><Icon name="chevronDown" size={16} />
+      </button>
+      <div className="tiles phone-fold" id="day-summary" data-open={showSummary}>
         <div className="tile"><span>Jobs</span><strong>{list.length}</strong><em>{committed} booked in</em></div>
         <div className="tile"><span>Booked value</span><strong>{formatCurrency(stats.value)}</strong><em>{formatCurrency(stats.pending)} not booked yet</em></div>
         <div className="tile"><span>Driving (demo)</span><strong>{minutesLabel(stats.drive)}</strong><em>including depot legs</em></div>

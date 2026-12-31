@@ -40,10 +40,10 @@ test("lifecycle bar shows one primary next step and a route to lost or cancelled
   const { JobDetail } = await vite.ssrLoadModule("/src/components/JobDetail.jsx");
   const labels = (job) => describeMarkup(renderToStaticMarkup(createElement(JobDetail, { job, quoteDraft: draftFor(job) }))).buttons.map(([text]) => text);
   const expected = {
-    fresh: { present: ["Record Quote and Deposit", "Mark lead lost\u2026"], absent: ["Mark Confirmed", "Mark Done"] },
-    quoted: { present: ["Mark Confirmed", "Mark lead lost\u2026"], absent: ["Record Quote and Deposit", "Mark Done"] },
-    confirmed: { present: ["Mark Done", "Cancel booking\u2026"], absent: ["Record Quote and Deposit", "Mark Confirmed"] },
-    done: { present: ["Save booking edits"], absent: ["Mark Done", "Mark Confirmed", "Record Quote and Deposit", "Cancel booking\u2026", "Mark lead lost\u2026"] },
+    fresh: { present: ["Record Quote and Deposit", "Mark lead lost"], absent: ["Mark Confirmed", "Mark Done"] },
+    quoted: { present: ["Mark Confirmed", "Mark lead lost"], absent: ["Record Quote and Deposit", "Mark Done"] },
+    confirmed: { present: ["Mark Done", "Cancel confirmed booking"], absent: ["Record Quote and Deposit", "Mark Confirmed"] },
+    done: { present: ["Save booking edits"], absent: ["Mark Done", "Mark Confirmed", "Record Quote and Deposit", "Cancel confirmed booking", "Mark lead lost", "Cancel booking\u2026", "Mark lead lost\u2026"] },
   };
   for (const [name, { present, absent }] of Object.entries(expected)) {
     const found = labels(fixtures[name]);

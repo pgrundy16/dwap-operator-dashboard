@@ -101,6 +101,26 @@ const richDemoJobs = [{
     payments: [{ paymentId: "pay-demo-008a", status: "COMPLETED", amountCents: 15000, refundedCents: 0 }, { paymentId: "pay-demo-008b", status: "COMPLETED", amountCents: 39000, refundedCents: 0 }] }),
 }];
 
+// Finished, paid work from the month before this one, which is the period Finances opens on.
+const lastMonthDay = (/** @type {number} */ day) => {
+  const [year = 0, month = 1] = torontoDay(0).split("-").map(Number);
+  return new Date(Date.UTC(year, month - 2, day)).toISOString().slice(0, 10);
+};
+const pastDone = /** @type {[string, string, string, number, number, number][]} */ ([
+  ["010", "Robin Sample", "Two-bedroom move", 5, 860, 220],
+  ["011", "Sam Sample", "Junk removal", 13, 310, 80],
+  ["012", "Quinn Sample", "Furniture delivery", 21, 420, 100],
+]).map(([id, customerName, serviceType, day, quoteTotal, depositAmount]) => {
+  const date = lastMonthDay(day);
+  return {
+    ...common, jobId: `DEMO-2026-${id}`, requestId: `demo-request-${id}`, status: "DONE", serviceType, customerName, phone: `555-0${id}`,
+    email: `${customerName.split(" ")[0]?.toLowerCase()}@example.invalid`, preferredDate: date, preferredTime: "10:00", estimatedTimeHours: 3,
+    actualDurationHours: 3, helpersNeeded: 2, pickupAddress: "Example pickup, Sample City", dropoffAddress: "Example dropoff, Sample City",
+    submittedAt: `${lastMonthDay(day - 6)}T14:00:00Z`, depositSentAt: `${lastMonthDay(day - 5)}T14:00:00Z`, confirmedAt: `${lastMonthDay(day - 4)}T14:00:00Z`,
+    completedAt: `${date}T18:00:00Z`, quoteTotal, depositAmount, balanceDue: quoteTotal - depositAmount, depositPaid: true, balanceCollected: true,
+  };
+});
+
 // The three original records get relative dates too, so no record ever looks months overdue.
 /** @type {[number, number, string][]} */
 const rebase = [[4, -1, "2026-11-12"], [6, -4, "2026-11-13"], [-3, -7, "2026-11-14"]];
@@ -110,4 +130,4 @@ baseDemoJobs.forEach((job, index) => {
   job.submittedAt = at(submitted);
 });
 
-export const demoJobs = [...baseDemoJobs, ...richDemoJobs];
+export const demoJobs = [...baseDemoJobs, ...richDemoJobs, ...pastDone];
