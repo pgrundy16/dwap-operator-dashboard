@@ -53,6 +53,9 @@
 .week__range { min-width: 11ch; font-family: var(--condensed); font-size: var(--text-2xl); font-weight: 600; line-height: 1.2; letter-spacing: var(--track-display); }
 .week__nav .button { margin-left: var(--space-2); }
 .week__jump, .daypick__jump { min-width: 0; }
+/* Phones fold some controls and figures behind a button. Everywhere else the button is absent and they just show. */
+.week__more { display: contents; }
+.phone-toggle { display: none; }
 .week__jump input, .daypick__jump input { max-width: 100%; }
 .week__jump { grid-auto-flow: column; align-items: center; gap: var(--space-2); }
 .week__jump input:not([type="checkbox"]), .daypick__jump input:not([type="checkbox"]) { width: 10.5rem; min-height: var(--target); padding-block: 4px; }
@@ -405,6 +408,13 @@
   .week__range { font-size: var(--text-xl); }
   .week__nav { width: 100%; }
   .week__nav .button { margin-left: 0; }
+  .phone-toggle { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--target-touch); padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); background: transparent; color: var(--text); font-size: var(--text-sm); cursor: pointer; }
+  .phone-toggle svg { transition: rotate var(--fast) var(--ease-out); }
+  .phone-toggle[aria-expanded="true"] svg { rotate: 180deg; }
+  .phone-fold[data-open="false"] { display: none; }
+  .week__more-toggle { margin-left: auto; justify-content: center; gap: 2px; padding: 0 var(--space-2); }
+  .week__nav .week__range { flex: 1 1 0; min-width: 0; text-align: center; font-size: var(--text-lg); }
+  .week__more[data-open="true"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; }
   .day .page-head { flex-wrap: nowrap; }
   .day .week__nav { flex-wrap: nowrap; width: auto; }
   .timeline-hint { display: block; margin-bottom: calc(-1 * var(--space-3)); color: var(--muted); font-size: var(--text-sm); }

@@ -225,7 +225,10 @@ summary { min-height: var(--target-compact); padding-block: 6px; cursor: pointer
 .queue-more { width: calc(100% - var(--gutter) - var(--space-4)); min-height: var(--target-touch); margin: var(--space-3) var(--space-4) var(--space-3) var(--gutter); }
 .job-list > .queue-clear { display: flex; align-items: center; gap: var(--space-2); color: var(--green); }
 .queue-clear svg { flex: none; }
-.queue-help { margin-top: var(--space-3); }
+/* "How this works" wears a question mark in a gold ring wherever it appears, so it reads as help and not as an action. */
+.queue-help { display: inline-flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.help-mark { display: inline-grid; place-items: center; flex: none; width: 1.35rem; height: 1.35rem; border: 2px solid var(--gold); border-radius: 50%; color: var(--text); font-size: var(--text-xs); font-weight: 600; line-height: 1; }
+.profile__menu .help-mark { margin-right: var(--space-2); }
 
 /* A card on its way to a new stage rides above the ones it passes. */
 [data-gliding] { position: relative; z-index: 3; background-color: var(--surface); outline: 2px solid var(--stage); outline-offset: -2px; content-visibility: visible; }
@@ -392,6 +395,12 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 .action-bar__state--error { color: var(--red); font-weight: 500; }
 .action-bar__state--dirty { color: var(--gold-text); font-weight: 500; }
 .action-bar__state--saving { color: var(--blue); }
+
+/* Where "Record balance" leads. */
+.quote-grid__check[data-point] { padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--gold-soft); box-shadow: inset 0 0 0 2px var(--gold); scroll-margin-block: var(--space-6); }
+.tabs { scroll-margin-top: var(--space-2); }
+
+.communication-history__when { display: block; color: var(--muted); font-size: var(--text-sm); }
 
 /* Schedule conflicts */
 .conflict-callout { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius); }
@@ -622,6 +631,8 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
   .action-bar__state { flex-basis: 100%; }
   /* The sentence under the main button already says this; only a lock or a result needs the room. */
   .action-bar__state:empty, .action-bar__state--idle:not([data-lock]) { display: none; }
+  /* No standing buttons on a phone: Save appears with an edit, and closing a booking is at the end of Overview. */
+  .action-bar .action-bar__close, .action-bar .action-bar__idle-save, .action-bar[data-quiet] { display: none; }
   .button--focus { display: none; }
   .action-bar .button { flex: 1 1 0; }
   .action-bar .button--primary { flex-basis: 100%; order: -1; }
@@ -677,6 +688,8 @@ label { display: grid; align-content: start; gap: 5px; min-width: 0; color: var(
 }
 
 @media (max-width: 68.6875em) { .app-header__company { display: none; } } /* a cut-off company name says less than none */
+/* Tablets have no room for the month's figures beside the page name. Finances carries them. */
+@media (max-width: 68.6875em) { .app-header .month { display: none; } }
 /* Tablets: the save bar is one row, so it takes the space of one. */
 @media (min-width: 45.0625em) and (max-width: 68.6875em) {
   .action-bar { flex-wrap: nowrap; }
